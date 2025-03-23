@@ -34,19 +34,36 @@ def scan_specific_libs(lib_list):
     return results
 
 def scan_from_requirements(file_path):
+    # Forzar extensión .txt si no la tiene
+    if not file_path.endswith(".txt"):
+        print(f"ℹ️  Añadiendo extensión '.txt' al archivo: {file_path}")
+        file_path += ".txt"
+
     if not os.path.exists(file_path):
-        raise FileNotFoundError(f"El archivo '{file_path}' no existe.")
+        raise FileNotFoundError(f"❌ El archivo '{file_path}' no existe.")
 
     results = {}
-    with open(file_path, "r") as file:
-        for line in file:
+    total_valid = 0
+    total_skipped = 0
+
+    with open(file_path, "r") as f:
+        for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            match = re.match(r"([a-zA-Z0-9_\-]+)==([\d\.]+)", line)
+
+            match = re.match(r"^([a-zA-Z0-9_.\-]+)==([a-zA-Z0-9_.\-]+)$", line)
             if match:
                 lib, version = match.groups()
+                print(f"📦 Escaneando: {lib}=={version}")
                 results[lib] = osv_vuln_check(lib, version)
+                total_valid += 1
+            else:
+                print(f"⚠️  Saltando línea inválida: {line}")
+                total_skipped += 1
+
+    # 🧮 Resumen
+    print(f"\n📊 Escaneo completado: {total_valid} librerías válidas ✅ / {total_skipped} líneas ignoradas ⚠️\n")
     return results
 
 def get_installed_version(package_name):

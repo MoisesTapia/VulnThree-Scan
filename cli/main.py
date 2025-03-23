@@ -12,41 +12,41 @@ def main():
     load_dotenv()
 
     parser = argparse.ArgumentParser(
-        description="🔍 vulnthree - Herramienta de escaneo de vulnerabilidades en librerías de Python"
+        description="🔍 vulnthree - Python library vulnerability scanning tool"
     )
 
     # Opciones de escaneo
-    parser.add_argument("-sl", "--scan-lib", nargs='+', help="Escanea una o varias librerías específicas.")
-    parser.add_argument("-sr", "--scan-req", help="Escanea un archivo requirements.txt.")
+    parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries.")
+    parser.add_argument("-sr", "--scan-req", help="Scan a requirements.txt file.")
 
     # arbol de dependencias
     parser.add_argument("-dt", "--dependency-tree", nargs='+',
-                        help="Muestra las dependencias declaradas de múltiples librerías (formato: nombre==versión)")
+                        help="Displays declared dependencies of multiple libraries (formato: nombre==versión)")
 
     parser.add_argument("-rt", "--resolved-tree", nargs='+',
-                        help="Resuelve e imprime dependencias finales de múltiples librerías")
+                        help="Resolves and prints final dependencies of multiple libraries")
 
     parser.add_argument(
         "--scan-resolved",
-        help="Resuelve dependencias e identifica vulnerabilidades en cada paquete (formato: flask==2.0)"
+        help="Resolves dependencies and identifies vulnerabilities in each package (formato: flask==2.0)"
     )
 
     parser.add_argument(
         "--scan-after-resolve",
         action="store_true",
-        help="Después de --resolved-tree, escanea vulnerabilidades de todas las dependencias resueltas"
+        help="After --resolved-tree, scan all resolved dependencies for vulnerabilities"
     )
 
     # Opciones de salida
-    parser.add_argument("-o", "--output", action="store_true", help="Habilita la generación de reporte.")
-    parser.add_argument("-cdx", "--cyclonedx", action="store_true", help="Genera reporte en formato CycloneDX.")
-    parser.add_argument("-spdx", "--spdx", action="store_true", help="Genera reporte en formato SPDX.")
-    parser.add_argument("-swid", "--swid", action="store_true", help="Genera reporte en formato SWID.")
-    parser.add_argument("-oa", "--output-all", action="store_true", help="Genera todos los formatos de salida.")
+    parser.add_argument("-o", "--output", action="store_true", help="Enables report generation.")
+    parser.add_argument("-cdx", "--cyclonedx", action="store_true", help="Generates report in CycloneDX format.")
+    parser.add_argument("-spdx", "--spdx", action="store_true", help="Generates report in SPDX format.")
+    parser.add_argument("-swid", "--swid", action="store_true", help="Generates report in SWID format.")
+    parser.add_argument("-oa", "--output-all", action="store_true", help="Generates all output formats.")
 
     # Análisis con ChatGPT
-    parser.add_argument("-gpt", "--check-gpt", action="store_true", help="Analiza los resultados con ChatGPT.")
-    parser.add_argument("-token", "--gpt-token", help="Token de API de OpenAI (opcional si usas .env).")
+    parser.add_argument("-gpt", "--check-gpt", action="store_true", help="Analyze the results with ChatGPT.")
+    parser.add_argument("-token", "--gpt-token", help="OpenAI API Token (optional if you are using .env).")
 
     args = parser.parse_args()
 
@@ -63,11 +63,11 @@ def main():
         all_deps = []
 
         for lib in args.resolved_tree:
-            print(f"\n🔎 Resolviendo árbol de dependencias de {lib}...\n")
+            print(f"\n🔎 Resolving dependency tree {lib}...\n")
             resolved = get_resolved_dependencies_list(lib)
 
             if not resolved:
-                print(f"⚠️  No se encontraron dependencias para {lib}.")
+                print(f"⚠️  No dependencies were found for {lib}.")
                 continue
 
             for dep in resolved:
@@ -114,12 +114,12 @@ def main():
 
     # Escaneo de librerías específicas
     if args.scan_lib:
-        print(f"📦 Escaneando librerías: {args.scan_lib}")
+        print(f"📦 Scanning libraries: {args.scan_lib}")
         results = scanner.scan_specific_libs(args.scan_lib)
 
     # Escaneo de archivo requirements.txt
     elif args.scan_req:
-        print(f"📄 Escaneando archivo: {args.scan_req}")
+        print(f"📄 Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
 
     else:
