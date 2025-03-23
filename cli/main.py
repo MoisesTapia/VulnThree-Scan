@@ -20,13 +20,21 @@ def main():
     parser.add_argument("-sr", "--scan-req", help="Escanea un archivo requirements.txt.")
 
     # arbol de dependencias
+    parser.add_argument("-dt", "--dependency-tree", nargs='+',
+                        help="Muestra las dependencias declaradas de múltiples librerías (formato: nombre==versión)")
+
+    parser.add_argument("-rt", "--resolved-tree", nargs='+',
+                        help="Resuelve e imprime dependencias finales de múltiples librerías")
+
     parser.add_argument(
-        "-dt", "--dependency-three",
-        help="Muestra las dependencias y versiones requeridas de una librería padre (formato: nombre==version)"
+        "--scan-resolved",
+        help="Resuelve dependencias e identifica vulnerabilidades en cada paquete (formato: flask==2.0)"
     )
+
     parser.add_argument(
-        "-rt", "--resolved-tree",
-        help="Resuelve e imprime las dependencias finales con versiones (pip resolver)"
+        "--scan-after-resolve",
+        action="store_true",
+        help="Después de --resolved-tree, escanea vulnerabilidades de todas las dependencias resueltas"
     )
 
     # Opciones de salida
@@ -45,12 +53,63 @@ def main():
     results = {}
 
     # Árbol de dependencias
-    if args.dependency_three:
-        scanner.get_dependency_tree(args.dependency_three)
+    if args.dependency_tree:
+        for lib in args.dependency_tree:
+            scanner.get_dependency_tree(lib)
         return
 
     if args.resolved_tree:
-        scanner.get_resolved_dependency_tree(args.resolved_tree)
+        from core.utils import get_resolved_dependencies_list
+        all_deps = []
+
+        for lib in args.resolved_tree:
+            print(f"\n🔎 Resolviendo árbol de dependencias de {lib}...\n")
+            resolved = get_resolved_dependencies_list(lib)
+
+            if not resolved:
+                print(f"⚠️  No se encontraron dependencias para {lib}.")
+                continue
+
+            for dep in resolved:
+                print(f"  ➤ {dep}")
+
+            # Agregar paquete raíz
+            all_deps.append(lib)
+            all_deps.extend(resolved)
+
+        # Eliminar duplicados y ordenar
+        all_deps = sorted(set(all_deps))
+
+        if args.scan_after_resolve:
+            print("\n🔍 Escaneando vulnerabilidades de todas las dependencias resueltas...\n")
+            results = scanner.scan_specific_libs(all_deps)
+
+            if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
+                utils.mostrar_tabla_resultados(results)
+
+            if args.output or args.output_all:
+                if args.output_all or args.cyclonedx:
+                    formatter.to_cyclonedx(results)
+                if args.output_all or args.spdx:
+                    formatter.to_spdx(results)
+                if args.output_all or args.swid:
+                    formatter.to_swid(results)
+                if args.output_all or args.output:
+                    formatter.to_json(results)
+
+            if args.check_gpt:
+                token = args.gpt_token or os.getenv("OPENAI_API_KEY")
+                if not token:
+                    print("❌ Token de OpenAI no proporcionado.")
+                    return
+                analyzer.analyze_with_gpt(results, token)
+
+            return
+
+    if args.scan_resolved:
+        results = scanner.scan_vulns_from_resolved_tree(args.scan_resolved)
+        if results:
+            utils.mostrar_tabla_resultados(results)
         return
 
     # Escaneo de librerías específicas

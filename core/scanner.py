@@ -152,7 +152,9 @@ def get_resolved_dependency_tree(lib_with_version):
         lib_name, lib_version = [part.strip() for part in lib_with_version.strip().split("==")]
     except ValueError:
         print("❌ Formato inválido. Usa el formato: paquete==versión (ej: flask==2.0)")
-        return
+        return []
+
+    resolved = []
 
     with tempfile.TemporaryDirectory() as tmpdir:
         venv_path = os.path.join(tmpdir, "venv")
@@ -171,11 +173,11 @@ def get_resolved_dependency_tree(lib_with_version):
             )
         except subprocess.CalledProcessError as e:
             print("❌ pip error:", e.stderr.decode())
-            return
+            return []
 
         if not os.path.exists(report_path):
             print("❌ No se generó el archivo resolved.json.")
-            return
+            return []
 
         with open(report_path) as f:
             data = json.load(f)
@@ -183,7 +185,7 @@ def get_resolved_dependency_tree(lib_with_version):
         installs = data.get("install", [])
         if not installs:
             print("⚠️  No se encontraron dependencias.")
-            return
+            return []
 
         for pkg in installs:
             metadata = pkg.get("metadata", {})
@@ -198,5 +200,66 @@ def get_resolved_dependency_tree(lib_with_version):
                 continue
 
             print(f"  ➤ {name}=={version}")
+            resolved.append(f"{name}=={version}")
 
         os.remove(report_path)
+        return resolved
+
+def scan_vulns_from_resolved_tree(lib_with_version):
+    resolved_libs = []
+
+    try:
+        lib_name, lib_version = [part.strip() for part in lib_with_version.strip().split("==")]
+    except ValueError:
+        print("❌ Formato inválido. Usa el formato: flask==2.0")
+        return {}
+
+    print(f"\n🔎 Resolviendo árbol de dependencias de {lib_with_version}...\n")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        venv_path = os.path.join(tmpdir, "venv")
+        report_path = os.path.join(tmpdir, "resolved.json")
+
+        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True)
+        pip_path = os.path.join(venv_path, "bin", "pip")
+
+        try:
+            subprocess.run(
+                [pip_path, "install", lib_with_version, "--dry-run", "--report", report_path],
+                check=True,
+                capture_output=True
+            )
+        except subprocess.CalledProcessError as e:
+            print("❌ pip error:", e.stderr.decode())
+            return {}
+
+        if not os.path.exists(report_path):
+            print("❌ No se encontró el archivo resolved.json.")
+            return {}
+
+        with open(report_path) as f:
+            data = json.load(f)
+
+        installs = data.get("install", [])
+        for pkg in installs:
+            meta = pkg.get("metadata", {})
+            name = meta.get("name", "").strip()
+            version = meta.get("version", "").strip()
+
+            if not name or not version:
+                continue
+
+            # Saltar el paquete raíz
+            if name.lower() == lib_name.lower() and version == lib_version:
+                continue
+
+            resolved_libs.append(f"{name}=={version}")
+
+        os.remove(report_path)
+
+    # Ahora escanear vulnerabilidades con scan_specific_libs
+    if resolved_libs:
+        print("\n🛡️ Escaneando vulnerabilidades en dependencias resueltas...\n")
+        return scan_specific_libs(resolved_libs)
+
+    return {}
