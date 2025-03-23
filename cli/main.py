@@ -102,7 +102,18 @@ def main():
                 if not token:
                     print("❌ Token de OpenAI no proporcionado.")
                     return
-                analyzer.analyze_with_gpt(results, token)
+
+                # Análisis desde resultados directos
+                if results:
+                    analyzer.analyze_with_gpt(results, token)
+
+                # Análisis desde archivo de reporte pasado como último argumento
+                else:
+                    last_arg = sys.argv[-1]
+                    if last_arg.endswith(".json") and os.path.exists(last_arg):
+                        analyzer.analyze_report_with_gpt(last_arg, token)
+                    else:
+                        print("⚠️ No hay resultados para analizar ni reporte válido proporcionado.")
 
             return
 
@@ -152,4 +163,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n🛑 Execution interrupted by user (Ctrl+C). Exiting gracefully...")
+        sys.exit(0)
+

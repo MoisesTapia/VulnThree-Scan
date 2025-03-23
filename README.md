@@ -1,79 +1,114 @@
 
 # 🔍 vulnthree
 
-`vulnthree` es una herramienta CLI en Python para escanear vulnerabilidades de seguridad en librerías y sus dependencias, usando la base de datos de OSV.dev. Soporta múltiples formatos de reporte incluyendo JSON, SPDX, CycloneDX y SWID.
+`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using the OSV.dev vulnerability database. It supports multiple report formats including JSON, SPDX, CycloneDX and SWID.
 
-## 🚀 Instalación
+## 🚀 Installation
 
-Clona el repositorio y asegúrate de tener Python 3.8+:
+Clone the repository and make sure you are using Python 3.8+:
 
 ```bash
-git clone https://github.com/tuusuario/vulnthree.git
+git clone https://github.com/youruser/vulnthree.git
 cd vulnthree
 pip install -r requirements.txt
 ```
 
-## 🧪 Comandos disponibles
+## 🧪 Available Commands
 
-### Escanear una o varias librerías específicas
+### Scan one or multiple libraries
 ```bash
 python3 vulnthree.py -sl flask==2.0
 ```
 
-### Escanear un archivo requirements.txt
+### Scan from a requirements.txt file
 ```bash
 python3 vulnthree.py -sr requirements.txt
 ```
 
-### Mostrar dependencias declaradas (sin resolver)
+### Show declared dependencies (unresolved)
 ```bash
 python3 vulnthree.py -dt flask==2.0 urllib3==1.23
 ```
 
-### Resolver e imprimir árbol de dependencias final (con pip)
+### Resolve and print full dependency tree (via pip)
 ```bash
 python3 vulnthree.py -rt flask==2.0 urllib3==1.23
 ```
 
-### Resolver árbol y escanear automáticamente vulnerabilidades
+### Resolve tree and automatically scan for vulnerabilities
 ```bash
 python3 vulnthree.py -rt flask==2.0 urllib3==1.23 --scan-after-resolve
 ```
 
-## 📄 Formatos de salida
+## 📄 Report Formats
 
-Puedes generar reportes con los siguientes flags:
+You can generate reports with the following flags:
 
-| Flag       | Descripción                            |
-|------------|----------------------------------------|
-| `-o`       | JSON plano (`reports/output.json`)     |
-| `-spdx`    | Formato SPDX (`reports/output.spdx.json`) |
-| `-cdx`     | Formato CycloneDX (`reports/output.cdx.json`) |
-| `-swid`    | Formato SWID (`reports/output.swid.json`) |
-| `-oa`      | Todos los formatos anteriores           |
+| Flag       | Description                                |
+|------------|--------------------------------------------|
+| `-o`       | JSON output (`reports/output.json`)        |
+| `-spdx`    | SPDX format (`reports/output.spdx.json`)   |
+| `-cdx`     | CycloneDX format (`reports/output.cdx.json`) |
+| `-swid`    | SWID format (`reports/output.swid.json`)   |
+| `-oa`      | All the above formats                      |
 
-Ejemplo con salida SPDX:
+Example with SPDX output:
 ```bash
 python3 vulnthree.py -rt flask==2.0 --scan-after-resolve -o -spdx
 ```
 
-## 🤖 Integración con ChatGPT
+## 🤖 ChatGPT Integration
 
-Puedes usar ChatGPT para analizar los resultados:
+You can use ChatGPT to analyze the vulnerabilities found in your libraries or reports.
+
+### Analyze vulnerabilities for specific libraries
 
 ```bash
-python3 vulnthree.py -sl flask==2.0 -gpt -token <TU_API_KEY>
+python3 vulnthree.py -sl flask==2.0 django==3.0 --check-gpt --gpt-token <YOUR_API_KEY>
 ```
 
-O usa `.env` para evitar pasar el token por línea de comandos (future release):
+This will:
+
+- Scan the given libraries for known vulnerabilities
+- Use ChatGPT to analyze each CVE
+- Provide:
+  1. How the vulnerability affects the application
+  2. Potential risks to developers and users
+  3. Suggested remediations
+
+### Analyze reports using ChatGPT
+
+You can also analyze any generated report (`.json`, `.cdx.json`, `.spdx.json`, `.swid.json`):
+
+```bash
+python3 vulnthree.py --check-gpt --gpt-token <YOUR_API_KEY> reports/output.spdx.json
+```
+
+### Use a `.env` file for your token
+
+Instead of passing the token each time, create a `.env` file with:
 
 ```
-OPENAI_API_KEY=tu_token_aqui
+OPENAI_API_KEY=your_openai_token
 ```
 
-## 👨‍💻 Autor
+### ⚠️ Common errors
 
-Desarrollado por `cl0wnr3v` 🐍✨
+- **Quota exceeded**:
+  ```
+  ⚠️ Your OpenAI quota is exceeded or inactive. Check: https://platform.openai.com/account/usage
+  ```
+
+- **Rate limit exceeded**:
+  ```
+  ⚠️ Rate limit reached. Try again later or upgrade your plan.
+  ```
+
+> Visit [platform.openai.com/account/usage](https://platform.openai.com/account/usage) to check your API usage or billing limits.
+
+## 👨‍💻 Author
+
+Created by `cl0wnr3v` 🐍✨
 
 ---
-¡Contribuciones y PRs son bienvenidos!
+Contributions and PRs are welcome!
