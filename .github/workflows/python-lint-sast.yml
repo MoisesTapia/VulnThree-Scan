@@ -2,9 +2,9 @@ name: Test Stage - Lint, SAST & Dependency Scan
 
 on:
   push:
-    branches: [main]
+    branches: [vulnthree-v1]
   pull_request:
-    branches: [main]
+    branches: [vulnthree-v1]
 
 permissions:
   contents: read
