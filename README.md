@@ -8,7 +8,7 @@
 Clone the repository and make sure you are using Python 3.8+:
 
 ```bash
-git clone https://github.com/youruser/vulnthree.git
+git clone https://github.com/MoisesTapia/VulnThree-Scan/tree/main
 cd vulnthree
 pip install -r requirements.txt
 ```
