@@ -31,7 +31,8 @@ jobs:
 
       - name: Run Flake8 and Convert to SARIF
         run: |
-          flake8 .
+          flake8 . --format=default --output-file=flake8.log
+          cat flake8.log
 
   sast:
     name: Bandit SAST with SARIF
