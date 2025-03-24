@@ -71,74 +71,10 @@ jobs:
         run: |
           pip install safety
 
-      - name: Run Safety Scan Authenticated
-        env:
-          SAFETY_API_KEY: ${{ secrets.SAFETY_API_KEY }}
-        run: |
-          safety auth --api-key $SAFETY_API_KEY
-          safety scan --json --output safety-results.json
+      - uses: actions/checkout@main
+      - name: Run Safety CLI to check for vulnerabilities
+        uses: pyupio/safety-action@v1
+        with:
+          api-key: ${{ secrets.SAFETY_API_KEY }}
+          args: --detailed-output # To always see detailed output from this action
 
-          - name: Fail if Safety reports vulnerabilities
-            run: |
-              if [ -s safety-results.json ]; then
-                VULNS=$(jq 'length' safety-results.json)
-                if [ "$VULNS" -gt 0 ]; then
-                  echo "❌ Safety report contains $VULNS vulnerabilities"
-                  exit 1
-                fi
-              else
-                echo "⚠️ safety-results.json is empty or invalid"
-                exit 1
-              fi
-
-          - name: Convert Safety JSON to SARIF
-            run: |
-              echo '{
-                "version": "2.1.0",
-                "runs": [{
-                  "tool": {
-                    "driver": {
-                      "name": "Safety",
-                      "informationUri": "https://pyup.io/safety/",
-                      "rules": []
-                    }
-                  },
-                  "results": []
-                }]
-              }' > safety-results.sarif
-              
-              jq -c '.[]' safety-results.json | while read -r vuln; do
-                rule_id=$(echo "$vuln" | jq -r '.vuln_id')
-                package=$(echo "$vuln" | jq -r '.package_name')
-                message=$(echo "$vuln" | jq -r '.description')
-                version=$(echo "$vuln" | jq -r '.installed_version')
-                jq \
-                  --arg id "$rule_id" \
-                  --arg pkg "$package" \
-                  --arg msg "$message" \
-                  --arg ver "$version" \
-                  '
-                  .runs[0].tool.driver.rules += [{
-                    "id": $id,
-                    "name": $pkg,
-                    "fullDescription": { "text": $msg }
-                  }] |
-                  .runs[0].results += [{
-                    "ruleId": $id,
-                    "message": { "text": $msg },
-                    "locations": [{
-                      "physicalLocation": {
-                        "artifactLocation": { "uri": "requirements.txt" },
-                        "region": {
-                          "startLine": 1
-                        }
-                      }
-                    }]
-                  }]
-                  ' safety-results.sarif > temp.sarif && mv temp.sarif safety-results.sarif
-              done
-
-          - name: Upload Safety SARIF
-            uses: github/codeql-action/upload-sarif@v2
-            with:
-              sarif_file: safety-results.sarif
