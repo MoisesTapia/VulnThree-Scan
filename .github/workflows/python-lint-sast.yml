@@ -31,8 +31,7 @@ jobs:
 
       - name: Run Flake8 and Convert to SARIF
         run: |
-          flake8 . --format=default --output-file=flake8.log
-          cat flake8.log
+          flake8 .
 
   sast:
     name: Bandit SAST with SARIF
@@ -76,5 +75,5 @@ jobs:
         uses: pyupio/safety-action@v1
         with:
           api-key: ${{ secrets.SAFETY_API_KEY }}
-          args: --detailed-output # To always see detailed output from this action
+          args: --json --output json --detailed-output # To always see detailed output from this action
 
