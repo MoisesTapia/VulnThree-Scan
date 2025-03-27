@@ -280,3 +280,40 @@ def scan_vulns_from_resolved_tree(lib_with_version):
         return scan_specific_libs(resolved_libs)
 
     return {}
+
+def extract_dependency_list(lib_with_version):
+    """Devuelve la lista de dependencias declaradas (sin resolver) para una librería."""
+    if "==" not in lib_with_version:
+        print("⚠️  El formato debe ser nombre==versión (ej: flask==2.0)")
+        return []
+
+    lib, version = lib_with_version.split("==")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        try:
+            subprocess.run(
+                ["pip", "download", f"{lib}=={version}", "--no-deps", "-d", tmpdir],
+                check=True,
+                capture_output=True
+            )
+            files = os.listdir(tmpdir)
+            if not files:
+                print("❌ No se pudo descargar el paquete.")
+                return []
+
+            pkg_path = os.path.join(tmpdir, files[0])
+            meta = None
+            if pkg_path.endswith(".whl"):
+                meta = pkginfo.Wheel(pkg_path)
+            elif pkg_path.endswith(".tar.gz"):
+                meta = pkginfo.SDist(pkg_path)
+            else:
+                print("❌ Formato de paquete no compatible.")
+                return []
+
+            requires = meta.requires_dist or []
+            return [req for req in requires]
+
+        except subprocess.CalledProcessError as e:
+            print(f"❌ Error al descargar el paquete: {e.stderr.decode()}")
+            return []

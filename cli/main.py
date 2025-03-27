@@ -1,11 +1,10 @@
 import sys
 import os
+import argparse
+from core import scanner, formatter, analyzer, utils, diagram
+from dotenv import load_dotenv
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
-import argparse
-from core import scanner, formatter, analyzer, utils
-from dotenv import load_dotenv
 
 
 def main():
@@ -37,6 +36,13 @@ def main():
         help="After --resolved-tree, scan all resolved dependencies for vulnerabilities"
     )
 
+    # Generate Graph
+    parser.add_argument("-d", "--diagram-three", action="store_true",
+                        help="Generate a diagram with library and dependencies.")
+    parser.add_argument("-dv", "--diagram-vuln-three", action="store_true",
+                        help="Generate a diagram with library, dependencies and its vulnerabilities.")
+
+
     # Opciones de salida
     parser.add_argument("-o", "--output", action="store_true", help="Enables report generation.")
     parser.add_argument("-cdx", "--cyclonedx", action="store_true", help="Generates report in CycloneDX format.")
@@ -52,10 +58,22 @@ def main():
 
     results = {}
 
-    # Árbol de dependencias
+    # Árbol de dependencias (declaradas)
     if args.dependency_tree:
         for lib in args.dependency_tree:
-            scanner.get_dependency_tree(lib)
+            # Si también se pasó --diagram-three, generar el diagrama visual
+            if args.diagram_three:
+                deps = scanner.extract_dependency_list(lib)
+                utils.generate_dependency_diagram(lib, deps)
+            else:
+                scanner.get_dependency_tree(lib)
+        return
+
+    # Diagrama visual del árbol de dependencias declaradas
+    if args.diagram_three and args.dependency_tree:
+        for lib in args.dependency_tree:
+            print(f"🧬 Generando diagrama para {lib}...")
+            utils.generate_dependency_diagram(lib)
         return
 
     if args.resolved_tree:
@@ -73,7 +91,6 @@ def main():
             for dep in resolved:
                 print(f"  ➤ {dep}")
 
-            # Agregar paquete raíz
             all_deps.append(lib)
             all_deps.extend(resolved)
 
@@ -97,24 +114,24 @@ def main():
                 if args.output_all or args.output:
                     formatter.to_json(results)
 
+            if args.diagram_vuln_three:
+                print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+                utils.generate_html_from_diagram_data(results)
+
             if args.check_gpt:
                 token = args.gpt_token or os.getenv("OPENAI_API_KEY")
                 if not token:
                     print("❌ Token de OpenAI no proporcionado.")
                     return
 
-                # Análisis desde resultados directos
                 if results:
                     analyzer.analyze_with_gpt(results, token)
-
-                # Análisis desde archivo de reporte pasado como último argumento
                 else:
                     last_arg = sys.argv[-1]
                     if last_arg.endswith(".json") and os.path.exists(last_arg):
                         analyzer.analyze_report_with_gpt(last_arg, token)
                     else:
                         print("⚠️ No hay resultados para analizar ni reporte válido proporcionado.")
-
             return
 
     if args.scan_resolved:
@@ -168,4 +185,3 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\n🛑 Execution interrupted by user (Ctrl+C). Exiting gracefully...")
         sys.exit(0)
-
