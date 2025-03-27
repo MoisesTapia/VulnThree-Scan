@@ -1,0 +1,80 @@
+name: Test Stage - Lint, SAST & Dependency Scan
+
+on:
+  push:
+    branches: [ vulnthree-v1 ]
+  pull_request:
+    branches: [ vulnthree-v1 ]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  lint:
+    name: Flake8 Linter with SARIF
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Flake8
+        run: |
+          python -m pip install --upgrade pip
+          pip install flake8
+
+      - name: Run Flake8 and Convert to SARIF
+        run: |
+          flake8 . --format=default --output-file=flake8.log
+          cat flake8.log
+
+  sast:
+    name: Bandit SAST with SARIF
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Bandit
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit[sarif]
+
+      - name: Run Bandit and Generate SARIF
+        run: bandit -r . --severity-level high -f sarif -o bandit-results.sarif
+  dependencies:
+    name: Safety Scan (requirements.txt)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Safety
+        run: |
+          pip install safety
+
+      - uses: actions/checkout@main
+      - name: Run Safety CLI to check for vulnerabilities
+        uses: pyupio/safety-action@v1
+        with:
+          api-key: ${{ secrets.SAFETY_API_KEY }}
+          args: --json --output json --detailed-output # To always see detailed output from this action
+

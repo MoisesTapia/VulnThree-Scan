@@ -10,4 +10,8 @@ sys.path.append(os.path.abspath(os.path.dirname(__file__)))
 from cli.main import main
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n🛑 Execution interrupted by user (Ctrl+C). Exiting gracefully...")
+        sys.exit(0)

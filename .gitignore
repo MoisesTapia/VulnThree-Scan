@@ -1,0 +1,50 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.env
+.venv/
+venv/
+ENV/
+env.bak/
+env/
+
+# PyCharm
+.idea/
+
+# VS Code
+.vscode/
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+
+# Log & temp files
+*.log
+*.tmp
+*.bak
+
+# Pip resolver output
+resolved.json
+
+# Reports generated
+/reports/
+
+# dotenv config
+.env.*
+
+# pytest cache
+.pytest_cache/
+
+# mypy
+.mypy_cache/
+
+# Jupyter notebooks
+.ipynb_checkpoints/
