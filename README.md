@@ -5,12 +5,143 @@
 
 ## 🚀 Installation
 
+### Option 1: Local Installation
+
 Clone the repository and make sure you are using Python 3.8+:
 
 ```bash
-git clone https://github.com/MoisesTapia/VulnThree-Scan/tree/main
-cd vulnthree
+git clone https://github.com/MoisesTapia/VulnThree-Scan.git
+cd VulnThree-Scan
 pip install -r requirements.txt
+```
+
+### Option 2: Using Docker
+
+Build the Docker image:
+
+```bash
+docker build -t vulnthree-scan .
+```
+
+Or pull the latest version from GitHub Container Registry (if available):
+
+```bash
+docker pull ghcr.io/moisestapia/vulnthree-scan:latest
+```
+
+## 🐳 Using with Docker
+
+### 🔒 Security Considerations
+
+The Docker image follows security best practices:
+- Runs as non-root user by default
+- Uses a minimal distroless base image
+- Implements strict file permissions
+- No shell or unnecessary tools in the runtime environment
+
+### 🔄 Getting the Image
+
+```bash
+# Build locally (from the project directory)
+docker build -t vulnthree-scan .
+
+# Or pull the latest stable version
+docker pull ghcr.io/moisestapia/vulnthree-scan:latest
+```
+
+### 📋 Basic Usage Examples
+
+#### Scan a Single Library
+```bash
+docker run --rm \
+  -v $(pwd)/reports:/app/reports \
+  vulnthree-scan -sl flask==2.0.0
+```
+
+#### Scan a requirements.txt File
+```bash
+# Make sure requirements.txt is in the current directory
+docker run --rm \
+  -v $(pwd):/app \
+  vulnthree-scan -sr requirements.txt
+```
+
+#### Specify Custom Output Directory
+```bash
+mkdir -p ./results
+docker run --rm \
+  -v $(pwd)/results:/app/reports \
+  vulnthree-scan -sl django==3.2 -o json
+```
+
+### 🔑 Using Environment Variables
+
+#### Configure API Keys
+```bash
+docker run --rm \
+  -e NVD_API_KEY=your_nvd_key \
+  -e SNYK_API_KEY=your_snyk_key \
+  -v $(pwd)/reports:/app/reports \
+  vulnthree-scan -sl requests==2.28.0
+```
+
+#### Use a .env File
+```bash
+echo "NVD_API_KEY=your_nvd_key" > .env
+echo "SNYK_API_KEY=your_snyk_key" >> .env
+
+docker run --rm \
+  --env-file .env \
+  -v $(pwd)/reports:/app/reports \
+  vulnthree-scan -sl requests==2.28.0
+```
+
+### 🏷️ Available Tags
+
+- `latest` - Latest stable version (default)
+- `slim` - Smaller image with minimal dependencies
+- `dev` - Development version with additional tools
+
+### 🛠️ Advanced Usage
+
+#### Generate Dependency Diagram
+```bash
+docker run --rm \
+  -v $(pwd)/reports:/app/reports \
+  vulnthree-scan -sl django==3.2 -d
+```
+
+#### Scan with Multiple Output Formats
+```bash
+docker run --rm \
+  -v $(pwd)/reports:/app/reports \
+  vulnthree-scan -sl flask==2.0.0 -o json -o html
+```
+
+#### Use a Corporate Proxy
+```bash
+docker run --rm \
+  -e http_proxy=http://proxy.corp.com:8080 \
+  -e https_proxy=http://proxy.corp.com:8080 \
+  -v $(pwd)/reports:/app/reports \
+  vulnthree-scan -sl requests==2.28.0
+```
+
+### 🔍 Troubleshooting
+
+#### Check Installed Version
+```bash
+docker run --rm vulnthree-scan --version
+```
+
+#### Check Dependencies
+```bash
+docker run --rm vulnthree-scan -dt django==3.2
+```
+
+#### Run in Debug Mode
+```bash
+docker run --rm -e DEBUG=1 vulnthree-scan -sl flask==2.0.0 -v
 ```
 
 ## 🧪 Complete Command Reference
