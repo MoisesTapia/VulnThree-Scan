@@ -165,6 +165,23 @@ def main():
     if args.scan_lib:
         print(f"📦 Scanning libraries with multiple databases: {args.scan_lib}")
         results = scan_multiple_libraries(args.scan_lib)
+        
+        # Generar diagrama si se solicitó
+        if args.diagram_three:
+            for lib in args.scan_lib:
+                print(f"🧬 Generando diagrama para {lib}...")
+                # Extraer solo el nombre de la librería sin la versión
+                lib_name = lib.split('==')[0] if '==' in lib else lib
+                deps = scanner.extract_dependency_list(lib)
+                utils.generate_dependency_diagram(lib, deps)  # Pasar lib completo para mantener la versión en el nombre
+            return
+        
+        # Generar diagrama de vulnerabilidades si se solicitó
+        if args.diagram_vuln_three:
+            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+            utils.generate_html_from_diagram_data(results)
+            return
+        
         # Mostrar resultados detallados en tabla
         mostrar_resultados_detallados(results)
         return

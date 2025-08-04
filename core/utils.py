@@ -148,24 +148,77 @@ def resolve_dependency_tree(lib_with_version):
     return resolved
 
 def generate_dependency_diagram(lib_with_version, dependencies):
+    if not dependencies:
+        print(f"⚠️  No se encontraron dependencias para {lib_with_version}")
+        return
+        
+    # Asegurarse de que las dependencias sean cadenas
+    dependencies = [str(dep) for dep in dependencies if dep and str(dep).strip()]
+    
+    if not dependencies:
+        print(f"⚠️  No hay dependencias válidas para generar el diagrama de {lib_with_version}")
+        return
 
     G = nx.DiGraph()
-    G.add_node(lib_with_version)
+    G.add_node(lib_with_version, type='library')
 
+    added_deps = set()  # Para evitar duplicados
+    
     for dep in dependencies:
-        dep_clean = dep.split(";")[0].strip()
-        G.add_node(dep_clean)
-        G.add_edge(lib_with_version, dep_clean)
+        try:
+            # Limpiar el nombre de la dependencia
+            dep_clean = dep.split(";")[0].strip()
+            if not dep_clean or dep_clean == lib_with_version:
+                continue
+                
+            if dep_clean not in added_deps:
+                G.add_node(dep_clean, type='dependency')
+                G.add_edge(lib_with_version, dep_clean)
+                added_deps.add(dep_clean)
+        except Exception as e:
+            print(f"⚠️  Error al procesar la dependencia '{dep}': {str(e)}")
+    
+    if len(added_deps) == 0:
+        print(f"ℹ️  No se pudieron agregar dependencias al diagrama para {lib_with_version}")
+        return
 
-    pos = nx.spring_layout(G)
-    plt.figure(figsize=(8, 6))
-    nx.draw(G, pos, with_labels=True, node_size=3000, node_color="lightblue", arrows=True, font_size=10)
-    plt.title(f"Dependency Tree for {lib_with_version}")
-    output_path = f"reports/{lib_with_version.replace('==', '_')}_diagram.png"
-    # Crear directorio reports si no existe
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    plt.savefig(output_path)
-    print(f"🖼️ Diagrama generado: {output_path}")
+    try:
+        # Crear directorio si no existe
+        os.makedirs("reports", exist_ok=True)
+        
+        # Generar el diagrama
+        pos = nx.spring_layout(G, k=0.5, iterations=50)  # Ajustar parámetros para mejor visualización
+        plt.figure(figsize=(10, 8))
+        
+        # Colores diferentes para la librería principal y sus dependencias
+        node_colors = ['lightgreen' if n == lib_with_version else 'lightblue' for n in G.nodes()]
+        
+        nx.draw(
+            G, pos, 
+            with_labels=True, 
+            node_size=3000, 
+            node_color=node_colors,
+            arrows=True, 
+            font_size=10,
+            edge_color='gray',
+            width=1.5,
+            alpha=0.8
+        )
+        
+        plt.title(f"Árbol de Dependencias para {lib_with_version}", pad=20)
+        plt.tight_layout()
+        
+        # Guardar el diagrama
+        safe_name = "".join(c if c.isalnum() or c in '._-' else '_' for c in lib_with_version)
+        output_path = f"reports/{safe_name}_diagram.png"
+        plt.savefig(output_path, dpi=150, bbox_inches='tight')
+        plt.close()
+        
+        print(f"✅ Diagrama generado exitosamente: {output_path}")
+        print(f"   - Nodos: {len(G.nodes())} (1 librería principal + {len(G.nodes())-1} dependencias)")
+        
+    except Exception as e:
+        print(f"❌ Error al generar el diagrama: {str(e)}")
 
 def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.html"):
     os.makedirs(os.path.dirname(output_html), exist_ok=True)
@@ -187,14 +240,55 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
         if not info or not isinstance(info, dict):
             continue
 
-        # Asegurarse de que la versión esté presente
+        # Obtener la versión del paquete
         version = info.get('version', 'unknown')
         lib_id = f"{lib}=={version}"
         
         # Añadir nodo para la librería
         lib_idx = add_node(lib_id, "library")
 
-        # Procesar dependencias
+        # Procesar fuentes de vulnerabilidades (OSV, NVD, Snyk)
+        sources = info.get('sources', {})
+        
+        # Procesar vulnerabilidades de todas las fuentes
+        all_vulns = []
+        for source_name, source_data in sources.items():
+            if not isinstance(source_data, dict):
+                continue
+                
+            # Obtener vulnerabilidades de esta fuente
+            source_vulns = source_data.get('vulnerabilities', [])
+            if not isinstance(source_vulns, list):
+                continue
+                
+            for vuln in source_vulns:
+                if not isinstance(vuln, dict):
+                    continue
+                    
+                # Usar el ID de vulnerabilidad o buscar en aliases
+                vuln_id = vuln.get('id', '')
+                if not vuln_id and 'aliases' in vuln and isinstance(vuln['aliases'], list):
+                    for alias in vuln['aliases']:
+                        if isinstance(alias, str) and alias.startswith(("CVE-", "GHSA-", "PYSEC-")):
+                            vuln_id = alias
+                            break
+                            
+                if vuln_id and vuln_id not in [v.get('id', '') for v in all_vulns]:
+                    all_vulns.append({
+                        'id': vuln_id,
+                        'summary': vuln.get('summary', ''),
+                        'severity': vuln.get('severity', 'unknown'),
+                        'source': source_name.upper()
+                    })
+        
+        # Añadir las vulnerabilidades al gráfico
+        for vuln in all_vulns:
+            vuln_id = vuln['id']
+            if vuln_id and vuln_id not in added_nodes:
+                vuln_idx = add_node(vuln_id, "vuln")
+                links.append({"source": vuln_idx, "target": lib_idx})
+                
+        # Procesar dependencias si están disponibles
         if 'dependencies' in info and isinstance(info['dependencies'], list):
             for dep in info['dependencies']:
                 if not dep:
@@ -203,24 +297,6 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
                 if dep_id and dep_id != lib_id:  # Evitar auto-referencias
                     dep_idx = add_node(dep_id, "dependency")
                     links.append({"source": lib_idx, "target": dep_idx})
-
-        # Procesar vulnerabilidades
-        if 'vulnerabilities' in info and isinstance(info['vulnerabilities'], list):
-            for vuln in info['vulnerabilities']:
-                if not isinstance(vuln, dict):
-                    continue
-                    
-                # Usar el ID de vulnerabilidad o buscar en aliases
-                vuln_id = vuln.get('id', '')
-                if not vuln_id and 'aliases' in vuln and isinstance(vuln['aliases'], list):
-                    for alias in vuln['aliases']:
-                        if isinstance(alias, str) and alias.startswith("CVE-"):
-                            vuln_id = alias
-                            break
-                
-                if vuln_id and vuln_id not in added_nodes:
-                    vuln_idx = add_node(vuln_id, "vuln")
-                    links.append({"source": vuln_idx, "target": lib_idx})
 
     # HTML con D3.js mejorado - Versión simplificada
     html_template = """<!DOCTYPE html>

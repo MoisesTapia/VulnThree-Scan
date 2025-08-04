@@ -1,7 +1,7 @@
 
 # 🔍 vulnthree
 
-`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using the OSV.dev vulnerability database. It supports multiple report formats including JSON, SPDX, CycloneDX and SWID.
+`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID.
 
 ## 🚀 Installation
 
@@ -52,17 +52,17 @@ When API keys are provided, VulnThree-Scan will automatically query all three da
 
 | Command | Description | Example |
 |---------|-------------|---------|
-| `-d`, `--diagram-three` | Generate a diagram with library and dependencies | `python3 vulnthree.py -sl flask==2.0 -d` |
-| `-dv`, `--diagram-vuln-three` | Generate a diagram with library, dependencies and its vulnerabilities | `python3 vulnthree.py -sl flask==2.0 -dv` |
+| `-d`, `--diagram-three` | Generate a diagram with library and dependencies using multiple vulnerability databases | `python3 vulnthree.py -sl flask==2.0 -d` |
+| `-dv`, `--diagram-vuln-three` | Generate a diagram with library, dependencies and its vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -dv` |
 
 ### 📄 Report Generation Commands
 
 | Command | Description | Example |
 |---------|-------------|---------|
-| `-o`, `--output` | Enables report generation in JSON format | `python3 vulnthree.py -sl flask==2.0 -o` |
-| `-cdx`, `--cyclonedx` | Generates report in CycloneDX format | `python3 vulnthree.py -sl flask==2.0 -cdx` |
-| `-spdx`, `--spdx` | Generates report in SPDX format | `python3 vulnthree.py -sl flask==2.0 -spdx` |
-| `-swid`, `--swid` | Generates report in SWID format | `python3 vulnthree.py -sl flask==2.0 -swid` |
+| `-o`, `--output` | Enables report generation in JSON format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -o` |
+| `-cdx`, `--cyclonedx` | Generates report in CycloneDX format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -cdx` |
+| `-spdx`, `--spdx` | Generates report in SPDX format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -spdx` |
+| `-swid`, `--swid` | Generates report in SWID format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -swid` |
 | `-oa`, `--output-all` | Generates all output formats | `python3 vulnthree.py -sl flask==2.0 -oa` |
 
 ### 🤖 AI Analysis Commands

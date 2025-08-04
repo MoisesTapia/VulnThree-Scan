@@ -627,40 +627,82 @@ def scan_vulns_from_resolved_tree(lib_with_version):
     # El archivo resolved.json se elimina automáticamente al salir del bloque with tempfile.TemporaryDirectory()
 
 def extract_dependency_list(lib_with_version):
-    """Devuelve la lista de dependencias declaradas (sin resolver) para una librería."""
+    """
+    Devuelve la lista de dependencias declaradas (sin resolver) para una librería.
+    Utiliza el mismo método confiable que get_dependency_tree.
+    """
     if "==" not in lib_with_version:
-        print("⚠️  El formato debe ser nombre==versión (ej: flask==2.0)")
+        print("⚠️  El formato debe ser nombre==versión (ej: django==3.0)")
         return []
 
     # Sanitizar entradas
     lib_with_version = sanitize_input(lib_with_version)
     lib, version = lib_with_version.split("==")
+    
+    print(f"🔍 Buscando dependencias para {lib}=={version}...")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
-            subprocess.run(
+            # Usar el mismo método que get_dependency_tree
+            result = subprocess.run(
                 ["pip", "download", f"{lib}=={version}", "--no-deps", "-d", tmpdir],
-                check=True,
-                capture_output=True
+                capture_output=True,
+                text=True
             )
+            
+            if result.returncode != 0:
+                print(f"⚠️  No se pudo descargar el paquete {lib}=={version}")
+                print(f"    Error: {result.stderr.strip()}")
+                return []
+                
+            # Buscar el archivo descargado
             files = os.listdir(tmpdir)
             if not files:
-                print("❌ No se pudo descargar el paquete.")
+                print("❌ No se pudo encontrar el paquete descargado.")
                 return []
 
             pkg_path = os.path.join(tmpdir, files[0])
-            meta = None
-            if pkg_path.endswith(".whl"):
-                meta = pkginfo.Wheel(pkg_path)
-            elif pkg_path.endswith(".tar.gz"):
-                meta = pkginfo.SDist(pkg_path)
-            else:
-                print("❌ Formato de paquete no compatible.")
+            requires = []
+            
+            # Usar el mismo método de extracción de metadatos que get_dependency_tree
+            try:
+                if pkg_path.endswith(".whl"):
+                    meta = pkginfo.Wheel(pkg_path)
+                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip"):
+                    meta = pkginfo.SDist(pkg_path)
+                elif pkg_path.endswith(".egg"):
+                    meta = pkginfo.BDist(pkg_path)
+                else:
+                    if ".tar." in pkg_path or pkg_path.endswith(".zip"):
+                        meta = pkginfo.SDist(pkg_path)
+                    elif ".egg" in pkg_path:
+                        meta = pkginfo.BDist(pkg_path)
+                    else:
+                        meta = pkginfo.SDist(pkg_path)
+                
+                requires = meta.requires_dist or []
+                
+            except Exception as e:
+                print(f"⚠️  No se pudieron extraer metadatos del paquete: {str(e)}")
                 return []
+            
+            # Parsear las dependencias para extraer solo los nombres de los paquetes
+            parsed_deps = []
+            for req in requires:
+                if not req or req.isspace():
+                    continue
+                # Eliminar comentarios y espacios
+                req = req.split('#')[0].strip()
+                # Extraer solo el nombre del paquete (antes de cualquier [,(,=,<,>,~,!,;])
+                pkg_name = re.split(r'[\[\]()=<>~!;]', req)[0].strip()
+                if pkg_name and pkg_name not in parsed_deps:
+                    parsed_deps.append(pkg_name)
+            
+            print(f"✅ Se encontraron {len(parsed_deps)} dependencias para {lib}=={version}")
+            if parsed_deps:
+                print(f"   → Dependencias: {', '.join(parsed_deps)}")
+            return parsed_deps
 
-            requires = meta.requires_dist or []
-            return [req for req in requires]
-
-        except subprocess.CalledProcessError as e:
-            print(f"❌ Error al descargar el paquete: {e.stderr.decode()}")
+        except Exception as e:
+            print(f"❌ Error inesperado al procesar {lib}=={version}: {str(e)}")
             return []

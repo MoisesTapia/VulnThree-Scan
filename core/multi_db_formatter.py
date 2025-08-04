@@ -75,7 +75,7 @@ def mostrar_resultados_detallados(results):
                     vuln_copy['source'] = source.upper()
                     all_vulns.append(vuln_copy)
         
-        formatted_results[f"{lib}=={version}"] = {
+        formatted_results[lib] = {
             "version": version,
             "vulnerabilities": all_vulns
         }
