@@ -2,6 +2,8 @@ import sys
 import os
 import argparse
 from core import scanner, formatter, analyzer, utils, diagram
+from core.vulnerability_scanner import scan_multiple_libraries
+from core.multi_db_formatter import mostrar_resumen_breve, mostrar_resultados_detallados
 from dotenv import load_dotenv
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -15,8 +17,8 @@ def main():
     )
 
     # Opciones de escaneo
-    parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries.")
-    parser.add_argument("-sr", "--scan-req", help="Scan a requirements.txt file.")
+    parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk).")
+    parser.add_argument("-sr", "--scan-req", help="Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk).")
 
     # arbol de dependencias
     parser.add_argument("-dt", "--dependency-tree", nargs='+',
@@ -77,25 +79,41 @@ def main():
         return
 
     if args.resolved_tree:
-        from core.utils import get_resolved_dependencies_list
         all_deps = []
 
         for lib in args.resolved_tree:
             print(f"\n🔎 Resolving dependency tree {lib}...\n")
-            resolved = get_resolved_dependencies_list(lib)
+            resolved = scanner.get_resolved_dependency_tree(lib)
 
             if not resolved:
                 print(f"⚠️  No dependencies were found for {lib}.")
+                # Continuar con la siguiente librería en lugar de detenerse
                 continue
 
-            for dep in resolved:
+            # Verificar si resolved es un diccionario o una lista
+            if isinstance(resolved, dict):
+                # Convertir el diccionario de dependencias en una lista
+                resolved_list = []
+                for dep_name, dep_info in resolved.items():
+                    if dep_name != lib:  # Omitir el paquete raíz
+                        resolved_list.append(f"{dep_name}=={dep_info['version']}")
+            else:
+                # Si ya es una lista, usarla directamente
+                resolved_list = resolved
+
+            for dep in resolved_list:
                 print(f"  ➤ {dep}")
 
-            all_deps.append(lib)
-            all_deps.extend(resolved)
+            # Agregar la librería principal y sus dependencias a la lista
+            # Solo si no están ya en la lista para evitar duplicados
+            if lib not in all_deps:
+                all_deps.append(lib)
+            for dep in resolved_list:
+                if dep not in all_deps:
+                    all_deps.append(dep)
 
-        # Eliminar duplicados y ordenar
-        all_deps = sorted(set(all_deps))
+        # Ordenar alfabéticamente
+        all_deps = sorted(all_deps)
 
         if args.scan_after_resolve:
             print("\n🔍 Escaneando vulnerabilidades de todas las dependencias resueltas...\n")
@@ -133,6 +151,9 @@ def main():
                     else:
                         print("⚠️ No hay resultados para analizar ni reporte válido proporcionado.")
             return
+        else:
+            # Si no se solicitó escanear después de resolver, simplemente terminar
+            return
 
     if args.scan_resolved:
         results = scanner.scan_vulns_from_resolved_tree(args.scan_resolved)
@@ -140,15 +161,45 @@ def main():
             utils.mostrar_tabla_resultados(results)
         return
 
+    # Escaneo de librerías específicas con múltiples bases de datos (comportamiento predeterminado)
+    if args.scan_lib:
+        print(f"📦 Scanning libraries with multiple databases: {args.scan_lib}")
+        results = scan_multiple_libraries(args.scan_lib)
+        # Mostrar resultados detallados en tabla
+        mostrar_resultados_detallados(results)
+        return
+
     # Escaneo de librerías específicas
     if args.scan_lib:
         print(f"📦 Scanning libraries: {args.scan_lib}")
         results = scanner.scan_specific_libs(args.scan_lib)
+        
+        # Generar diagrama si se solicitó
+        if args.diagram_three:
+            for lib in args.scan_lib:
+                print(f"🧬 Generando diagrama para {lib}...")
+                # Extraer solo el nombre de la librería sin la versión
+                lib_name = lib.split('==')[0] if '==' in lib else lib
+                deps = scanner.extract_dependency_list(lib)
+                utils.generate_dependency_diagram(lib_name, deps)
+            return
+        
+        # Generar diagrama de vulnerabilidades si se solicitó
+        if args.diagram_vuln_three:
+            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+            utils.generate_html_from_diagram_data(results)
+            return
 
     # Escaneo de archivo requirements.txt
     elif args.scan_req:
         print(f"📄 Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
+        
+        # Generar diagrama de vulnerabilidades si se solicitó
+        if args.diagram_vuln_three:
+            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+            utils.generate_html_from_diagram_data(results)
+            return
 
     else:
         parser.print_help()

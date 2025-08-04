@@ -48,3 +48,7 @@ resolved.json
 
 # Jupyter notebooks
 .ipynb_checkpoints/
+
+# spring boot
+todo.md
+sprints.md

@@ -15,17 +15,85 @@ import json
 import os
 import uuid
 from datetime import datetime
+import re
+import html
+
+def sanitize_xml_input(input_str):
+    """Sanitiza las entradas para prevenir inyecciones XML."""
+    if not isinstance(input_str, str):
+        return ""
+    
+    # Escapar caracteres especiales de XML
+    input_str = html.escape(input_str)
+    
+    # Eliminar caracteres peligrosos
+    dangerous_chars = ['<', '>', '&', '"', "'", '`', '$', '(', ')', '{', '}', '[', ']', ';', '|', '&']
+    for char in dangerous_chars:
+        input_str = input_str.replace(char, '')
+    
+    # Limitar la longitud
+    input_str = input_str[:100]
+    
+    # Validar que solo contenga caracteres seguros
+    if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
+        # Si no cumple el patrón, devolver una cadena segura
+        input_str = re.sub(r'[^a-zA-Z0-9_.-]', '', input_str)[:50]
+    
+    return input_str
+
+
+def generate_consistent_filename(base_name, extension, output_dir="reports"):
+    """Genera un nombre de archivo consistente para todos los reportes."""
+    # Sanitizar el nombre base
+    safe_base_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', base_name)[:50]
+    # Remover dobles guiones bajos
+    safe_base_name = re.sub(r'_+', '_', safe_base_name)
+    # Remover guiones bajos al inicio o final
+    safe_base_name = safe_base_name.strip('_')
+    
+    # Si el nombre queda vacío, usar un nombre por defecto
+    if not safe_base_name:
+        safe_base_name = "vulnthree_report"
+    
+    # Generar el nombre de archivo completo
+    filename = f"{safe_base_name}.{extension}"
+    return os.path.join(output_dir, filename)
 
 def to_json(data, output_dir="reports"):
     """Guarda los resultados en formato JSON plano."""
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "output.json")
-    with open(path, "w") as f:
-        json.dump(data, f, indent=4)
-    print(f"✅ Reporte JSON guardado en: {path}")
+    # Verificar si el directorio de salida existe, si no, crearlo
+    if not os.path.exists(output_dir):
+        try:
+            os.makedirs(output_dir, exist_ok=True)
+            print(f"📁 Directorio de salida creado: {output_dir}")
+        except Exception as e:
+            print(f"❌ Error al crear el directorio de salida: {e}")
+            return
+    elif not os.path.isdir(output_dir):
+        print(f"❌ El path especificado no es un directorio: {output_dir}")
+        return
+    
+    # Generar nombre de archivo consistente
+    path = generate_consistent_filename("vulnthree_report", "json", output_dir)
+    try:
+        with open(path, "w") as f:
+            json.dump(data, f, indent=4)
+        print(f"✅ Reporte JSON guardado en: {path}")
+    except Exception as e:
+        print(f"❌ Error al guardar el reporte JSON: {e}")
 
 def to_cyclonedx(data, output_dir="reports"):
-    os.makedirs(output_dir, exist_ok=True)
+    # Verificar si el directorio de salida existe, si no, crearlo
+    if not os.path.exists(output_dir):
+        try:
+            os.makedirs(output_dir, exist_ok=True)
+            print(f"📁 Directorio de salida creado: {output_dir}")
+        except Exception as e:
+            print(f"❌ Error al crear el directorio de salida: {e}")
+            return
+    elif not os.path.isdir(output_dir):
+        print(f"❌ El path especificado no es un directorio: {output_dir}")
+        return
 
     # Crear BOM con serial y timestamp manual (sin usar Metadata)
     bom = Bom()
@@ -43,7 +111,10 @@ def to_cyclonedx(data, output_dir="reports"):
     bom.components.add(tool_component)
 
     for package, info in data.items():
-        version = info.get("version")
+        # Sanitizar entradas
+        package = sanitize_xml_input(package)
+        version = sanitize_xml_input(info.get("version", ""))
+        
         component = Component(
             name=package,
             version=version,
@@ -95,7 +166,9 @@ def to_cyclonedx(data, output_dir="reports"):
     outputter = JsonV1Dot5(bom=bom)
     output = outputter.output_as_string()
 
-    path = os.path.join(output_dir, "output.cdx.json")
+    # Generar nombre de archivo consistente
+    path = generate_consistent_filename("vulnthree_cyclonedx", "cdx.json", output_dir)
+    
     with open(path, "w") as f:
         f.write(output)
 
@@ -103,8 +176,20 @@ def to_cyclonedx(data, output_dir="reports"):
 
 def to_spdx(data, output_dir="reports"):
     """Genera un reporte en formato SPDX (JSON v2.2 real)."""
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "output.spdx.json")
+    # Verificar si el directorio de salida existe, si no, crearlo
+    if not os.path.exists(output_dir):
+        try:
+            os.makedirs(output_dir, exist_ok=True)
+            print(f"📁 Directorio de salida creado: {output_dir}")
+        except Exception as e:
+            print(f"❌ Error al crear el directorio de salida: {e}")
+            return
+    elif not os.path.isdir(output_dir):
+        print(f"❌ El path especificado no es un directorio: {output_dir}")
+        return
+    
+    # Generar nombre de archivo consistente
+    path = generate_consistent_filename("vulnthree_spdx", "spdx.json", output_dir)
 
     from datetime import datetime
 
@@ -125,10 +210,14 @@ def to_spdx(data, output_dir="reports"):
     }
 
     for package, info in data.items():
+        # Sanitizar entradas
+        package = sanitize_xml_input(package)
+        version = sanitize_xml_input(info.get("version", "N/A"))
+        
         pkg = {
             "name": package,
             "SPDXID": f"SPDXRef-{package}",
-            "versionInfo": info.get("version", "N/A"),
+            "versionInfo": version,
             "downloadLocation": "NOASSERTION",
             "filesAnalyzed": False,
             "licenseConcluded": "NOASSERTION",
@@ -152,19 +241,35 @@ def to_spdx(data, output_dir="reports"):
 
         spdx_document["packages"].append(pkg)
 
-    with open(path, "w") as f:
-        json.dump(spdx_document, f, indent=4)
-
-    print(f"✅ Reporte SPDX guardado en: {path}")
+    try:
+        with open(path, "w") as f:
+            json.dump(spdx_document, f, indent=4)
+        print(f"✅ Reporte SPDX guardado en: {path}")
+    except Exception as e:
+        print(f"❌ Error al guardar el reporte SPDX: {e}")
 
 def to_swid(data, output_dir="reports"):
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "output.swid.xml")
+    # Verificar si el directorio de salida existe, si no, crearlo
+    if not os.path.exists(output_dir):
+        try:
+            os.makedirs(output_dir, exist_ok=True)
+            print(f"📁 Directorio de salida creado: {output_dir}")
+        except Exception as e:
+            print(f"❌ Error al crear el directorio de salida: {e}")
+            return
+    elif not os.path.isdir(output_dir):
+        print(f"❌ El path especificado no es un directorio: {output_dir}")
+        return
+    
+    # Generar nombre de archivo consistente
+    path = generate_consistent_filename("vulnthree_swid", "swid.xml", output_dir)
 
     root = ET.Element("SoftwareInventory", xmlns="http://standards.iso.org/iso/19770/-2/2015/schema.xsd")
 
     for package, info in data.items():
-        version = info.get("version", "N/A")
+        # Sanitizar entradas
+        package = sanitize_xml_input(package)
+        version = sanitize_xml_input(info.get("version", "N/A"))
         tag_id = f"{package}-{version}-{uuid.uuid4()}"
 
         software_identity = ET.SubElement(root, "SoftwareIdentity", {
@@ -181,20 +286,26 @@ def to_swid(data, output_dir="reports"):
             "role": "tagCreator"
         })
 
-        # Agregar vulnerabilidades como Notes
+        # Agregar vulnerabilidades como Notes (sin exponer información sensible)
         for vuln in info.get("vulnerabilities", []):
             aliases = [a for a in vuln.get("aliases", []) if a.startswith("CVE-")]
             cve = aliases[0] if aliases else vuln.get("id", "N/A")
-            summary = vuln.get("summary") or "Sin descripción"
+            # Sanitizar entradas
+            cve = sanitize_xml_input(cve)
+            
+            # No incluir el resumen completo para evitar exposición de información sensible
+            # Solo incluir una referencia al CVE
             note = ET.SubElement(software_identity, "Link", {
                 "rel": "vulnerability",
                 "href": f"https://cve.mitre.org/cgi-bin/cvename.cgi?name={cve}"
             })
-            note.tail = f" {summary}"
+            note.tail = f" Vulnerabilidad identificada: {cve}"
 
     # Escribir XML bonito
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ", level=0)
-    tree.write(path, encoding="utf-8", xml_declaration=True)
-
-    print(f"✅ Reporte SWID guardado en: {path}")
+    try:
+        tree.write(path, encoding="utf-8", xml_declaration=True)
+        print(f"✅ Reporte SWID guardado en: {path}")
+    except Exception as e:
+        print(f"❌ Error al guardar el reporte SWID: {e}")

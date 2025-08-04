@@ -13,86 +13,115 @@ cd vulnthree
 pip install -r requirements.txt
 ```
 
-## 🧪 Available Commands
+## 🧪 Complete Command Reference
 
-### Scan one or multiple libraries
+### 🔍 Scanning Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `-sl SCAN_LIB`, `--scan-lib SCAN_LIB` | Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sl flask==2.0 django==3.0` |
+| `-sr SCAN_REQ`, `--scan-req SCAN_REQ` | Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sr requirements.txt` |
+| `--scan-resolved SCAN_RESOLVED` | Resolves dependencies and identifies vulnerabilities in each package using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py --scan-resolved flask==2.0` |
+
+### 🔐 API Integration
+
+VulnThree-Scan now integrates with multiple vulnerability databases:
+
+1. **OSV.dev** (default) - Open Source Vulnerabilities database
+2. **NVD** (National Vulnerability Database) - Requires API key in `.env` file
+3. **Snyk** - Requires API key in `.env` file
+
+To use NVD and Snyk integrations, add your API keys to the `.env` file:
+
 ```bash
-python3 vulnthree.py -sl flask==2.0
+NVD_API_KEY=your_nvd_api_key_here
+SNYK_API_KEY=your_snyk_api_key_here
 ```
 
-### Scan from a requirements.txt file
+When API keys are provided, VulnThree-Scan will automatically query all three databases for comprehensive vulnerability coverage.
+
+### 📚 Dependency Analysis Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `-dt DEPENDENCY_TREE`, `--dependency-tree DEPENDENCY_TREE` | Displays declared dependencies of multiple libraries | `python3 vulnthree.py -dt flask==2.0 urllib3==1.23` |
+| `-rt RESOLVED_TREE`, `--resolved-tree RESOLVED_TREE` | Resolves and prints final dependencies of multiple libraries | `python3 vulnthree.py -rt flask==2.0 urllib3==1.23` |
+| `--scan-after-resolve` | After --resolved-tree, scan all resolved dependencies for vulnerabilities | `python3 vulnthree.py -rt flask==2.0 --scan-after-resolve` |
+
+### 📊 Visualization Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `-d`, `--diagram-three` | Generate a diagram with library and dependencies | `python3 vulnthree.py -sl flask==2.0 -d` |
+| `-dv`, `--diagram-vuln-three` | Generate a diagram with library, dependencies and its vulnerabilities | `python3 vulnthree.py -sl flask==2.0 -dv` |
+
+### 📄 Report Generation Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `-o`, `--output` | Enables report generation in JSON format | `python3 vulnthree.py -sl flask==2.0 -o` |
+| `-cdx`, `--cyclonedx` | Generates report in CycloneDX format | `python3 vulnthree.py -sl flask==2.0 -cdx` |
+| `-spdx`, `--spdx` | Generates report in SPDX format | `python3 vulnthree.py -sl flask==2.0 -spdx` |
+| `-swid`, `--swid` | Generates report in SWID format | `python3 vulnthree.py -sl flask==2.0 -swid` |
+| `-oa`, `--output-all` | Generates all output formats | `python3 vulnthree.py -sl flask==2.0 -oa` |
+
+### 🤖 AI Analysis Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `-gpt`, `--check-gpt` | Analyze the results with ChatGPT | `python3 vulnthree.py -sl flask==2.0 --check-gpt` |
+| `-token GPT_TOKEN`, `--gpt-token GPT_TOKEN` | OpenAI API Token | `python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>` |
+
+### 🆘 Help Command
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `-h`, `--help` | Show help message and exit | `python3 vulnthree.py -h` |
+
+## 📋 Usage Examples
+
+### Basic library scanning
+```bash
+python3 vulnthree.py -sl flask==2.0 django==3.0
+```
+
+### Scan from requirements file
 ```bash
 python3 vulnthree.py -sr requirements.txt
 ```
 
-### Show declared dependencies (unresolved)
-```bash
-python3 vulnthree.py -dt flask==2.0 urllib3==1.23
-```
-
-### Resolve and print full dependency tree (via pip)
-```bash
-python3 vulnthree.py -rt flask==2.0 urllib3==1.23
-```
-
-### Resolve tree and automatically scan for vulnerabilities
+### Resolve dependencies and scan for vulnerabilities
 ```bash
 python3 vulnthree.py -rt flask==2.0 urllib3==1.23 --scan-after-resolve
 ```
 
-## 📄 Report Formats
-
-You can generate reports with the following flags:
-
-| Flag       | Description                                |
-|------------|--------------------------------------------|
-| `-o`       | JSON output (`reports/output.json`)        |
-| `-spdx`    | SPDX format (`reports/output.spdx.json`)   |
-| `-cdx`     | CycloneDX format (`reports/output.cdx.json`) |
-| `-swid`    | SWID format (`reports/output.swid.json`)   |
-| `-oa`      | All the above formats                      |
-
-Example with SPDX output:
+### Generate all report formats
 ```bash
-python3 vulnthree.py -rt flask==2.0 --scan-after-resolve -o -spdx
+python3 vulnthree.py -sl flask==2.0 -oa
 ```
 
-## 🤖 ChatGPT Integration
-
-You can use ChatGPT to analyze the vulnerabilities found in your libraries or reports.
-
-### Analyze vulnerabilities for specific libraries
-
+### Generate vulnerability diagram
 ```bash
-python3 vulnthree.py -sl flask==2.0 django==3.0 --check-gpt --gpt-token <YOUR_API_KEY>
+python3 vulnthree.py -sl flask==2.0 -dv
 ```
 
-This will:
-
-- Scan the given libraries for known vulnerabilities
-- Use ChatGPT to analyze each CVE
-- Provide:
-  1. How the vulnerability affects the application
-  2. Potential risks to developers and users
-  3. Suggested remediations
-
-### Analyze reports using ChatGPT
-
-You can also analyze any generated report (`.json`, `.cdx.json`, `.spdx.json`, `.swid.json`):
-
+### Analyze vulnerabilities with ChatGPT
 ```bash
-python3 vulnthree.py --check-gpt --gpt-token <YOUR_API_KEY> reports/output.spdx.json
+python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>
 ```
 
-### Use a `.env` file for your token
-
-Instead of passing the token each time, create a `.env` file with:
-
+### Use environment variable for API token
+Create a `.env` file with:
 ```
 OPENAI_API_KEY=your_openai_token
 ```
 
-### ⚠️ Common errors
+Then run:
+```bash
+python3 vulnthree.py -sl flask==2.0 --check-gpt
+```
+
+## ⚠️ Common errors
 
 - **Quota exceeded**:
   ```

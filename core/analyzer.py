@@ -6,6 +6,15 @@ import json
 
 
 def analyze_with_gpt(results, token):
+    # Validar y sanitizar el token antes de usarlo
+    if not token or not isinstance(token, str):
+        print("❌ Invalid API token provided.")
+        return
+    
+    # Enmascarar el token para evitar exposición en logs
+    masked_token = token[:6] + "*" * (len(token) - 8) + token[-2:] if len(token) > 8 else "*" * len(token)
+    print(f"🔐 Using API token: {masked_token}")
+    
     client = OpenAI(api_key=token)
 
     for lib, data in results.items():
@@ -52,9 +61,11 @@ Respond with:
                     print("⚠️ Your OpenAI quota is exceeded or inactive. Check: https://platform.openai.com/account/usage")
                     return
                 else:
-                    print(f"❌ API error analyzing {cve}: {e}")
+                    # No exponer detalles del error que puedan contener el token
+                    print(f"❌ API error analyzing {cve}: An error occurred with the OpenAI API.")
             except OpenAIError as e:
-                print(f"❌ Unexpected error with OpenAI while analyzing {cve}: {e}")
+                # No exponer detalles del error que puedan contener el token
+                print(f"❌ Unexpected error with OpenAI while analyzing {cve}: An unexpected error occurred.")
 
 
 def analyze_report_with_gpt(file_path, token):
@@ -73,6 +84,15 @@ def analyze_report_with_gpt(file_path, token):
             print("❌ Invalid JSON format in report.")
             return
 
+    # Validar y sanitizar el token antes de usarlo
+    if not token or not isinstance(token, str):
+        print("❌ Invalid API token provided.")
+        return
+    
+    # Enmascarar el token para evitar exposición en logs
+    masked_token = token[:6] + "*" * (len(token) - 8) + token[-2:] if len(token) > 8 else "*" * len(token)
+    print(f"🔐 Using API token: {masked_token}")
+    
     client = OpenAI(api_key=token)
 
     prompt = f"""
@@ -99,4 +119,5 @@ Raw JSON input:
         print("🧠 Report analysis:\n")
         print(response.choices[0].message.content)
     except Exception as e:
-        print(f"❌ Error analyzing report: {e}")
+        # No exponer detalles del error que puedan contener el token
+        print("❌ Error analyzing report: An error occurred while analyzing the report.")
