@@ -1,7 +1,7 @@
 
 # 🔍 vulnthree
 
-`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID.
+`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID. Additionally, it now includes a web interface with user authentication for easier access to vulnerability scanning.
 
 ## 🚀 Installation
 
@@ -14,6 +14,16 @@ git clone https://github.com/MoisesTapia/VulnThree-Scan.git
 cd VulnThree-Scan
 pip install -r requirements.txt
 ```
+
+### Web Interface Setup
+
+To use the web interface, you'll need to initialize the database:
+
+```bash
+python web/init_db.py
+```
+
+This will create a `users.db` SQLite database file with the necessary tables for user authentication.
 
 ### Option 2: Using Docker
 
@@ -39,13 +49,26 @@ The Docker image follows security best practices:
 - Implements strict file permissions
 - No shell or unnecessary tools in the runtime environment
 
+### Web Interface
+
+The Docker image also includes the web interface with authentication. To access it, you need to expose port 5000:
+
+```bash
+docker run --rm -p 5000:5000 vulnthree-scan-web
+```
+
+Then visit `http://localhost:5000` in your browser to access the web interface.
+
 ### 🔄 Getting the Image
 
 ```bash
-# Build locally (from the project directory)
+# Build CLI locally (from the project directory)
 docker build -t vulnthree-scan .
 
-# Or pull the latest stable version
+# Build Web Interface locally (from the project directory)
+docker build -f Dockerfile.web -t vulnthree-scan-web .
+
+# Or pull the latest version from GitHub Container Registry (if available)
 docker pull ghcr.io/moisestapia/vulnthree-scan:latest
 ```
 
@@ -73,6 +96,12 @@ docker run --rm \
   -v $(pwd)/results:/app/reports \
   vulnthree-scan -sl django==3.2 -o json
 ```
+
+#### Access Web Interface
+```bash
+docker run --rm -p 5000:5000 vulnthree-scan-web
+```
+Then visit `http://localhost:5000` in your browser.
 
 ### 🔑 Using Environment Variables
 
@@ -279,6 +308,49 @@ Then run:
 python3 vulnthree.py -sl flask==2.0 --check-gpt
 ```
 
+## 🌐 Web Interface
+
+VulnThree-Scan now includes a web interface with user authentication for easier access to vulnerability scanning.
+
+### Starting the Web Server
+
+To start the web interface locally:
+
+```bash
+python web/app.py
+```
+
+Then visit `http://localhost:5000` in your browser.
+
+### User Authentication
+
+The web interface requires user authentication:
+
+1. **Register**: Create a new account at `http://localhost:5000/register`
+2. **Login**: Sign in at `http://localhost:5000/login`
+3. **Scan**: After logging in, you can scan packages or requirements.txt files
+4. **Logout**: End your session at any time using the logout button
+
+### Web Interface Features
+
+- **User Authentication**: Secure login and registration system with password hashing
+- **Package Scanning**: Scan individual packages with optional version specification
+- **Requirements.txt Scanning**: Scan all dependencies from a requirements.txt file
+- **Results Display**: Clear visualization of vulnerabilities with severity levels
+- **Multiple Database Integration**: Results from OSV, NVD, and Snyk (when configured)
+- **Responsive Design**: Works on desktop and mobile devices
+
+### Web API Endpoints
+
+- `GET /` - Home page (requires authentication)
+- `GET /login` - Login page
+- `POST /login` - Authenticate user
+- `GET /register` - Registration page
+- `POST /register` - Create new user
+- `GET /logout` - Logout user
+- `POST /api/scan` - Scan a single package
+- `POST /api/scan-requirements` - Scan from requirements.txt content
+
 ## ⚠️ Common errors
 
 - **Quota exceeded**:
@@ -292,6 +364,12 @@ python3 vulnthree.py -sl flask==2.0 --check-gpt
   ```
 
 > Visit [platform.openai.com/account/usage](https://platform.openai.com/account/usage) to check your API usage or billing limits.
+
+### Web Interface Issues
+
+- **Database not initialized**: Run `python web/init_db.py` to create the user database
+- **Port already in use**: Change the port in `web/app.py` or stop the process using port 5000
+- **Authentication errors**: Clear browser cookies and try logging in again
 
 ## 👨‍💻 Author
 

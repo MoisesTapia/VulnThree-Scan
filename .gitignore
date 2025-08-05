@@ -54,3 +54,6 @@ output/
 
 # Documentation
 docs/
+
+# db
+users.db
