@@ -55,11 +55,82 @@ def main():
     # Análisis con ChatGPT
     parser.add_argument("-gpt", "--check-gpt", action="store_true", help="Analyze the results with ChatGPT.")
     parser.add_argument("-token", "--gpt-token", help="OpenAI API Token (optional if you are using .env).")
+    
+    # Análisis de licencias
+    parser.add_argument("--check-licenses", action="store_true", help="Analyze software licenses of dependencies for compliance.")
+    parser.add_argument("--check-licenses-file", help="Analyze software licenses from a requirements file.")
+    parser.add_argument("--check-licenses-pk", nargs='+', help="Analyze software licenses by fetching directly from PyPI (format: package==version or package).")
 
     args = parser.parse_args()
 
     results = {}
 
+    # Análisis de licencias
+    if args.check_licenses:
+        # Importar el módulo de análisis de licencias
+        try:
+            from core.license_analyzer import analyze_single_package, format_license_results
+            
+            if args.scan_lib:
+                # Analizar licencias de las librerías especificadas
+                license_results = []
+                for lib in args.scan_lib:
+                    # Extraer solo el nombre de la librería sin la versión
+                    lib_name = lib.split('==')[0] if '==' in lib else lib
+                    result = analyze_single_package(lib_name)
+                    license_results.append(result)
+                
+                # Mostrar resultados
+                print(format_license_results(license_results))
+            else:
+                print("⚠️  Por favor especifique librerías para analizar con -sl/--scan-lib")
+            return
+        except ImportError as e:
+            print(f"❌ Error al importar el módulo de análisis de licencias: {e}")
+            return
+    
+    if args.check_licenses_file:
+        # Importar el módulo de análisis de licencias
+        try:
+            from core.license_analyzer import analyze_requirements_file, format_license_results
+            
+            # Analizar licencias desde el archivo requirements
+            license_results = analyze_requirements_file(args.check_licenses_file)
+            
+            # Mostrar resultados
+            print(format_license_results(license_results))
+            return
+        except ImportError as e:
+            print(f"❌ Error al importar el módulo de análisis de licencias: {e}")
+            return
+    
+    # Análisis de licencias directamente desde PyPI
+    if args.check_licenses_pk:
+        # Importar el módulo de análisis de licencias
+        try:
+            from core.license_analyzer import analyze_single_package, format_license_results
+            
+            # Analizar licencias de las librerías especificadas desde PyPI
+            license_results = []
+            for lib in args.check_licenses_pk:
+                # Extraer nombre y versión de la librería
+                if '==' in lib:
+                    lib_name, version = lib.split('==', 1)
+                    # Para análisis desde PyPI, pasamos el nombre del paquete y la versión por separado
+                    result = analyze_single_package(lib_name, force_pypi=True, version=version)
+                else:
+                    lib_name = lib
+                    result = analyze_single_package(lib_name, force_pypi=True)
+                
+                license_results.append(result)
+            
+            # Mostrar resultados
+            print(format_license_results(license_results))
+            return
+        except ImportError as e:
+            print(f"❌ Error al importar el módulo de análisis de licencias: {e}")
+            return
+    
     # Árbol de dependencias (declaradas)
     if args.dependency_tree:
         for lib in args.dependency_tree:

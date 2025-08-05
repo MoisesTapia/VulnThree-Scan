@@ -179,6 +179,14 @@ When API keys are provided, VulnThree-Scan will automatically query all three da
 | `-rt RESOLVED_TREE`, `--resolved-tree RESOLVED_TREE` | Resolves and prints final dependencies of multiple libraries | `python3 vulnthree.py -rt flask==2.0 urllib3==1.23` |
 | `--scan-after-resolve` | After --resolved-tree, scan all resolved dependencies for vulnerabilities | `python3 vulnthree.py -rt flask==2.0 --scan-after-resolve` |
 
+### 📋 License Analysis Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `--check-licenses` | Analyalyze software licenses of dependencies for compliance | `python3 vulnthree.py --check-licenses -sl flask==2.0` |
+| `--check-licenses-file CHECK_LICENSES_FILE` | Analyze software licenses from a requirements file | `python3 vulnthree.py --check-licenses-file requirements.txt` |
+| `--check-licenses-pk CHECK_LICENSES_PK` | Analyze software licenses by fetching directly from PyPI (supports version specification) | `python3 vulnthree.py --check-licenses-pk flask==2.0.0` |
+
 ### 📊 Visualization Commands
 
 | Command | Description | Example |
@@ -239,6 +247,25 @@ python3 vulnthree.py -sl flask==2.0 -dv
 ### Analyze vulnerabilities with ChatGPT
 ```bash
 python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>
+```
+
+### Check software licenses for compliance
+```bash
+python3 vulnthree.py --check-licenses -sl flask==2.0
+```
+
+### Check licenses from requirements file
+```bash
+python3 vulnthree.py --check-licenses-file requirements.txt
+```
+
+### Check licenses directly from PyPI
+```bash
+# Check latest version
+python3 vulnthree.py --check-licenses-pk flask
+
+# Check specific version
+python3 vulnthree.py --check-licenses-pk flask==2.0.0
 ```
 
 ### Use environment variable for API token
