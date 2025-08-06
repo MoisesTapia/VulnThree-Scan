@@ -35,31 +35,127 @@ OSV_API_URL = "https://api.osv.dev/v1/query"
 
 
 class SimpleCache:
-    """Una clase de caché simple para almacenar resultados de consultas de vulnerabilidades."""
-    def __init__(self, max_size=100):
+    """Una clase de caché mejorada con persistencia para almacenar resultados de consultas de vulnerabilidades."""
+    def __init__(self, name, max_size=1000, persist=True):
+        self.name = name
         self.cache = {}
         self.max_size = max_size
+        self.persist = persist
+        self.access_times = {}  # Para LRU
+        self.access_count = {}  # Para LFU
+        
+        # Cargar caché desde archivo si persistencia está activada
+        if self.persist:
+            self._load_cache()
     
     def get(self, key):
-        """Obtiene un valor del caché si existe."""
-        return self.cache.get(key)
+        """Obtiene un valor del caché si existe, actualizando estadísticas de acceso."""
+        if key in self.cache:
+            # Actualizar estadísticas para LRU
+            self.access_times[key] = time.time()
+            # Actualizar estadísticas para LFU
+            self.access_count[key] = self.access_count.get(key, 0) + 1
+            return self.cache[key]
+        return None
     
     def set(self, key, value):
-        """Almacena un valor en el caché, eliminando entradas antiguas si es necesario."""
+        """Almacena un valor en el caché usando algoritmo LRU y guarda en disco si persistencia está activada."""
+        import time
+        
+        # Actualizar estadísticas de acceso
+        self.access_times[key] = time.time()
+        self.access_count[key] = self.access_count.get(key, 0) + 1
+        
+        # Si el caché está lleno, eliminar la entrada menos recientemente usada (LRU)
         if len(self.cache) >= self.max_size:
-            # Eliminar la primera entrada (FIFO)
-            first_key = next(iter(self.cache))
-            del self.cache[first_key]
+            # Encontrar la clave con el tiempo de acceso más antiguo
+            lru_key = min(self.access_times, key=self.access_times.get)
+            del self.cache[lru_key]
+            del self.access_times[lru_key]
+            if lru_key in self.access_count:
+                del self.access_count[lru_key]
+        
         self.cache[key] = value
+        
+        # Guardar caché en archivo si persistencia está activada
+        if self.persist:
+            self._save_cache()
+    
+    def _get_cache_file_path(self):
+        """Obtiene la ruta del archivo de caché."""
+        import os
+        cache_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.cache')
+        if not os.path.exists(cache_dir):
+            os.makedirs(cache_dir)
+        return os.path.join(cache_dir, f'{self.name}_cache.json')
+    
+    def _load_cache(self):
+        """Carga el caché desde un archivo."""
+        import os
+        import json
+        try:
+            cache_file = self._get_cache_file_path()
+            if os.path.exists(cache_file):
+                with open(cache_file, 'r') as f:
+                    data = json.load(f)
+                    self.cache = data.get('cache', {})
+                    self.access_times = data.get('access_times', {})
+                    self.access_count = data.get('access_count', {})
+                    # Convertir claves de tiempo a float si son strings
+                    self.access_times = {k: float(v) if isinstance(v, str) else v 
+                                       for k, v in self.access_times.items()}
+        except Exception as e:
+            print(f"⚠️  Error cargando caché {self.name}: {e}")
+            self.cache = {}
+            self.access_times = {}
+            self.access_count = {}
+    
+    def _save_cache(self):
+        """Guarda el caché en un archivo."""
+        import json
+        try:
+            cache_file = self._get_cache_file_path()
+            data = {
+                'cache': self.cache,
+                'access_times': self.access_times,
+                'access_count': self.access_count
+            }
+            with open(cache_file, 'w') as f:
+                json.dump(data, f, indent=2)
+        except Exception as e:
+            print(f"⚠️  Error guardando caché {self.name}: {e}")
+    
+    def clear(self):
+        """Limpia el caché y elimina el archivo de persistencia."""
+        import os
+        self.cache.clear()
+        self.access_times.clear()
+        self.access_count.clear()
+        if self.persist:
+            try:
+                cache_file = self._get_cache_file_path()
+                if os.path.exists(cache_file):
+                    os.remove(cache_file)
+            except Exception as e:
+                print(f"⚠️  Error limpiando caché {self.name}: {e}")
+    
+    def stats(self):
+        """Devuelve estadísticas del caché."""
+        return {
+            'size': len(self.cache),
+            'max_size': self.max_size,
+            'hit_rate': 0.0,  # Implementar si se desea
+            'access_count': sum(self.access_count.values())
+        }
 
 # Instancia global de caché para OSV
-osv_cache = SimpleCache()
+osv_cache = SimpleCache('osv', max_size=1000, persist=True)
 
 # Instancia global de caché para NVD
-nvd_cache = SimpleCache()
+nvd_cache = SimpleCache('nvd', max_size=1000, persist=True)
 
 # Instancia global de caché para Snyk
-snyk_cache = SimpleCache()
+snyk_cache = SimpleCache('snyk', max_size=1000, persist=True)
 
 def sanitize_input(input_str):
     """Sanitiza las entradas para prevenir inyecciones de comandos."""
@@ -67,12 +163,18 @@ def sanitize_input(input_str):
         raise ValueError("Input must be a string")
     
     # Eliminar caracteres peligrosos
-    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\']
+    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^', '=']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
     
     # Limitar la longitud
     input_str = input_str[:100]
+    
+    # Validar que solo contenga caracteres seguros para nombres de paquetes
+    import re
+    if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
+        # Si contiene caracteres no permitidos después de la sanitización, devolver cadena vacía
+        return ''
     
     return input_str
 
@@ -80,7 +182,13 @@ def get_installed_libraries():
     output = subprocess.check_output(["pip", "freeze"]).decode()
     libraries = [line.strip() for line in output.splitlines() if "==" in line]
     # Sanitizar los nombres de las librerías
-    return [sanitize_input(lib.split("==")[0]) for lib in libraries]
+    sanitized_libs = []
+    for lib in libraries:
+        lib_name = lib.split("==")[0]
+        sanitized_name = sanitize_input(lib_name)
+        if sanitized_name:  # Solo agregar si la sanitización no resulta en cadena vacía
+            sanitized_libs.append(sanitized_name)
+    return sanitized_libs
 
 def scan_specific_libs(lib_list):
     """Escanea una lista de librerías en formato nombre==version con validación robusta."""
@@ -179,6 +287,9 @@ def get_installed_version(package_name):
     package_name = sanitize_input(package_name)
     
     try:
+        # Validar que el nombre del paquete sea seguro
+        if not package_name:
+            return "unknown"
         output = subprocess.check_output(["pip", "show", package_name]).decode()
         for line in output.splitlines():
             if line.startswith("Version:"):
@@ -768,6 +879,9 @@ def get_dependency_tree(lib_with_version):
 
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
+            # Validar que lib y version sean seguros
+            if not lib or not version:
+                raise ValueError("Invalid library name or version")
             subprocess.run(
                 ["pip", "download", f"{lib}=={version}", "--no-deps", "-d", tmpdir],
                 check=True,
@@ -784,16 +898,28 @@ def get_dependency_tree(lib_with_version):
             try:
                 if pkg_path.endswith(".whl"):
                     meta = pkginfo.Wheel(pkg_path)
-                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip"):
+                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip") or pkg_path.endswith(".tar.xz"):
                     meta = pkginfo.SDist(pkg_path)
                 elif pkg_path.endswith(".egg"):
                     meta = pkginfo.BDist(pkg_path)
+                elif pkg_path.endswith(".rpm"):
+                    # Soporte para paquetes RPM (si pkginfo lo soporta)
+                    try:
+                        meta = pkginfo.BDist(pkg_path)
+                    except:
+                        meta = pkginfo.SDist(pkg_path)
                 else:
-                    # Intentar determinar el tipo de paquete por extensión
+                    # Detección más robusta basada en extensión
                     if ".tar." in pkg_path or pkg_path.endswith(".zip"):
                         meta = pkginfo.SDist(pkg_path)
                     elif ".egg" in pkg_path:
                         meta = pkginfo.BDist(pkg_path)
+                    elif pkg_path.endswith(".rpm"):
+                        # Soporte para paquetes RPM (si pkginfo lo soporta)
+                        try:
+                            meta = pkginfo.BDist(pkg_path)
+                        except:
+                            meta = pkginfo.SDist(pkg_path)
                     else:
                         # Por defecto, intentar como SDist
                         meta = pkginfo.SDist(pkg_path)
@@ -814,8 +940,8 @@ def get_resolved_dependency_tree(lib_with_version):
     Esta función utiliza la lógica unificada de resolución de dependencias
     definida en utils.py para evitar duplicación de código.
     """
-    from .utils import resolve_dependency_tree
-    return resolve_dependency_tree(lib_with_version)
+    from .utils import get_resolved_dependencies_list
+    return get_resolved_dependencies_list(lib_with_version)
 
 def scan_vulns_from_resolved_tree(lib_with_version):
     resolved_libs = []
@@ -899,6 +1025,9 @@ def extract_dependency_list(lib_with_version):
 
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
+            # Validar que lib y version sean seguros
+            if not lib or not version:
+                raise ValueError("Invalid library name or version")
             # Usar el mismo método que get_dependency_tree
             result = subprocess.run(
                 ["pip", "download", f"{lib}=={version}", "--no-deps", "-d", tmpdir],
@@ -924,16 +1053,30 @@ def extract_dependency_list(lib_with_version):
             try:
                 if pkg_path.endswith(".whl"):
                     meta = pkginfo.Wheel(pkg_path)
-                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip"):
+                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip") or pkg_path.endswith(".tar.xz"):
                     meta = pkginfo.SDist(pkg_path)
                 elif pkg_path.endswith(".egg"):
                     meta = pkginfo.BDist(pkg_path)
+                elif pkg_path.endswith(".rpm"):
+                    # Soporte para paquetes RPM (si pkginfo lo soporta)
+                    try:
+                        meta = pkginfo.BDist(pkg_path)
+                    except:
+                        meta = pkginfo.SDist(pkg_path)
                 else:
+                    # Detección más robusta basada en extensión
                     if ".tar." in pkg_path or pkg_path.endswith(".zip"):
                         meta = pkginfo.SDist(pkg_path)
                     elif ".egg" in pkg_path:
                         meta = pkginfo.BDist(pkg_path)
+                    elif pkg_path.endswith(".rpm"):
+                        # Soporte para paquetes RPM (si pkginfo lo soporta)
+                        try:
+                            meta = pkginfo.BDist(pkg_path)
+                        except:
+                            meta = pkginfo.SDist(pkg_path)
                     else:
+                        # Por defecto, intentar como SDist
                         meta = pkginfo.SDist(pkg_path)
                 
                 requires = meta.requires_dist or []

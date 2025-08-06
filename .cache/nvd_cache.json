@@ -1,0 +1,13 @@
+{
+  "cache": {
+    "test_key": {
+      "data": "test_value"
+    }
+  },
+  "access_times": {
+    "test_key": 1754454079.9839792
+  },
+  "access_count": {
+    "test_key": 1
+  }
+}

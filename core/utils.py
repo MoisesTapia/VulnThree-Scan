@@ -9,6 +9,26 @@ import networkx as nx
 import re
 
 
+def sanitize_input(input_str):
+    """Sanitiza las entradas para prevenir inyecciones de comandos."""
+    if not isinstance(input_str, str):
+        raise ValueError("Input must be a string")
+    
+    # Eliminar caracteres peligrosos
+    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^', '=']
+    for char in dangerous_chars:
+        input_str = input_str.replace(char, '')
+    
+    # Limitar la longitud
+    input_str = input_str[:100]
+    
+    # Validar que solo contenga caracteres seguros para nombres de paquetes
+    if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
+        # Si contiene caracteres no permitidos después de la sanitización, devolver cadena vacía
+        return ''
+    
+    return input_str
+
 def mostrar_tabla_resultados(results):
     """Muestra resultados en tabla solo con ID, Severidad y CVE."""
     for lib, data in results.items():
@@ -49,7 +69,7 @@ def sanitize_input(input_str):
     input_str = input_str[:100]
     
     # Validar que solo contenga caracteres seguros
-    if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
+    if not re.match(r'^[a-zA-Z0-9_.=-]+$', input_str):
         raise ValueError("Input contains invalid characters")
     
     return input_str
@@ -75,6 +95,9 @@ def get_resolved_dependencies_list(package):
         venv_path = os.path.join(tmpdir, "venv")
         report_path = os.path.join(tmpdir, "resolved.json")
 
+        # Validar que las rutas sean seguras
+        if not venv_path or not report_path:
+            raise ValueError("Invalid paths")
         subprocess.run([sys.executable, "-m", "venv", venv_path], check=True)
         # Compatibilidad multiplataforma para la ruta de pip
         if os.name == "nt":  # Windows
@@ -83,8 +106,12 @@ def get_resolved_dependencies_list(package):
             pip_path = os.path.join(venv_path, "bin", "pip")
 
         try:
+            # Sanitizar el nombre del paquete
+            sanitized_package = sanitize_input(package)
+            if not sanitized_package:
+                raise ValueError("Invalid package name")
             subprocess.run(
-                [pip_path, "install", package, "--dry-run", "--report", report_path],
+                [pip_path, "install", sanitized_package, "--dry-run", "--report", report_path],
                 check=True,
                 capture_output=True
             )

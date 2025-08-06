@@ -66,3 +66,29 @@ class Database:
                 (username,)
             )
             return cursor.fetchone() is not None
+    
+    def get_user_by_id(self, user_id):
+        """Get user by ID"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                'SELECT id, username FROM users WHERE id = ?',
+                (user_id,)
+            )
+            result = cursor.fetchone()
+            if result:
+                return {'id': result[0], 'username': result[1]}
+            return None
+    
+    def get_user_by_username(self, username):
+        """Get user by username"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                'SELECT id, username FROM users WHERE username = ?',
+                (username,)
+            )
+            result = cursor.fetchone()
+            if result:
+                return {'id': result[0], 'username': result[1]}
+            return None

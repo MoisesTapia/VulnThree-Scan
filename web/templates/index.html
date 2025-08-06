@@ -1,427 +1,224 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VulnThree-Scan - Panel de Control</title>
+    <title>VulnThree - Vulnerability Analysis</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-        <div class="container-fluid">
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container">
             <a class="navbar-brand" href="#">
-                <i class="bi bi-shield-check"></i> VulnThree-Scan
+                <i class="bi bi-shield-lock"></i> VulnThree
             </a>
-            <div class="navbar-nav ms-auto">
-                <span class="navbar-text me-3">
-                    <i class="bi bi-person-circle"></i> {{ session.username }}
-                </span>
-                <a class="nav-link" href="{{ url_for('logout') }}">
-                    <i class="bi bi-box-arrow-right"></i> Cerrar Sesión
-                </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="#vulnerability-scan">Vulnerabilities</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#license-analysis">Licenses</a>
+                    </li>
+                    {% if current_user.is_authenticated %}
+                    <li class="nav-item navbar-text ms-3">
+                        <span>Welcome, {{ current_user.username }}</span>
+                    </li>
+                    <li class="nav-item ms-3">
+                        <a class="btn btn-outline-primary" href="{{ url_for('logout') }}">
+                            <i class="bi bi-box-arrow-right"></i> Logout
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
             </div>
         </div>
     </nav>
-    <div class="header">
-        <div class="container">
-            <div class="row">
-                <div class="col-md-12 text-center">
-                    <h1><i class="bi bi-shield-check"></i> VulnThree-Scan</h1>
-                    <p class="lead">Escáner de Vulnerabilidades para Dependencias Python</p>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="container mt-4">
+
+    <div class="container-fluid mt-4">
         <div class="row">
             <div class="col-12">
-                <div class="card shadow-sm mb-4">
-                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                        <h4 class="mb-0"><i class="bi bi-search"></i> Escanear Vulnerabilidades</h4>
-                        <span class="badge bg-light text-dark">Usuario: {{ session.username }}</span>
-                    </div>
-                    <div class="card-body">
-                        <ul class="nav nav-tabs" id="scanTabs" role="tablist">
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link active" id="single-tab" data-bs-toggle="tab" data-bs-target="#single" type="button" role="tab" aria-controls="single" aria-selected="true">
-                                    <i class="bi bi-box"></i> Paquete Individual
-                                </button>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link" id="requirements-tab" data-bs-toggle="tab" data-bs-target="#requirements" type="button" role="tab" aria-controls="requirements" aria-selected="false">
-                                    <i class="bi bi-file-earmark-text"></i> Requirements.txt
-                                </button>
-                            </li>
-                        </ul>
-                        <div class="tab-content" id="scanTabsContent">
-                            <div class="tab-pane fade show active" id="single" role="tabpanel" aria-labelledby="single-tab">
-                                <form id="singleScanForm" class="mt-3">
-                                    <div class="mb-3">
-                                        <label for="packageName" class="form-label">Nombre del Paquete</label>
-                                        <input type="text" class="form-control" id="packageName" placeholder="ej: django" required>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label for="packageVersion" class="form-label">Versión (opcional)</label>
-                                        <input type="text" class="form-control" id="packageVersion" placeholder="ej: 4.1.0">
-                                    </div>
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="bi bi-search"></i> Escanear
-                                    </button>
-                                </form>
-                            </div>
-                            <div class="tab-pane fade" id="requirements" role="tabpanel" aria-labelledby="requirements-tab">
-                                <form id="requirementsScanForm" class="mt-3">
-                                    <div class="mb-3">
-                                        <label for="requirementsContent" class="form-label">Contenido de requirements.txt</label>
-                                        <textarea class="form-control" id="requirementsContent" rows="8" placeholder="ej:&#10;django==4.1.0&#10;requests==2.28.1&#10;urllib3==1.26.12" required></textarea>
-                                    </div>
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="bi bi-search"></i> Escanear
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <h1 class="text-center mb-4">VulnThree - Vulnerability Analysis</h1>
+                <p class="text-center">Advanced tool to scan vulnerabilities in dependencies using OSV.dev, NVD, and Snyk</p>
             </div>
         </div>
 
-        <div class="row">
-            <div class="col-12">
-                <div class="card shadow-sm">
-                    <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
-                        <h4 class="mb-0"><i class="bi bi-card-list"></i> Resultados</h4>
-                        <div class="btn-group" role="group">
-                            <button id="clearResults" class="btn btn-light btn-sm">
-                                <i class="bi bi-x-circle"></i> Limpiar
-                            </button>
+        <!-- Main section with two-column layout -->
+        <div class="row mt-4">
+            <!-- Left column: Scan forms -->
+            <div class="col-lg-6">
+                <!-- Vulnerability Scanning Section -->
+                <div id="vulnerability-scan">
+                    <h2><i class="bi bi-bug"></i> Vulnerability Scanning</h2>
+                    
+                    <!-- Single Package Scan Form -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0">Scan Individual Package</h5>
                         </div>
+                        <div class="card-body">
+                            <form id="singleScanForm">
+                                <div class="mb-3">
+                                    <label for="packageName" class="form-label">Package Name</label>
+                                    <input type="text" class="form-control" id="packageName" placeholder="e.g. django, requests, numpy">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="packageVersion" class="form-label">Version (Optional)</label>
+                                    <input type="text" class="form-control" id="packageVersion" placeholder="e.g. 3.2.0">
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="bi bi-search"></i> Scan
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Requirements.txt Scan Form -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0">Scan from requirements.txt</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="requirementsScanForm">
+                                <div class="mb-3">
+                                    <label for="requirementsContent" class="form-label">requirements.txt Content</label>
+                                    <textarea class="form-control" id="requirementsContent" rows="5" placeholder="e.g.&#10;django==3.2.0&#10;requests>=2.25.0&#10;numpy"></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="bi bi-search"></i> Scan
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- License Analysis Section -->
+                <div id="license-analysis" class="mt-4">
+                    <h2><i class="bi bi-file-earmark-text"></i> License Analysis</h2>
+                    
+                    <!-- Individual Package License Analysis Form -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0">Analyze Individual Package License</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="singleLicenseForm">
+                                <div class="mb-3">
+                                    <label for="licensePackageName" class="form-label">Package Name</label>
+                                    <input type="text" class="form-control" id="licensePackageName" placeholder="e.g. django, requests, numpy">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="licensePackageVersion" class="form-label">Version (Optional)</label>
+                                    <input type="text" class="form-control" id="licensePackageVersion" placeholder="e.g. 3.2.0">
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="bi bi-search"></i> Analyze
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Requirements.txt License Analysis Form -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5 class="mb-0">Analyze Licenses from requirements.txt</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="requirementsLicenseForm">
+                                <div class="mb-3">
+                                    <label for="licenseRequirementsContent" class="form-label">requirements.txt Content</label>
+                                    <textarea class="form-control" id="licenseRequirementsContent" rows="5" placeholder="e.g.&#10;django==3.2.0&#10;requests>=2.25.0&#10;numpy"></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="bi bi-search"></i> Analyze
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Results -->
+            <div class="col-lg-6">
+                <!-- Individual Scan Results -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Individual Scan Results</h5>
                     </div>
                     <div class="card-body">
                         <div id="loadingIndicator" class="text-center d-none">
                             <div class="spinner-border text-primary" role="status">
-                                <span class="visually-hidden">Cargando...</span>
+                                <span class="visually-hidden">Loading...</span>
                             </div>
-                            <p class="mt-2">Escaneando vulnerabilidades...</p>
+                            <p class="mt-2">Scanning vulnerabilities...</p>
                         </div>
-                        <div id="singleResultContent"></div>
+                        <div id="singleScanResultContent"></div>
+                    </div>
+                </div>
+
+                <!-- Requirements.txt Scan Results -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Requirements.txt Scan Results</h5>
+                    </div>
+                    <div class="card-body">
                         <div id="requirementsResultContent"></div>
+                    </div>
+                </div>
+
+                <!-- Individual License Analysis Results -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Individual License Analysis Results</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="loadingIndicator" class="text-center d-none">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2">Analyzing licenses...</p>
+                        </div>
+                        <div id="singleLicenseResultContent"></div>
+                    </div>
+                </div>
+
+                <!-- Requirements.txt License Analysis Results -->
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Requirements.txt License Analysis Results</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="requirementsLicenseResultContent"></div>
                     </div>
                 </div>
             </div>
         </div>
+    </div>     <!-- Botón para Limpiar Resultados -->
+        <div class="row mt-4">
+            <div class="col-12 text-center">
+                <button id="clearResults" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> Clear Results
+                </button>
+            </div>
+        </div>
     </div>
-    
+
+    <footer class="mt-5 py-4 bg-dark text-light">
+        <div class="container text-center">
+            <p class="mb-0">&copy; 2023 VulnThree - Vulnerability Analysis Tool</p>
+            <p class="mb-0">Developed with <i class="bi bi-heart-fill text-danger"></i> for the security community</p>
+        </div>
+    </footer>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        // Función para obtener el color de severidad
-        function getSeverityClass(severity) {
-            // Handle case where severity might be null or undefined
-            if (!severity) return 'severity-low';
-            
-            // Convert to string if it's not already
-            const severityStr = String(severity);
-            
-            // Extract the severity level from the string if it contains type: score format
-            let severityLevel = severityStr;
-            if (severityStr.includes(':')) {
-                // Extract the score part
-                const parts = severityStr.split(':');
-                if (parts.length > 1) {
-                    severityLevel = parts[1].trim();
-                }
-            }
-            
-            switch(severityLevel.toLowerCase()) {
-                case 'critical':
-                case 'c':
-                    return 'severity-critical';
-                case 'high':
-                case 'h':
-                    return 'severity-high';
-                case 'medium':
-                case 'm':
-                    return 'severity-medium';
-                case 'low':
-                case 'l':
-                    return 'severity-low';
-                default:
-                    // Try to determine severity from numerical score if present
-                    if (!isNaN(severityLevel)) {
-                        const score = parseFloat(severityLevel);
-                        if (score >= 9.0) return 'severity-critical';
-                        if (score >= 7.0) return 'severity-high';
-                        if (score >= 4.0) return 'severity-medium';
-                        return 'severity-low';
-                    }
-                    return 'severity-low';
-            }
-        }
-        
-        // Función para obtener la clase de badge de severidad
-        function getSeverityBadgeClass(severity) {
-            // Handle case where severity might be null or undefined
-            if (!severity) return 'bg-success';
-            
-            // Convert to string if it's not already
-            const severityStr = String(severity);
-            
-            // Extract the severity level from the string if it contains type: score format
-            let severityLevel = severityStr;
-            if (severityStr.includes(':')) {
-                // Extract the score part
-                const parts = severityStr.split(':');
-                if (parts.length > 1) {
-                    severityLevel = parts[1].trim();
-                }
-            }
-            
-            switch(severityLevel.toLowerCase()) {
-                case 'critical':
-                case 'c':
-                    return 'bg-danger';
-                case 'high':
-                case 'h':
-                    return 'bg-warning';
-                case 'medium':
-                case 'm':
-                    return 'bg-info';
-                case 'low':
-                case 'l':
-                    return 'bg-success';
-                default:
-                    // Try to determine severity from numerical score if present
-                    if (!isNaN(severityLevel)) {
-                        const score = parseFloat(severityLevel);
-                        if (score >= 9.0) return 'bg-danger';
-                        if (score >= 7.0) return 'bg-warning';
-                        if (score >= 4.0) return 'bg-info';
-                        return 'bg-success';
-                    }
-                    return 'bg-secondary';
-            }
-        }
-        
-        // Función para renderizar una vulnerabilidad
-        function renderVulnerability(vuln) {
-            // Extract vulnerability details
-            const id = vuln.id || 'N/A';
-            const title = vuln.summary || vuln.details || 'No description available';
-            const description = vuln.details || vuln.summary || 'No detailed description available';
-            const severity = vuln.severity || 'UNKNOWN';
-            
-            // Extract first reference URL if available
-            let referenceUrl = '#';
-            if (vuln.references && vuln.references.length > 0) {
-                referenceUrl = vuln.references[0].url || '#';
-            }
-            
-            // Get source if available
-            const source = vuln.source || 'OSV';
-            
-            // Get severity class and badge class
-            const severityClass = getSeverityClass(severity);
-            const severityBadgeClass = getSeverityBadgeClass(severity);
-            
-            // Format severity for display
-            let displaySeverity = severity;
-            if (severity.includes(':')) {
-                const parts = severity.split(':');
-                if (parts.length > 1) {
-                    displaySeverity = parts[1].trim();
-                }
-            }
-            
-            return `
-                <div class="card mb-3 ${severityClass}">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div>
-                                <h5 class="card-title">${id}</h5>
-                                <h6 class="card-subtitle mb-2 text-muted">${title}</h6>
-                                <p class="card-text">${description}</p>
-                            </div>
-                            <div class="d-flex flex-column align-items-end">
-                                <span class="badge ${severityBadgeClass} mb-2">${displaySeverity}</span>
-                                <span class="badge bg-secondary source-badge source-${source.toLowerCase()}">${source}</span>
-                            </div>
-                        </div>
-                        <a href="${referenceUrl}" class="btn btn-outline-primary btn-sm" target="_blank">
-                            <i class="bi bi-box-arrow-up-right"></i> Más información
-                        </a>
-                    </div>
-                </div>
-            `;
-        }
-        
-        // Función para renderizar los resultados de un solo paquete
-        function renderSingleResult(data) {
-            const content = document.getElementById('singleResultContent');
-            
-            if (data.error) {
-                content.innerHTML = `
-                    <div class="alert alert-danger" role="alert">
-                        <h4 class="alert-heading">Error</h4>
-                        <p>${data.error}</p>
-                    </div>
-                `;
-                return;
-            }
-            
-            const vulnerabilities = data.results.vulnerabilities || [];
-            
-            let vulnerabilitiesHtml = '';
-            vulnerabilities.forEach(vuln => {
-                vulnerabilitiesHtml += renderVulnerability(vuln);
-            });
-            
-            content.innerHTML = `
-                <div class="result-section">
-                    <h4>Resultados para <span class="package-name">${data.package}</span></h4>
-                    <p class="text-muted">Versión: ${data.results.version || 'unknown'}</p>
-                    <p class="vulnerability-count">${vulnerabilities.length} vulnerabilidades encontradas</p>
-                    ${vulnerabilitiesHtml}
-                </div>
-            `;
-        }
-        
-        // Función para renderizar los resultados de requirements.txt
-        function renderRequirementsResult(data) {
-            const content = document.getElementById('requirementsResultContent');
-            
-            if (data.error) {
-                content.innerHTML = `
-                    <div class="alert alert-danger" role="alert">
-                        <h4 class="alert-heading">Error</h4>
-                        <p>${data.error}</p>
-                    </div>
-                `;
-                return;
-            }
-            
-            const results = data.results || {};
-            let allResultsHtml = '';
-            
-            // For each package in results
-            for (const [packageName, packageData] of Object.entries(results)) {
-                const vulnerabilities = packageData.vulnerabilities || [];
-                
-                let vulnerabilitiesHtml = '';
-                vulnerabilities.forEach(vuln => {
-                    vulnerabilitiesHtml += renderVulnerability(vuln);
-                });
-                
-                allResultsHtml += `
-                    <div class="result-section">
-                        <h5>Resultados para <span class="package-name">${packageName}</span></h5>
-                        <p class="text-muted">Versión: ${packageData.version || 'unknown'}</p>
-                        <p class="vulnerability-count">${vulnerabilities.length} vulnerabilidades encontradas</p>
-                        ${vulnerabilitiesHtml}
-                    </div>
-                `;
-            }
-            
-            content.innerHTML = allResultsHtml;
-        }
-        
-        // Función para limpiar los resultados
-        function clearResults() {
-            document.getElementById('singleResultContent').innerHTML = '';
-            document.getElementById('requirementsResultContent').innerHTML = '';
-            document.getElementById('packageName').value = '';
-            document.getElementById('packageVersion').value = '';
-            document.getElementById('requirementsContent').value = '';
-        }
-        
-        // Función para manejar el envío del formulario de escaneo individual
-        document.getElementById('singleScanForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            const packageName = document.getElementById('packageName').value.trim();
-            const packageVersion = document.getElementById('packageVersion').value.trim();
-            
-            if (!packageName) {
-                alert('Por favor ingrese el nombre del paquete');
-                return;
-            }
-            
-            // Show loading indicator
-            document.getElementById('loadingIndicator').classList.remove('d-none');
-            document.getElementById('singleResultContent').innerHTML = '';
-            
-            try {
-                const response = await fetch('/api/scan', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        package: packageName,
-                        version: packageVersion || undefined
-                    })
-                });
-                
-                const data = await response.json();
-                
-                if (response.ok) {
-                    renderSingleResult(data);
-                } else {
-                    renderSingleResult({error: data.error || 'Error desconocido'});
-                }
-            } catch (error) {
-                renderSingleResult({error: 'No se pudo conectar con el servidor: ' + error.message});
-            } finally {
-                // Hide loading indicator
-                document.getElementById('loadingIndicator').classList.add('d-none');
-            }
-        });
-        
-        // Función para manejar el envío del formulario de requirements.txt
-        document.getElementById('requirementsScanForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            const requirementsContent = document.getElementById('requirementsContent').value.trim();
-            
-            if (!requirementsContent) {
-                alert('Por favor ingrese el contenido de requirements.txt');
-                return;
-            }
-            
-            // Show loading indicator
-            document.getElementById('loadingIndicator').classList.remove('d-none');
-            document.getElementById('requirementsResultContent').innerHTML = '';
-            
-            try {
-                const response = await fetch('/api/scan-requirements', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        requirements: requirementsContent
-                    })
-                });
-                
-                const data = await response.json();
-                
-                if (response.ok) {
-                    renderRequirementsResult(data);
-                } else {
-                    renderRequirementsResult({error: data.error || 'Error desconocido'});
-                }
-            } catch (error) {
-                renderRequirementsResult({error: 'No se pudo conectar con el servidor: ' + error.message});
-            } finally {
-                // Hide loading indicator
-                document.getElementById('loadingIndicator').classList.add('d-none');
-            }
-        });
-        
-        // Función para limpiar resultados
-        document.getElementById('clearResults').addEventListener('click', clearResults);
-    </script>
+    <script src="{{ url_for('static', filename='js/vulnerability-scanner.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/license-analyzer.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/index.js') }}"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+![VulnThree-Scan Logo](web/static/images/VulnThreeScan.png)
 
 # 🔍 vulnthree
 
@@ -310,7 +311,7 @@ python3 vulnthree.py -sl flask==2.0 --check-gpt
 
 ## 🌐 Web Interface
 
-VulnThree-Scan now includes a web interface with user authentication for easier access to vulnerability scanning.
+VulnThree-Scan now includes a comprehensive web interface with user authentication for easier access to vulnerability scanning and license analysis.
 
 ### Starting the Web Server
 
@@ -336,9 +337,12 @@ The web interface requires user authentication:
 - **User Authentication**: Secure login and registration system with password hashing
 - **Package Scanning**: Scan individual packages with optional version specification
 - **Requirements.txt Scanning**: Scan all dependencies from a requirements.txt file
+- **License Analysis**: Analyze software licenses of dependencies for compliance (CLI parity feature coming soon to web interface)
 - **Results Display**: Clear visualization of vulnerabilities with severity levels
 - **Multiple Database Integration**: Results from OSV, NVD, and Snyk (when configured)
 - **Responsive Design**: Works on desktop and mobile devices
+- **Modern UI**: Professional interface with Bootstrap 5 and custom styling
+- **Visual Branding**: Project logo displayed prominently in the interface
 
 ### Web API Endpoints
 

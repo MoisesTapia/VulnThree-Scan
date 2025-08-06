@@ -1,7 +1,8 @@
 import sys
 import os
 import argparse
-from core import scanner, formatter, analyzer, utils, diagram
+from core import scanner, formatter, analyzer, diagram
+from core.utils import get_resolved_dependencies_list
 from core.vulnerability_scanner import scan_multiple_libraries
 from core.multi_db_formatter import mostrar_resumen_breve, mostrar_resultados_detallados
 from dotenv import load_dotenv
@@ -154,7 +155,7 @@ def main():
 
         for lib in args.resolved_tree:
             print(f"\n🔎 Resolving dependency tree {lib}...\n")
-            resolved = scanner.get_resolved_dependency_tree(lib)
+            resolved = get_resolved_dependencies_list(lib)
 
             if not resolved:
                 print(f"⚠️  No dependencies were found for {lib}.")
