@@ -19,9 +19,9 @@ function renderSingleLicenseResult(data) {
     
     content.innerHTML = `
         <div class="result-section">
-            <h4>License Analysis for <span class="package-name">${data.package}</span></h4>
+            <h4>License Analysis for <span class="font-bold text-purple-600">${data.package}</span></h4>
             <div class="alert ${licenseClass}" role="alert">
-                <h5 class="alert-heading">${licenseText}</h5>
+                <h5 class="font-bold text-lg">${licenseText}</h5>
                 <hr>
                 <p><strong>License:</strong> ${data.license || 'N/A'}</p>
                 <p><strong>Classification:</strong> ${data.license_classification || 'N/A'}</p>
@@ -64,7 +64,7 @@ function renderRequirementsLicenseResult(data) {
         
         resultsHtml += `
             <div class="alert ${licenseClass}" role="alert">
-                <h6 class="alert-heading">${result.name} ${result.version ? `(${result.version})` : ''}</h6>
+                <h6 class="font-bold text-lg">${result.name} ${result.version ? `(${result.version})` : ''}</h6>
                 <p><strong>License:</strong> ${result.license || 'N/A'}</p>
                 <p><strong>Classification:</strong> ${result.license_classification || 'N/A'}</p>
                 <p><strong>Author:</strong> ${result.author || 'N/A'}</p>
@@ -78,7 +78,7 @@ function renderRequirementsLicenseResult(data) {
         <div class="result-section">
             <h4>Requirements.txt License Analysis</h4>
             ${summaryHtml}
-            ${data.problematic_count > 0 ? `<div class="alert alert-warning"><strong>Problematic Licenses Found:</strong> ${data.problematic_count}</div>` : ''}
+            ${data.problematic_count > 0 ? `<div class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 p-4 rounded"><strong>Problematic Licenses Found:</strong> ${data.problematic_count}</div>` : ''}
             ${resultsHtml}
         </div>
     `;

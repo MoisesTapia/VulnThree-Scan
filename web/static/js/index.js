@@ -1,7 +1,7 @@
 // Función para obtener la clase de severidad
 function getSeverityClass(severity) {
     // Handle case where severity might be null or undefined
-    if (!severity) return 'severity-low';
+    if (!severity) return 'border-l-4 border-green-500 bg-green-50';
     
     // Convert to string if it's not already
     const severityStr = String(severity);
@@ -19,26 +19,26 @@ function getSeverityClass(severity) {
     switch(severityLevel.toLowerCase()) {
         case 'critical':
         case 'c':
-            return 'severity-critical';
+            return 'border-l-4 border-red-600 bg-red-50';
         case 'high':
         case 'h':
-            return 'severity-high';
+            return 'border-l-4 border-orange-500 bg-orange-50';
         case 'medium':
         case 'm':
-            return 'severity-medium';
+            return 'border-l-4 border-yellow-500 bg-yellow-50';
         case 'low':
         case 'l':
-            return 'severity-low';
+            return 'border-l-4 border-green-500 bg-green-50';
         default:
             // Try to determine severity from numerical score if present
             if (!isNaN(severityLevel)) {
                 const score = parseFloat(severityLevel);
-                if (score >= 9.0) return 'severity-critical';
-                if (score >= 7.0) return 'severity-high';
-                if (score >= 4.0) return 'severity-medium';
-                return 'severity-low';
+                if (score >= 9.0) return 'border-l-4 border-red-600 bg-red-50';
+                if (score >= 7.0) return 'border-l-4 border-orange-500 bg-orange-50';
+                if (score >= 4.0) return 'border-l-4 border-yellow-500 bg-yellow-50';
+                return 'border-l-4 border-green-500 bg-green-50';
             }
-            return 'severity-low';
+            return 'border-l-4 border-green-500 bg-green-50';
     }
 }
 
@@ -117,9 +117,9 @@ function renderVulnerability(vuln) {
     }
     
     return `
-        <div class="card mb-3 ${severityClass}">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start">
+        <div class="card mb-4 ${severityClass}">
+            <div class="p-6">
+                <div class="flex justify-between items-start">
                     <div>
                         <h5 class="card-title">${id}</h5>
                         <h6 class="card-subtitle mb-2 text-muted">${title}</h6>
@@ -321,7 +321,7 @@ document.getElementById('singleScanForm').addEventListener('submit', async funct
     }
     
     // Show loading indicator
-    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('loadingIndicator').classList.remove('hidden');
     document.getElementById('singleResultContent').innerHTML = '';
     
     try {
@@ -347,7 +347,7 @@ document.getElementById('singleScanForm').addEventListener('submit', async funct
         renderSingleResult({error: 'Could not connect to server: ' + error.message});
     } finally {
         // Hide loading indicator
-        document.getElementById('loadingIndicator').classList.add('d-none');
+        document.getElementById('loadingIndicator').classList.add('hidden');
     }
 });
 
@@ -363,7 +363,7 @@ document.getElementById('requirementsScanForm').addEventListener('submit', async
     }
     
     // Show loading indicator
-    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('loadingIndicator').classList.remove('hidden');
     document.getElementById('requirementsResultContent').innerHTML = '';
     
     try {
@@ -388,7 +388,7 @@ document.getElementById('requirementsScanForm').addEventListener('submit', async
         renderRequirementsResult({error: 'Could not connect to server: ' + error.message});
     } finally {
         // Hide loading indicator
-        document.getElementById('loadingIndicator').classList.add('d-none');
+        document.getElementById('loadingIndicator').classList.add('hidden');
     }
 });
 
@@ -408,7 +408,7 @@ document.getElementById('singleLicenseForm').addEventListener('submit', async fu
     }
     
     // Show loading indicator
-    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('loadingIndicator').classList.remove('hidden');
     document.getElementById('singleLicenseResultContent').innerHTML = '';
     
     try {
@@ -434,7 +434,7 @@ document.getElementById('singleLicenseForm').addEventListener('submit', async fu
         renderSingleLicenseResult({error: 'Could not connect to server: ' + error.message});
     } finally {
         // Hide loading indicator
-        document.getElementById('loadingIndicator').classList.add('d-none');
+        document.getElementById('loadingIndicator').classList.add('hidden');
     }
 });
 
@@ -450,7 +450,7 @@ document.getElementById('requirementsLicenseForm').addEventListener('submit', as
     }
     
     // Show loading indicator
-    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('loadingIndicator').classList.remove('hidden');
     document.getElementById('requirementsLicenseResultContent').innerHTML = '';
     
     try {
@@ -475,6 +475,6 @@ document.getElementById('requirementsLicenseForm').addEventListener('submit', as
         renderRequirementsLicenseResult({error: 'Could not connect to server: ' + error.message});
     } finally {
         // Hide loading indicator
-        document.getElementById('loadingIndicator').classList.add('d-none');
+        document.getElementById('loadingIndicator').classList.add('hidden');
     }
 });
