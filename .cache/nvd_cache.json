@@ -2,12 +2,2047 @@
   "cache": {
     "test_key": {
       "data": "test_value"
+    },
+    "django:1.0.1": {
+      "version": "1.0.1",
+      "vulnerabilities": [
+        {
+          "id": "CVE-2009-3695",
+          "summary": "Algorithmic complexity vulnerability in the forms library in Django 1.0 before 1.0.4 and 1.1 before 1.1.1 allows remote attackers to cause a denial of service (CPU consumption) via a crafted (1) EmailField (email address) or (2) URLField (URL) that triggers a large amount of backtracking in a regular expression.",
+          "details": "Algorithmic complexity vulnerability in the forms library in Django 1.0 before 1.0.4 and 1.1 before 1.1.1 allows remote attackers to cause a denial of service (CPU consumption) via a crafted (1) EmailField (email address) or (2) URLField (URL) that triggers a large amount of backtracking in a regular expression.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=550457"
+            },
+            {
+              "url": "http://groups.google.com/group/django-users/browse_thread/thread/15df9e45118dfc51/"
+            },
+            {
+              "url": "http://secunia.com/advisories/36948"
+            },
+            {
+              "url": "http://secunia.com/advisories/36968"
+            },
+            {
+              "url": "http://www.debian.org/security/2009/dsa-1905"
+            },
+            {
+              "url": "http://www.djangoproject.com/weblog/2009/oct/09/security/"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2009/10/13/6"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/36655"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2009/2871"
+            },
+            {
+              "url": "https://exchange.xforce.ibmcloud.com/vulnerabilities/53727"
+            },
+            {
+              "url": "http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=550457"
+            },
+            {
+              "url": "http://groups.google.com/group/django-users/browse_thread/thread/15df9e45118dfc51/"
+            },
+            {
+              "url": "http://secunia.com/advisories/36948"
+            },
+            {
+              "url": "http://secunia.com/advisories/36968"
+            },
+            {
+              "url": "http://www.debian.org/security/2009/dsa-1905"
+            },
+            {
+              "url": "http://www.djangoproject.com/weblog/2009/oct/09/security/"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2009/10/13/6"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/36655"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2009/2871"
+            },
+            {
+              "url": "https://exchange.xforce.ibmcloud.com/vulnerabilities/53727"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2010-4534",
+          "summary": "The administrative interface in django.contrib.admin in Django before 1.1.3, 1.2.x before 1.2.4, and 1.3.x before 1.3 beta 1 does not properly restrict use of the query string to perform certain object filtering, which allows remote authenticated users to obtain sensitive information via a series of requests containing regular expressions, as demonstrated by a created_by__password__regex parameter.",
+          "details": "The administrative interface in django.contrib.admin in Django before 1.1.3, 1.2.x before 1.2.4, and 1.3.x before 1.3 beta 1 does not properly restrict use of the query string to perform certain object filtering, which allows remote authenticated users to obtain sensitive information via a series of requests containing regular expressions, as demonstrated by a created_by__password__regex parameter.",
+          "severity": {
+            "score": 4.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://archives.neohapsis.com/archives/fulldisclosure/2010-12/0580.html"
+            },
+            {
+              "url": "http://code.djangoproject.com/changeset/15031"
+            },
+            {
+              "url": "http://evilpacket.net/2010/dec/22/information-leakage-django-administrative-interfac/"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053041.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053072.html"
+            },
+            {
+              "url": "http://ngenuity-is.com/advisories/2010/dec/22/information-leakage-in-django-administrative-inter/"
+            },
+            {
+              "url": "http://secunia.com/advisories/42715"
+            },
+            {
+              "url": "http://secunia.com/advisories/42827"
+            },
+            {
+              "url": "http://secunia.com/advisories/42913"
+            },
+            {
+              "url": "http://www.djangoproject.com/weblog/2010/dec/22/security/"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2010/12/23/4"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2011/01/03/5"
+            },
+            {
+              "url": "http://www.securityfocus.com/archive/1/515446"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/45562"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1040-1"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0048"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0098"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=665373"
+            },
+            {
+              "url": "http://archives.neohapsis.com/archives/fulldisclosure/2010-12/0580.html"
+            },
+            {
+              "url": "http://code.djangoproject.com/changeset/15031"
+            },
+            {
+              "url": "http://evilpacket.net/2010/dec/22/information-leakage-django-administrative-interfac/"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053041.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053072.html"
+            },
+            {
+              "url": "http://ngenuity-is.com/advisories/2010/dec/22/information-leakage-in-django-administrative-inter/"
+            },
+            {
+              "url": "http://secunia.com/advisories/42715"
+            },
+            {
+              "url": "http://secunia.com/advisories/42827"
+            },
+            {
+              "url": "http://secunia.com/advisories/42913"
+            },
+            {
+              "url": "http://www.djangoproject.com/weblog/2010/dec/22/security/"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2010/12/23/4"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2011/01/03/5"
+            },
+            {
+              "url": "http://www.securityfocus.com/archive/1/515446"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/45562"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1040-1"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0048"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0098"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=665373"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2010-4535",
+          "summary": "The password reset functionality in django.contrib.auth in Django before 1.1.3, 1.2.x before 1.2.4, and 1.3.x before 1.3 beta 1 does not validate the length of a string representing a base36 timestamp, which allows remote attackers to cause a denial of service (resource consumption) via a URL that specifies a large base36 integer.",
+          "details": "The password reset functionality in django.contrib.auth in Django before 1.1.3, 1.2.x before 1.2.4, and 1.3.x before 1.3 beta 1 does not validate the length of a string representing a base36 timestamp, which allows remote attackers to cause a denial of service (resource consumption) via a URL that specifies a large base36 integer.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://code.djangoproject.com/changeset/15032"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053041.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053072.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/42715"
+            },
+            {
+              "url": "http://secunia.com/advisories/42827"
+            },
+            {
+              "url": "http://secunia.com/advisories/42913"
+            },
+            {
+              "url": "http://www.djangoproject.com/weblog/2010/dec/22/security/"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2010/12/23/4"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2011/01/03/5"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/45563"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1040-1"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0048"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0098"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=665373"
+            },
+            {
+              "url": "http://code.djangoproject.com/changeset/15032"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053041.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2011-January/053072.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/42715"
+            },
+            {
+              "url": "http://secunia.com/advisories/42827"
+            },
+            {
+              "url": "http://secunia.com/advisories/42913"
+            },
+            {
+              "url": "http://www.djangoproject.com/weblog/2010/dec/22/security/"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2010/12/23/4"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2011/01/03/5"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/45563"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1040-1"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0048"
+            },
+            {
+              "url": "http://www.vupen.com/english/advisories/2011/0098"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=665373"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2011-4136",
+          "summary": "django.contrib.sessions in Django before 1.2.7 and 1.3.x before 1.3.1, when session data is stored in the cache, uses the root namespace for both session identifiers and application-data keys, which allows remote attackers to modify a session by triggering use of a key that is equal to that session's identifier.",
+          "details": "django.contrib.sessions in Django before 1.2.7 and 1.3.x before 1.3.1, when session data is stored in the cache, uses the root namespace for both session identifiers and application-data keys, which allows remote attackers to modify a session by triggering use of a key that is equal to that session's identifier.",
+          "severity": {
+            "score": 5.8,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2011-4137",
+          "summary": "The verify_exists functionality in the URLField implementation in Django before 1.2.7 and 1.3.x before 1.3.1 relies on Python libraries that attempt access to an arbitrary URL with no timeout, which allows remote attackers to cause a denial of service (resource consumption) via a URL associated with (1) a slow response, (2) a completed TCP connection with no application data sent, or (3) a large amount of application data, a related issue to CVE-2011-1521.",
+          "details": "The verify_exists functionality in the URLField implementation in Django before 1.2.7 and 1.3.x before 1.3.1 relies on Python libraries that attempt access to an arbitrary URL with no timeout, which allows remote attackers to cause a denial of service (resource consumption) via a URL associated with (1) a slow response, (2) a completed TCP connection with no application data sent, or (3) a large amount of application data, a related issue to CVE-2011-1521.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/15/5"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/15/5"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2011-4138",
+          "summary": "The verify_exists functionality in the URLField implementation in Django before 1.2.7 and 1.3.x before 1.3.1 originally tests a URL's validity through a HEAD request, but then uses a GET request for the new target URL in the case of a redirect, which might allow remote attackers to trigger arbitrary GET requests with an unintended source IP address via a crafted Location header.",
+          "details": "The verify_exists functionality in the URLField implementation in Django before 1.2.7 and 1.3.x before 1.3.1 originally tests a URL's validity through a HEAD request, but then uses a GET request for the new target URL in the case of a redirect, which might allow remote attackers to trigger arbitrary GET requests with an unintended source IP address via a crafted Location header.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2011-4139",
+          "summary": "Django before 1.2.7 and 1.3.x before 1.3.1 uses a request's HTTP Host header to construct a full URL in certain circumstances, which allows remote attackers to conduct cache poisoning attacks via a crafted request.",
+          "details": "Django before 1.2.7 and 1.3.x before 1.3.1 uses a request's HTTP Host header to construct a full URL in certain circumstances, which allows remote attackers to conduct cache poisoning attacks via a crafted request.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2011-4140",
+          "summary": "The CSRF protection mechanism in Django through 1.2.7 and 1.3.x through 1.3.1 does not properly handle web-server configurations supporting arbitrary HTTP Host headers, which allows remote attackers to trigger unauthenticated forged requests via vectors involving a DNS CNAME record and a web page containing JavaScript code.",
+          "details": "The CSRF protection mechanism in Django through 1.2.7 and 1.3.x through 1.3.1 does not properly handle web-server configurations supporting arbitrary HTTP Host headers, which allows remote attackers to trigger unauthenticated forged requests via vectors involving a DNS CNAME record and a web page containing JavaScript code.",
+          "severity": {
+            "score": 6.8,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/11/1"
+            },
+            {
+              "url": "http://openwall.com/lists/oss-security/2011/09/13/2"
+            },
+            {
+              "url": "http://secunia.com/advisories/46614"
+            },
+            {
+              "url": "http://www.debian.org/security/2011/dsa-2332"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=737366"
+            },
+            {
+              "url": "https://hermes.opensuse.org/messages/14700881"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/09/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2011/sep/10/127/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2012-3442",
+          "summary": "The (1) django.http.HttpResponseRedirect and (2) django.http.HttpResponsePermanentRedirect classes in Django before 1.3.2 and 1.4.x before 1.4.1 do not validate the scheme of a redirect target, which might allow remote attackers to conduct cross-site scripting (XSS) attacks via a data: URL.",
+          "details": "The (1) django.http.HttpResponseRedirect and (2) django.http.HttpResponsePermanentRedirect classes in Django before 1.3.2 and 1.4.x before 1.4.1 do not validate the scheme of a redirect target, which might allow remote attackers to conduct cross-site scripting (XSS) attacks via a data: URL.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://www.debian.org/security/2012/dsa-2529"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2012:143"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/1"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/2"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1560-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2012/jul/30/security-releases-issued/"
+            },
+            {
+              "url": "http://www.debian.org/security/2012/dsa-2529"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2012:143"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/1"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/2"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1560-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2012/jul/30/security-releases-issued/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2012-3443",
+          "summary": "The django.forms.ImageField class in the form system in Django before 1.3.2 and 1.4.x before 1.4.1 completely decompresses image data during image validation, which allows remote attackers to cause a denial of service (memory consumption) by uploading an image file.",
+          "details": "The django.forms.ImageField class in the form system in Django before 1.3.2 and 1.4.x before 1.4.1 completely decompresses image data during image validation, which allows remote attackers to cause a denial of service (memory consumption) by uploading an image file.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://www.debian.org/security/2012/dsa-2529"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2012:143"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/1"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/2"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1560-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2012/jul/30/security-releases-issued/"
+            },
+            {
+              "url": "http://www.debian.org/security/2012/dsa-2529"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2012:143"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/1"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/2"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1560-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2012/jul/30/security-releases-issued/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2012-3444",
+          "summary": "The get_image_dimensions function in the image-handling functionality in Django before 1.3.2 and 1.4.x before 1.4.1 uses a constant chunk size in all attempts to determine dimensions, which allows remote attackers to cause a denial of service (process or thread consumption) via a large TIFF image.",
+          "details": "The get_image_dimensions function in the image-handling functionality in Django before 1.3.2 and 1.4.x before 1.4.1 uses a constant chunk size in all attempts to determine dimensions, which allows remote attackers to cause a denial of service (process or thread consumption) via a large TIFF image.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://www.debian.org/security/2012/dsa-2529"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2012:143"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/1"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/2"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1560-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2012/jul/30/security-releases-issued/"
+            },
+            {
+              "url": "http://www.debian.org/security/2012/dsa-2529"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2012:143"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/1"
+            },
+            {
+              "url": "http://www.openwall.com/lists/oss-security/2012/07/31/2"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-1560-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2012/jul/30/security-releases-issued/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0472",
+          "summary": "The django.core.urlresolvers.reverse function in Django before 1.4.11, 1.5.x before 1.5.6, 1.6.x before 1.6.3, and 1.7.x before 1.7 beta 2 allows remote attackers to import and execute arbitrary Python modules by leveraging a view that constructs URLs using user input and a \"dotted Python path.\"",
+          "details": "The django.core.urlresolvers.reverse function in Django before 1.4.11, 1.5.x before 1.5.6, 1.6.x before 1.6.3, and 1.7.x before 1.7 beta 2 allows remote attackers to import and execute arbitrary Python modules by leveraging a view that constructs URLs using user input and a \"dotted Python path.\"",
+          "severity": {
+            "score": 5.1,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0456.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0457.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-2934"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2169-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/apr/21/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0456.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0457.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-2934"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2169-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/apr/21/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0473",
+          "summary": "The caching framework in Django before 1.4.11, 1.5.x before 1.5.6, 1.6.x before 1.6.3, and 1.7.x before 1.7 beta 2 reuses a cached CSRF token for all anonymous users, which allows remote attackers to bypass CSRF protections by reading the CSRF cookie for anonymous users.",
+          "details": "The caching framework in Django before 1.4.11, 1.5.x before 1.5.6, 1.6.x before 1.6.3, and 1.7.x before 1.7 beta 2 reuses a cached CSRF token for all anonymous users, which allows remote attackers to bypass CSRF protections by reading the CSRF cookie for anonymous users.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0456.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0457.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-2934"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2169-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/apr/21/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0456.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0457.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-2934"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2169-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/apr/21/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0474",
+          "summary": "The (1) FilePathField, (2) GenericIPAddressField, and (3) IPAddressField model field classes in Django before 1.4.11, 1.5.x before 1.5.6, 1.6.x before 1.6.3, and 1.7.x before 1.7 beta 2 do not properly perform type conversion, which allows remote attackers to have unspecified impact and vectors, related to \"MySQL typecasting.\"",
+          "details": "The (1) FilePathField, (2) GenericIPAddressField, and (3) IPAddressField model field classes in Django before 1.4.11, 1.5.x before 1.5.6, 1.6.x before 1.6.3, and 1.7.x before 1.7 beta 2 do not properly perform type conversion, which allows remote attackers to have unspecified impact and vectors, related to \"MySQL typecasting.\"",
+          "severity": {
+            "score": 10.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0456.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0457.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-2934"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2169-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/apr/21/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0456.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2014-0457.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-2934"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2169-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/apr/21/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0480",
+          "summary": "The core.urlresolvers.reverse function in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3 does not properly validate URLs, which allows remote attackers to conduct phishing attacks via a // (slash slash) in a URL, which triggers a scheme-relative URL to be generated.",
+          "details": "The core.urlresolvers.reverse function in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3 does not properly validate URLs, which allows remote attackers to conduct phishing attacks via a // (slash slash) in a URL, which triggers a scheme-relative URL to be generated.",
+          "severity": {
+            "score": 5.8,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/69425"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/69425"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0481",
+          "summary": "The default configuration for the file upload handling system in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3 uses a sequential file name generation process when a file with a conflicting name is uploaded, which allows remote attackers to cause a denial of service (CPU consumption) by unloading a multiple files with the same name.",
+          "details": "The default configuration for the file upload handling system in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3 uses a sequential file name generation process when a file with a conflicting name is uploaded, which allows remote attackers to cause a denial of service (CPU consumption) by unloading a multiple files with the same name.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0482",
+          "summary": "The contrib.auth.middleware.RemoteUserMiddleware middleware in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3, when using the contrib.auth.backends.RemoteUserBackend backend, allows remote authenticated users to hijack web sessions via vectors related to the REMOTE_USER header.",
+          "details": "The contrib.auth.middleware.RemoteUserMiddleware middleware in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3, when using the contrib.auth.backends.RemoteUserBackend backend, allows remote authenticated users to hijack web sessions via vectors related to the REMOTE_USER header.",
+          "severity": {
+            "score": 6.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2014-0483",
+          "summary": "The administrative interface (contrib.admin) in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3 does not check if a field represents a relationship between models, which allows remote authenticated users to obtain sensitive information via a to_field parameter in a popup action to an admin change form page, as demonstrated by a /admin/auth/user/?pop=1&t=password URI.",
+          "details": "The administrative interface (contrib.admin) in Django before 1.4.14, 1.5.x before 1.5.9, 1.6.x before 1.6.6, and 1.7 before release candidate 3 does not check if a field represents a relationship between models, which allows remote authenticated users to obtain sensitive information via a to_field parameter in a popup action to an admin change form page, as demonstrated by a /admin/auth/user/?pop=1&t=password URI.",
+          "severity": {
+            "score": 3.5,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "https://github.com/django/django/commit/2b31342cdf14fc20e07c43d258f1e7334ad664a6"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2014-09/msg00023.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/59782"
+            },
+            {
+              "url": "http://secunia.com/advisories/61276"
+            },
+            {
+              "url": "http://secunia.com/advisories/61281"
+            },
+            {
+              "url": "http://www.debian.org/security/2014/dsa-3010"
+            },
+            {
+              "url": "https://github.com/django/django/commit/2b31342cdf14fc20e07c43d258f1e7334ad664a6"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2014/aug/20/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-0219",
+          "summary": "Django before 1.4.18, 1.6.x before 1.6.10, and 1.7.x before 1.7.3 allows remote attackers to spoof WSGI headers by using an _ (underscore) character instead of a - (dash) character in an HTTP header, as demonstrated by an X-Auth_User header.",
+          "details": "Django before 1.4.18, 1.6.x before 1.6.10, and 1.7.x before 1.7.3 allows remote attackers to spoof WSGI headers by using an _ (underscore) character instead of a - (dash) character in an HTTP header, as demonstrated by an X-Auth_User header.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148696.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://secunia.com/advisories/62718"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:036"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2469-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            },
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148696.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://secunia.com/advisories/62718"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:036"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2469-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-0220",
+          "summary": "The django.util.http.is_safe_url function in Django before 1.4.18, 1.6.x before 1.6.10, and 1.7.x before 1.7.3 does not properly handle leading whitespaces, which allows remote attackers to conduct cross-site scripting (XSS) attacks via a crafted URL, related to redirect URLs, as demonstrated by a \"\\njavascript:\" URL.",
+          "details": "The django.util.http.is_safe_url function in Django before 1.4.18, 1.6.x before 1.6.10, and 1.7.x before 1.7.3 does not properly handle leading whitespaces, which allows remote attackers to conduct cross-site scripting (XSS) attacks via a crafted URL, related to redirect URLs, as demonstrated by a \"\\njavascript:\" URL.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://secunia.com/advisories/62718"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2469-1"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:036"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            },
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://secunia.com/advisories/62718"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2469-1"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:036"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-0221",
+          "summary": "The django.views.static.serve view in Django before 1.4.18, 1.6.x before 1.6.10, and 1.7.x before 1.7.3 reads files an entire line at a time, which allows remote attackers to cause a denial of service (memory consumption) via a long line in a file.",
+          "details": "The django.views.static.serve view in Django before 1.4.18, 1.6.x before 1.6.10, and 1.7.x before 1.7.3 reads files an entire line at a time, which allows remote attackers to cause a denial of service (memory consumption) via a long line in a file.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148696.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://secunia.com/advisories/62718"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2469-1"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:036"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            },
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148696.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://secunia.com/advisories/62718"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2469-1"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:036"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-0222",
+          "summary": "ModelMultipleChoiceField in Django 1.6.x before 1.6.10 and 1.7.x before 1.7.3, when show_hidden_initial is set to True, allows remote attackers to cause a denial of service by submitting duplicate values, which triggers a large number of SQL queries.",
+          "details": "ModelMultipleChoiceField in Django 1.6.x before 1.6.10 and 1.7.x before 1.7.3, when show_hidden_initial is set to True, allows remote attackers to cause a denial of service by submitting duplicate values, which triggers a large number of SQL queries.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148696.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2469-1"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            },
+            {
+              "url": "http://advisories.mageia.org/MGASA-2015-0026.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148485.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148608.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-January/148696.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://secunia.com/advisories/62285"
+            },
+            {
+              "url": "http://secunia.com/advisories/62309"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2469-1"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jan/13/security/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-2241",
+          "summary": "Cross-site scripting (XSS) vulnerability in the contents function in admin/helpers.py in Django before 1.7.6 and 1.8 before 1.8b2 allows remote attackers to inject arbitrary web script or HTML via a model attribute in ModelAdmin.readonly_fields, as demonstrated by a @property.",
+          "details": "Cross-site scripting (XSS) vulnerability in the contents function in admin/helpers.py in Django before 1.7.6 and 1.8 before 1.8b2 allows remote attackers to inject arbitrary web script or HTML via a model attribute in ModelAdmin.readonly_fields, as demonstrated by a @property.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/73095"
+            },
+            {
+              "url": "https://code.djangoproject.com/ticket/24461"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/mar/09/security-releases/"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:109"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/73095"
+            },
+            {
+              "url": "https://code.djangoproject.com/ticket/24461"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/mar/09/security-releases/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-2317",
+          "summary": "The utils.http.is_safe_url function in Django before 1.4.20, 1.5.x, 1.6.x before 1.6.11, 1.7.x before 1.7.7, and 1.8.x before 1.8c1 does not properly validate URLs, which allows remote attackers to conduct cross-site scripting (XSS) attacks via a control character in a URL, as demonstrated by a \\x08javascript: URL.",
+          "details": "The utils.http.is_safe_url function in Django before 1.4.20, 1.5.x, 1.6.x before 1.6.11, 1.7.x before 1.7.7, and 1.8.x before 1.8c1 does not properly validate URLs, which allows remote attackers to conduct cross-site scripting (XSS) attacks via a control character in a URL, as demonstrated by a \\x08javascript: URL.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-April/155421.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-June/160263.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2539-1"
+            },
+            {
+              "url": "http://www.debian.org/security/2015/dsa-3204"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:195"
+            },
+            {
+              "url": "http://www.oracle.com/technetwork/topics/security/bulletinapr2015-2511959.html"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/73319"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/mar/18/security-releases/"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-April/155421.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-June/160263.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-04/msg00001.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-09/msg00035.html"
+            },
+            {
+              "url": "http://ubuntu.com/usn/usn-2539-1"
+            },
+            {
+              "url": "http://www.debian.org/security/2015/dsa-3204"
+            },
+            {
+              "url": "http://www.mandriva.com/security/advisories?name=MDVSA-2015:195"
+            },
+            {
+              "url": "http://www.oracle.com/technetwork/topics/security/bulletinapr2015-2511959.html"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/73319"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/mar/18/security-releases/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-5144",
+          "summary": "Django before 1.4.21, 1.5.x through 1.6.x, 1.7.x before 1.7.9, and 1.8.x before 1.8.3 uses an incorrect regular expression, which allows remote attackers to inject arbitrary headers and conduct HTTP response splitting attacks via a newline character in an (1) email message to the EmailValidator, a (2) URL to the URLValidator, or unspecified vectors to the (3) validate_ipv4_address or (4) validate_slug validator.",
+          "details": "Django before 1.4.21, 1.5.x through 1.6.x, 1.7.x before 1.7.9, and 1.8.x before 1.8.3 uses an incorrect regular expression, which allows remote attackers to inject arbitrary headers and conduct HTTP response splitting attacks via a newline character in an (1) email message to the EmailValidator, a (2) URL to the URLValidator, or unspecified vectors to the (3) validate_ipv4_address or (4) validate_slug validator.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-November/172084.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-10/msg00043.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-10/msg00046.html"
+            },
+            {
+              "url": "http://www.debian.org/security/2015/dsa-3305"
+            },
+            {
+              "url": "http://www.oracle.com/technetwork/topics/security/bulletinoct2015-2511968.html"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/75665"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1032820"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2671-1"
+            },
+            {
+              "url": "https://security.gentoo.org/glsa/201510-06"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jul/08/security-releases/"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-November/172084.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-10/msg00043.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-10/msg00046.html"
+            },
+            {
+              "url": "http://www.debian.org/security/2015/dsa-3305"
+            },
+            {
+              "url": "http://www.oracle.com/technetwork/topics/security/bulletinoct2015-2511968.html"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/75665"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1032820"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2671-1"
+            },
+            {
+              "url": "https://security.gentoo.org/glsa/201510-06"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/jul/08/security-releases/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2015-8213",
+          "summary": "The get_format function in utils/formats.py in Django before 1.7.x before 1.7.11, 1.8.x before 1.8.7, and 1.9.x before 1.9rc2 might allow remote attackers to obtain sensitive application secrets via a settings key in place of a date/time format setting, as demonstrated by SECRET_KEY.",
+          "details": "The get_format function in utils/formats.py in Django before 1.7.x before 1.7.11, 1.8.x before 1.8.7, and 1.9.x before 1.9rc2 might allow remote attackers to obtain sensitive application secrets via a settings key in place of a date/time format setting, as demonstrated by SECRET_KEY.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-December/173375.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-December/174770.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-12/msg00014.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-12/msg00017.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0129.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0156.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0157.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0158.html"
+            },
+            {
+              "url": "http://www.debian.org/security/2015/dsa-3404"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/77750"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1034237"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2816-1"
+            },
+            {
+              "url": "https://github.com/django/django/commit/316bc3fc9437c5960c24baceb93c73f1939711e4"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/nov/24/security-releases-issued/"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-December/173375.html"
+            },
+            {
+              "url": "http://lists.fedoraproject.org/pipermail/package-announce/2015-December/174770.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-12/msg00014.html"
+            },
+            {
+              "url": "http://lists.opensuse.org/opensuse-updates/2015-12/msg00017.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0129.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0156.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0157.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-0158.html"
+            },
+            {
+              "url": "http://www.debian.org/security/2015/dsa-3404"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/77750"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1034237"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-2816-1"
+            },
+            {
+              "url": "https://github.com/django/django/commit/316bc3fc9437c5960c24baceb93c73f1939711e4"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2015/nov/24/security-releases-issued/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2016-6186",
+          "summary": "Cross-site scripting (XSS) vulnerability in the dismissChangeRelatedObjectPopup function in contrib/admin/static/admin/js/admin/RelatedObjectLookups.js in Django before 1.8.14, 1.9.x before 1.9.8, and 1.10.x before 1.10rc1 allows remote attackers to inject arbitrary web script or HTML via vectors involving unsafe usage of Element.innerHTML.",
+          "details": "Cross-site scripting (XSS) vulnerability in the dismissChangeRelatedObjectPopup function in contrib/admin/static/admin/js/admin/RelatedObjectLookups.js in Django before 1.8.14, 1.9.x before 1.9.8, and 1.10.x before 1.10rc1 allows remote attackers to inject arbitrary web script or HTML via vectors involving unsafe usage of Element.innerHTML.",
+          "severity": {
+            "score": 4.3,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://packetstormsecurity.com/files/137965/Django-3.3.0-Script-Insertion.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-1594.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-1595.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-1596.html"
+            },
+            {
+              "url": "http://seclists.org/fulldisclosure/2016/Jul/53"
+            },
+            {
+              "url": "http://www.debian.org/security/2016/dsa-3622"
+            },
+            {
+              "url": "http://www.securityfocus.com/archive/1/538947/100/0/threaded"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/92058"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1036338"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-3039-1"
+            },
+            {
+              "url": "http://www.vulnerability-lab.com/get_content.php?id=1869"
+            },
+            {
+              "url": "https://github.com/django/django/commit/d03bf6fe4e9bf5b07de62c1a271c4b41a7d3d158"
+            },
+            {
+              "url": "https://github.com/django/django/commit/f68e5a99164867ab0e071a936470958ed867479d"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/DMLLFAUT4J4IP4P2KI4NOVWRMHA22WUJ/"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/KHHPN6MISX5I6UTXQHYLPTLEEUE6WDXW/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2016/jul/18/security-releases/"
+            },
+            {
+              "url": "https://www.exploit-db.com/exploits/40129/"
+            },
+            {
+              "url": "http://packetstormsecurity.com/files/137965/Django-3.3.0-Script-Insertion.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-1594.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-1595.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-1596.html"
+            },
+            {
+              "url": "http://seclists.org/fulldisclosure/2016/Jul/53"
+            },
+            {
+              "url": "http://www.debian.org/security/2016/dsa-3622"
+            },
+            {
+              "url": "http://www.securityfocus.com/archive/1/538947/100/0/threaded"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/92058"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1036338"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-3039-1"
+            },
+            {
+              "url": "http://www.vulnerability-lab.com/get_content.php?id=1869"
+            },
+            {
+              "url": "https://github.com/django/django/commit/d03bf6fe4e9bf5b07de62c1a271c4b41a7d3d158"
+            },
+            {
+              "url": "https://github.com/django/django/commit/f68e5a99164867ab0e071a936470958ed867479d"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/DMLLFAUT4J4IP4P2KI4NOVWRMHA22WUJ/"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/KHHPN6MISX5I6UTXQHYLPTLEEUE6WDXW/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2016/jul/18/security-releases/"
+            },
+            {
+              "url": "https://www.exploit-db.com/exploits/40129/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2016-7401",
+          "summary": "The cookie parsing code in Django before 1.8.15 and 1.9.x before 1.9.10, when used on a site with Google Analytics, allows remote attackers to bypass an intended CSRF protection mechanism by setting arbitrary cookies.",
+          "details": "The cookie parsing code in Django before 1.8.15 and 1.9.x before 1.9.10, when used on a site with Google Analytics, allows remote attackers to bypass an intended CSRF protection mechanism by setting arbitrary cookies.",
+          "severity": {
+            "score": 5.0,
+            "type": "CVSS v2"
+          },
+          "references": [
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2038.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2039.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2040.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2041.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2042.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2043.html"
+            },
+            {
+              "url": "http://www.debian.org/security/2016/dsa-3678"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/93182"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1036899"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-3089-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2016/sep/26/security-releases/"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2038.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2039.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2040.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2041.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2042.html"
+            },
+            {
+              "url": "http://rhn.redhat.com/errata/RHSA-2016-2043.html"
+            },
+            {
+              "url": "http://www.debian.org/security/2016/dsa-3678"
+            },
+            {
+              "url": "http://www.securityfocus.com/bid/93182"
+            },
+            {
+              "url": "http://www.securitytracker.com/id/1036899"
+            },
+            {
+              "url": "http://www.ubuntu.com/usn/USN-3089-1"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2016/sep/26/security-releases/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2019-19844",
+          "summary": "Django before 1.11.27, 2.x before 2.2.9, and 3.x before 3.0.1 allows account takeover. A suitably crafted email address (that is equal to an existing user's email address after case transformation of Unicode characters) would allow an attacker to be sent a password reset token for the matched user account. (One mitigation in the new releases is to send password reset tokens only to the registered user email address.)",
+          "details": "Django before 1.11.27, 2.x before 2.2.9, and 3.x before 3.0.1 allows account takeover. A suitably crafted email address (that is equal to an existing user's email address after case transformation of Unicode characters) would allow an attacker to be sent a password reset token for the matched user account. (One mitigation in the new releases is to send password reset tokens only to the registered user email address.)",
+          "severity": {
+            "score": 9.8,
+            "type": "CVSS v3.1"
+          },
+          "references": [
+            {
+              "url": "http://packetstormsecurity.com/files/155872/Django-Account-Hijack.html"
+            },
+            {
+              "url": "https://docs.djangoproject.com/en/dev/releases/security/"
+            },
+            {
+              "url": "https://groups.google.com/forum/#%21topic/django-announce/3oaB2rVH3a0"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/HCM2DPUI7TOZWN4A6JFQFUVQ2XGE7GUD/"
+            },
+            {
+              "url": "https://seclists.org/bugtraq/2020/Jan/9"
+            },
+            {
+              "url": "https://security.gentoo.org/glsa/202004-17"
+            },
+            {
+              "url": "https://security.netapp.com/advisory/ntap-20200110-0003/"
+            },
+            {
+              "url": "https://usn.ubuntu.com/4224-1/"
+            },
+            {
+              "url": "https://www.debian.org/security/2020/dsa-4598"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2019/dec/18/security-releases/"
+            },
+            {
+              "url": "http://packetstormsecurity.com/files/155872/Django-Account-Hijack.html"
+            },
+            {
+              "url": "https://docs.djangoproject.com/en/dev/releases/security/"
+            },
+            {
+              "url": "https://groups.google.com/forum/#%21topic/django-announce/3oaB2rVH3a0"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/HCM2DPUI7TOZWN4A6JFQFUVQ2XGE7GUD/"
+            },
+            {
+              "url": "https://seclists.org/bugtraq/2020/Jan/9"
+            },
+            {
+              "url": "https://security.gentoo.org/glsa/202004-17"
+            },
+            {
+              "url": "https://security.netapp.com/advisory/ntap-20200110-0003/"
+            },
+            {
+              "url": "https://usn.ubuntu.com/4224-1/"
+            },
+            {
+              "url": "https://www.debian.org/security/2020/dsa-4598"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2019/dec/18/security-releases/"
+            }
+          ],
+          "aliases": []
+        },
+        {
+          "id": "CVE-2021-33203",
+          "summary": "Django before 2.2.24, 3.x before 3.1.12, and 3.2.x before 3.2.4 has a potential directory traversal via django.contrib.admindocs. Staff members could use the TemplateDetailView view to check the existence of arbitrary files. Additionally, if (and only if) the default admindocs templates have been customized by application developers to also show file contents, then not only the existence but also the file contents would have been exposed. In other words, there is directory traversal outside of the template root directories.",
+          "details": "Django before 2.2.24, 3.x before 3.1.12, and 3.2.x before 3.2.4 has a potential directory traversal via django.contrib.admindocs. Staff members could use the TemplateDetailView view to check the existence of arbitrary files. Additionally, if (and only if) the default admindocs templates have been customized by application developers to also show file contents, then not only the existence but also the file contents would have been exposed. In other words, there is directory traversal outside of the template root directories.",
+          "severity": {
+            "score": 4.9,
+            "type": "CVSS v3.1"
+          },
+          "references": [
+            {
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV/"
+            },
+            {
+              "url": "https://security.netapp.com/advisory/ntap-20210727-0004/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2021/jun/02/security-releases/"
+            },
+            {
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV/"
+            },
+            {
+              "url": "https://security.netapp.com/advisory/ntap-20210727-0004/"
+            },
+            {
+              "url": "https://www.djangoproject.com/weblog/2021/jun/02/security-releases/"
+            }
+          ],
+          "aliases": []
+        }
+      ]
     }
   },
   "access_times": {
-    "test_key": 1754454079.9839792
+    "test_key": 1754454079.9839792,
+    "django:1.0.1": 1754466739.2303178
   },
   "access_count": {
-    "test_key": 1
+    "test_key": 1,
+    "django:1.0.1": 1
   }
 }

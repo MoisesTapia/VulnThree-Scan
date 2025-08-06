@@ -235,14 +235,45 @@ def analyze_single_package(package_name: str, force_pypi: bool = False, version:
             # Normal local lookup
             pkg_info = get_package_license_info(package_name)
             
-            # If there was an error, return the error info
-            if "error" in pkg_info:
-                return pkg_info
+            # If there was an error, try to fetch from PyPI as fallback
+            if "error" in pkg_info and "not found" in pkg_info["error"].lower():
+                # Try to fetch from PyPI when package not found locally
+                pypi_license = get_package_license_from_pypi(package_name, version)
+                if "not found" not in pypi_license.lower() and "error" not in pypi_license.lower():
+                    # Create package info from PyPI data
+                    pkg_info = {
+                        "name": package_name,
+                        "version": "Unknown",
+                        "license": pypi_license,
+                        "licenses": pypi_license,
+                        "author": "Unknown",
+                        "home_page": "Unknown",
+                        "license_source": "pypi",
+                    }
+                    
+                    # Try to get more detailed info from PyPI
+                    try:
+                        # If version is specified, use the version-specific URL
+                        if version:
+                            url = f"https://pypi.org/pypi/{package_name}/{version}/json"
+                        else:
+                            url = f"https://pypi.org/pypi/{package_name}/json"
+                            
+                        response = requests.get(url, timeout=10)
+                        if response.status_code == 200:
+                            data = response.json()
+                            info = data.get('info', {})
+                            pkg_info["version"] = info.get('version', version if version else 'Unknown')
+                            pkg_info["author"] = info.get('author', 'Unknown')
+                            pkg_info["home_page"] = info.get('home_page', 'Unknown')
+                    except:
+                        pass
+                # If PyPI also fails, keep the original error
             
-            # Try to fetch license from PyPI if not found locally
-            if pkg_info["license_source"] == "not_found" or pkg_info["license_source"] == "error":
-                pypi_license = get_package_license_from_pypi(package_name)
-                if pypi_license:
+            # Try to fetch license from PyPI if not found locally and no error occurred
+            if "error" not in pkg_info and (pkg_info["license_source"] == "not_found" or pkg_info["license_source"] == "error"):
+                pypi_license = get_package_license_from_pypi(package_name, version)
+                if pypi_license and "not found" not in pypi_license.lower() and "error" not in pypi_license.lower():
                     pkg_info["licenses"] = pypi_license
                     pkg_info["license_source"] = "pypi"
                 

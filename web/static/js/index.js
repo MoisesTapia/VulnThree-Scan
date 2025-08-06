@@ -87,87 +87,11 @@ function getSeverityBadgeClass(severity) {
 }
 
 // Función para renderizar una vulnerabilidad
-function renderVulnerability(vuln) {
-    // Extract vulnerability details
-    const id = vuln.id || 'N/A';
-    const title = vuln.summary || vuln.details || 'No description available';
-    const description = vuln.details || vuln.summary || 'No detailed description available';
-    const severity = vuln.severity || 'UNKNOWN';
-    
-    // Extract first reference URL if available
-    let referenceUrl = '#';
-    if (vuln.references && vuln.references.length > 0) {
-        referenceUrl = vuln.references[0].url || '#';
-    }
-    
-    // Get source if available
-    const source = vuln.source || 'OSV';
-    
-    // Get severity class and badge class
-    const severityClass = getSeverityClass(severity);
-    const severityBadgeClass = getSeverityBadgeClass(severity);
-    
-    // Format severity for display
-    let displaySeverity = severity;
-    if (severity.includes(':')) {
-        const parts = severity.split(':');
-        if (parts.length > 1) {
-            displaySeverity = parts[1].trim();
-        }
-    }
-    
-    return `
-        <div class="card mb-4 ${severityClass}">
-            <div class="p-6">
-                <div class="flex justify-between items-start">
-                    <div>
-                        <h5 class="card-title">${id}</h5>
-                        <h6 class="card-subtitle mb-2 text-muted">${title}</h6>
-                        <p class="card-text">${description}</p>
-                    </div>
-                    <div class="d-flex flex-column align-items-end">
-                        <span class="badge ${severityBadgeClass} mb-2">${displaySeverity}</span>
-                        <span class="badge bg-secondary source-badge source-${source.toLowerCase()}">${source}</span>
-                    </div>
-                </div>
-                <a href="${referenceUrl}" class="btn btn-outline-primary btn-sm" target="_blank">
-                    <i class="bi bi-box-arrow-up-right"></i> More Information
-                </a>
-            </div>
-        </div>
-    `;
-}
+
 
 // Función para renderizar los resultados de un solo paquete
-function renderSingleResult(data) {
-    const content = document.getElementById('singleResultContent');
-    
-    if (data.error) {
-        content.innerHTML = `
-            <div class="alert alert-danger" role="alert">
-                <h4 class="alert-heading">Error</h4>
-                <p>${data.error}</p>
-            </div>
-        `;
-        return;
-    }
-    
-    const vulnerabilities = data.results.vulnerabilities || [];
-    
-    let vulnerabilitiesHtml = '';
-    vulnerabilities.forEach(vuln => {
-        vulnerabilitiesHtml += renderVulnerability(vuln);
-    });
-    
-    content.innerHTML = `
-        <div class="result-section">
-            <h4>Results for <span class="package-name">${data.package}</span></h4>
-            <p class="text-muted">Version: ${data.results.version || 'unknown'}</p>
-            <p class="vulnerability-count">${vulnerabilities.length} vulnerabilities found</p>
-            ${vulnerabilitiesHtml}
-        </div>
-    `;
-}
+// Esta función se ha movido a vulnerability-scanner.js para evitar duplicados
+// Se mantiene este comentario para referencia
 
 // Función para renderizar los resultados de requirements.txt
 function renderRequirementsResult(data) {
@@ -295,18 +219,8 @@ function renderRequirementsLicenseResult(data) {
 }
 
 // Función para limpiar los resultados
-function clearResults() {
-    document.getElementById('singleResultContent').innerHTML = '';
-    document.getElementById('requirementsResultContent').innerHTML = '';
-    document.getElementById('singleLicenseResultContent').innerHTML = '';
-    document.getElementById('requirementsLicenseResultContent').innerHTML = '';
-    document.getElementById('packageName').value = '';
-    document.getElementById('packageVersion').value = '';
-    document.getElementById('requirementsContent').value = '';
-    document.getElementById('licensePackageName').value = '';
-    document.getElementById('licensePackageVersion').value = '';
-    document.getElementById('licenseRequirementsContent').value = '';
-}
+// Esta función se ha movido a main.js para evitar duplicados
+// Se mantiene este comentario para referencia
 
 // Función para manejar el envío del formulario de escaneo individual
 document.getElementById('singleScanForm').addEventListener('submit', async function(e) {

@@ -2,12 +2,18 @@
   "cache": {
     "test_key": {
       "data": "test_value"
+    },
+    "django:1.0.1:public": {
+      "version": "1.0.1",
+      "error": "\u274c Error consultando base de datos p\u00fablica de Snyk: 500"
     }
   },
   "access_times": {
-    "test_key": 1754454079.9839792
+    "test_key": 1754454079.9839792,
+    "django:1.0.1:public": 1754466740.467019
   },
   "access_count": {
-    "test_key": 1
+    "test_key": 1,
+    "django:1.0.1:public": 1
   }
 }

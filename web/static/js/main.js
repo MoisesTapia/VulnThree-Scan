@@ -1,6 +1,7 @@
 // Function to clear results
 function clearResults() {
-    document.getElementById('singleResultContent').innerHTML = '';
+    console.log('Clearing results...');
+    document.getElementById('singleScanResultContent').innerHTML = '';
     document.getElementById('requirementsResultContent').innerHTML = '';
     document.getElementById('singleLicenseResultContent').innerHTML = '';
     document.getElementById('requirementsLicenseResultContent').innerHTML = '';
@@ -10,6 +11,7 @@ function clearResults() {
     document.getElementById('licensePackageName').value = '';
     document.getElementById('licensePackageVersion').value = '';
     document.getElementById('licenseRequirementsContent').value = '';
+    console.log('Results cleared');
 }
 
 // Wait for the DOM to be loaded
