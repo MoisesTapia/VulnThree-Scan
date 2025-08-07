@@ -200,8 +200,8 @@ def get_package_license_from_pypi(package_name: str, version: Optional[str] = No
 def analyze_single_package(package_name: str, force_pypi: bool = False, version: Optional[str] = None) -> Dict[str, any]:
     """Analyze license for a single package and return detailed information"""
     try:
-        # If force_pypi is True, skip local lookup and go directly to PyPI
-        if force_pypi:
+        # If force_pypi is True or a specific version is requested, skip local lookup and go directly to PyPI
+        if force_pypi or version:
             pypi_license = get_package_license_from_pypi(package_name, version)
             # Create a basic package info structure
             pkg_info = {
@@ -268,7 +268,7 @@ def analyze_single_package(package_name: str, force_pypi: bool = False, version:
                             pkg_info["home_page"] = info.get('home_page', 'Unknown')
                     except:
                         pass
-                # If PyPI also fails, keep the original error
+            # If PyPI also fails, keep the original error
             
             # Try to fetch license from PyPI if not found locally and no error occurred
             if "error" not in pkg_info and (pkg_info["license_source"] == "not_found" or pkg_info["license_source"] == "error"):

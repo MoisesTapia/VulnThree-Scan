@@ -182,7 +182,7 @@ docker run --rm -e DEBUG=1 vulnthree-scan -sl flask==2.0.0 -v
 |---------|-------------|---------|
 | `-sl SCAN_LIB`, `--scan-lib SCAN_LIB` | Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sl flask==2.0 django==3.0` |
 | `-sr SCAN_REQ`, `--scan-req SCAN_REQ` | Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sr requirements.txt` |
-| `--scan-resolved SCAN_RESOLVED` | Resolves dependencies and identifies vulnerabilities in each package using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py --scan-resolved flask==2.0` |
+| `--scan` | Scan vulnerabilities in resolved dependencies (to be used with --resolved-tree) | `python3 vulnthree.py -rt flask==2.0 --scan` |
 
 ### 🔐 API Integration
 
@@ -207,7 +207,6 @@ When API keys are provided, VulnThree-Scan will automatically query all three da
 |---------|-------------|---------|
 | `-dt DEPENDENCY_TREE`, `--dependency-tree DEPENDENCY_TREE` | Displays declared dependencies of multiple libraries | `python3 vulnthree.py -dt flask==2.0 urllib3==1.23` |
 | `-rt RESOLVED_TREE`, `--resolved-tree RESOLVED_TREE` | Resolves and prints final dependencies of multiple libraries | `python3 vulnthree.py -rt flask==2.0 urllib3==1.23` |
-| `--scan-after-resolve` | After --resolved-tree, scan all resolved dependencies for vulnerabilities | `python3 vulnthree.py -rt flask==2.0 --scan-after-resolve` |
 
 ### 📋 License Analysis Commands
 
@@ -261,7 +260,7 @@ python3 vulnthree.py -sr requirements.txt
 
 ### Resolve dependencies and scan for vulnerabilities
 ```bash
-python3 vulnthree.py -rt flask==2.0 urllib3==1.23 --scan-after-resolve
+python3 vulnthree.py -rt flask==2.0 urllib3==1.23 --scan
 ```
 
 ### Generate all report formats

@@ -119,24 +119,24 @@ def generate_impact_report(impact_analysis, output_file=None):
         # Guardar informe en archivo
         with open(output_file, 'w', encoding='utf-8') as f:
             json.dump(impact_analysis, f, indent=2, ensure_ascii=False)
-        print(f"Informe de impacto guardado en: {output_file}")
+        print(f"Impact report saved in: {output_file}")
     else:
         # Imprimir resumen en consola
         summary = impact_analysis["summary"]
-        print("\n=== Análisis de Impacto de Vulnerabilidades ===")
-        print(f"Total de vulnerabilidades: {summary['total_vulnerabilities']}")
-        print(f"Vulnerabilidades críticas: {summary['critical']}")
-        print(f"Vulnerabilidades de alto impacto: {summary['high']}")
-        print(f"Vulnerabilidades de impacto medio: {summary['medium']}")
-        print(f"Vulnerabilidades de bajo impacto: {summary['low']}")
-        print(f"Librerías instaladas afectadas: {summary['installed_libs_affected']}")
+        print("\n=== Vulnerability Impact Analysis ===")
+        print(f"Total vulnerabilities: {summary['total_vulnerabilities']}")
+        print(f"Critical vulnerabilities: {summary['critical']}")
+        print(f"High-impact vulnerabilities: {summary['high']}")
+        print(f"Medium impact vulnerabilities: {summary['medium']}")
+        print(f"Low-impact vulnerabilities: {summary['low']}")
+        print(f"Affected installed libraries: {summary['installed_libs_affected']}")
         
         # Mostrar detalles de vulnerabilidades críticas
         critical_vulns = [v for v in impact_analysis["vulnerabilities"] if v["impact_level"] == "CRITICAL"]
         if critical_vulns:
-            print("\n⚠️  VULNERABILIDADES CRÍTICAS DETECTADAS:")
+            print("\n⚠️  CRITICAL VULNERABILITIES DETECTED:")
             for vuln in critical_vulns:
                 print(f"  - {vuln['lib']} v{vuln['version']} (CVSS: {vuln['cvss_score']})")
                 if vuln["is_installed"]:
-                    print(f"    📦 Librería instalada: v{vuln['installed_version']}")
-                print(f"    📋 Recomendación: {vuln['recommendation']}")
+                    print(f"    📦 Installed library: v{vuln['installed_version']}")
+                print(f"    📋 Recommendation: {vuln['recommendation']}")

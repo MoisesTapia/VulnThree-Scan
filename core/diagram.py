@@ -24,12 +24,12 @@ def generar_diagrama_dependencias(lib, dependencies, output_dir="reports"):
     if not os.path.exists(output_dir):
         try:
             os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Directorio de salida creado: {output_dir}")
+            print(f"📁 Output directory created: {output_dir}")
         except Exception as e:
-            print(f"❌ Error al crear el directorio de salida: {e}")
+            print(f"❌ Error creating output directory: {e}")
             return
     elif not os.path.isdir(output_dir):
-        print(f"❌ El path especificado no es un directorio: {output_dir}")
+        print(f"❌ The specified path is not a directory: {output_dir}")
         return
 
     dot = Digraph(comment=f"Dependency tree for {lib}")
@@ -47,4 +47,4 @@ def generar_diagrama_dependencias(lib, dependencies, output_dir="reports"):
     safe_lib_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', lib.replace('==', '_'))
     path = generate_consistent_filename(safe_lib_name, "deps.png", output_dir)
     dot.render(path.replace('.png', ''), format='png', cleanup=True)
-    print(f"📊 Diagrama generado en: {path}")
+    print(f"📊 Diagram generated in: {path}")

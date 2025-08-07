@@ -46,5 +46,5 @@ def search_cve_by_cpe(cpe_name, api_key=None):
         
         return None
     except Exception as e:
-        print(f"Error buscando CVEs para {cpe_name}: {str(e)}")
+        print(f"Error searching for CVE for {cpe_name}: {str(e)}")
         return None

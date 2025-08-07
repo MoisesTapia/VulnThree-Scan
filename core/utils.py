@@ -30,13 +30,13 @@ def sanitize_input(input_str):
     return input_str
 
 def mostrar_tabla_resultados(results):
-    """Muestra resultados en tabla solo con ID, Severidad y CVE."""
+    """Display results in a table with ID, Severity and CVE only."""
     for lib, data in results.items():
-        print(f"\n Librería: {lib}=={data['version']}")
+        print(f"\n Library: {lib}=={data['version']}")
         vulns = data.get("vulnerabilities", [])
 
         if not vulns:
-            print(" Sin vulnerabilidades reportadas en OSV\n")
+            print(" No vulnerabilities reported in OSV\n")
             continue
 
         tabla = []
@@ -51,7 +51,7 @@ def mostrar_tabla_resultados(results):
                 cve_str
             ])
 
-        headers = ["ID", "Severidad", "CVE"]
+        headers = ["ID", "Severity", "CVE"]
         print(tabulate(tabla, headers=headers, tablefmt="fancy_grid"))
 
 
@@ -60,7 +60,7 @@ def sanitize_input(input_str):
     if not isinstance(input_str, str):
         raise ValueError("Input must be a string")
     
-    # Eliminar caracteres peligrosos
+    # Eliminar caracteres peligrosos (mantener = para versiones)
     dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
@@ -76,20 +76,20 @@ def sanitize_input(input_str):
 
 
 def get_resolved_dependencies_list(package):
-    """Obtiene la lista de dependencias resueltas para un paquete dado."""
+    """Get the list of resolved dependencies for a given package."""
     # Sanitizar entrada
     package = sanitize_input(package)
     
     try:
         lib_name, lib_version = [part.strip() for part in package.strip().split("==")]
     except ValueError:
-        print(" Formato inválido. Usa el formato: paquete==versión (ej: flask==2.0)")
+        print(" Invalid format. Use the format: package==version (e.g.: flask==2.0)")
         return []
 
     with tempfile.TemporaryDirectory() as tmpdir:
         # Verificar permisos del directorio temporal
         if not os.access(tmpdir, os.R_OK | os.W_OK | os.X_OK):
-            print("❌ No se tienen permisos adecuados para el directorio temporal.")
+            print("❌ Insufficient permissions for temporary directory.")
             return []
         
         venv_path = os.path.join(tmpdir, "venv")
@@ -110,6 +110,7 @@ def get_resolved_dependencies_list(package):
             sanitized_package = sanitize_input(package)
             if not sanitized_package:
                 raise ValueError("Invalid package name")
+            print(f"\n📥 Resolving dependencies for {sanitized_package}...")
             subprocess.run(
                 [pip_path, "install", sanitized_package, "--dry-run", "--report", report_path],
                 check=True,
@@ -128,13 +129,14 @@ def get_resolved_dependencies_list(package):
             print("❌ No se tienen permisos de lectura para el archivo resolved.json.")
             return []
 
-        with open(report_path) as f:
+        with open(report_path, encoding='utf-8') as f:
             data = json.load(f)
 
         installs = data.get("install", [])
         if not installs:
-            print("  No se encontraron dependencias.")
+            print("  No dependencies found.")
             return []
+
 
         resolved = []
         for pkg in installs:
@@ -155,17 +157,17 @@ def get_resolved_dependencies_list(package):
     # El archivo resolved.json se elimina automáticamente al salir del bloque with tempfile.TemporaryDirectory()
 
 def resolve_dependency_tree(lib_with_version):
-    """Resuelve el árbol de dependencias para un paquete dado y muestra el resultado.
+    """Resolve the dependency tree for a given package and display the result.
     
-    Esta función unifica la lógica de resolución de dependencias que antes estaba duplicada
-    en scanner.py y utils.py.
+    This function unifies the dependency resolution logic that was previously duplicated
+    in scanner.py and utils.py.
     """
-    print(f"\n🔎 Resolviendo árbol de dependencias de {lib_with_version}...\n")
+    print(f"\n🔎 Resolving dependency tree of {lib_with_version}...\n")
     
     resolved = get_resolved_dependencies_list(lib_with_version)
     
     if not resolved:
-        print("⚠️  No se encontraron dependencias.")
+        print("⚠️  No dependencies found.")
         return []
     
     # Mostrar las dependencias resueltas
@@ -176,14 +178,14 @@ def resolve_dependency_tree(lib_with_version):
 
 def generate_dependency_diagram(lib_with_version, dependencies):
     if not dependencies:
-        print(f"⚠️  No se encontraron dependencias para {lib_with_version}")
+        print(f"⚠️  No dependencies found for {lib_with_version}")
         return
         
     # Asegurarse de que las dependencias sean cadenas
     dependencies = [str(dep) for dep in dependencies if dep and str(dep).strip()]
     
     if not dependencies:
-        print(f"⚠️  No hay dependencias válidas para generar el diagrama de {lib_with_version}")
+        print(f"⚠️  No valid dependencies to generate diagram for {lib_with_version}")
         return
 
     G = nx.DiGraph()
@@ -232,7 +234,7 @@ def generate_dependency_diagram(lib_with_version, dependencies):
             alpha=0.8
         )
         
-        plt.title(f"Árbol de Dependencias para {lib_with_version}", pad=20)
+        plt.title(f"Dependency Tree for {lib_with_version}", pad=20)
         plt.tight_layout()
         
         # Guardar el diagrama
@@ -242,7 +244,7 @@ def generate_dependency_diagram(lib_with_version, dependencies):
         plt.close()
         
         print(f"✅ Diagrama generado exitosamente: {output_path}")
-        print(f"   - Nodos: {len(G.nodes())} (1 librería principal + {len(G.nodes())-1} dependencias)")
+        print(f"   - Nodes: {len(G.nodes())} (1 main library + {len(G.nodes())-1} dependencies)")
         
     except Exception as e:
         print(f"❌ Error al generar el diagrama: {str(e)}")
@@ -620,21 +622,21 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
         'links': links
     }
     
-    # Debug: Mostrar estructura de datos
-    print("\n📊 Estructura de datos del gráfico:")
-    print(f"Nodos ({len(nodes)}):")
-    for node in nodes[:5]:  # Mostrar primeros 5 nodos
+    # Debug: Show data structure
+    print("\n📊 Graph data structure:")
+    print(f"Nodes ({len(nodes)}):")
+    for node in nodes[:5]:  # Show first 5 nodes
         print(f"  - {node['id']} ({node['group']})")
     if len(nodes) > 5:
-        print(f"  ... y {len(nodes) - 5} nodos más")
+        print(f"  ... and {len(nodes) - 5} more nodes")
     
-    print(f"\nEnlaces ({len(links)}):")
-    for link in links[:5]:  # Mostrar primeros 5 enlaces
+    print(f"\nLinks ({len(links)}):")
+    for link in links[:5]:  # Show first 5 links
         source = nodes[link['source']]['id'] if link['source'] < len(nodes) else '?'
         target = nodes[link['target']]['id'] if link['target'] < len(nodes) else '?'
         print(f"  - {source} -> {target}")
     if len(links) > 5:
-        print(f"  ... y {len(links) - 5} enlaces más")
+        print(f"  ... and {len(links) - 5} more links")
     
     # Insertar los datos en la plantilla
     try:
@@ -650,7 +652,7 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
         
         print("\n✅ Datos del gráfico generados correctamente")
     except Exception as e:
-        print(f"\n❌ Error al generar el JSON del gráfico: {str(e)}")
+        print(f"\n❌ Error generating graph JSON: {str(e)}")
         raise
     # Crear directorio reports si no existe
     os.makedirs(os.path.dirname(output_html), exist_ok=True)

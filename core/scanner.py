@@ -29,7 +29,7 @@ except ImportError:
         CPE_MAPPER_AVAILABLE = True
     except ImportError:
         CPE_MAPPER_AVAILABLE = False
-        print("⚠️  Módulo cpe_mapper no encontrado. Usando búsqueda por palabra clave como fallback.")
+        print("⚠️ The cpe_mapper module was not found. Using keyword search as a fallback..")
 
 OSV_API_URL = "https://api.osv.dev/v1/query"
 
@@ -123,7 +123,7 @@ class SimpleCache:
             with open(cache_file, 'w') as f:
                 json.dump(data, f, indent=2)
         except Exception as e:
-            print(f"⚠️  Error guardando caché {self.name}: {e}")
+            print(f"⚠️  Error saving cache {self.name}: {e}")
     
     def clear(self):
         """Limpia el caché y elimina el archivo de persistencia."""
@@ -137,7 +137,7 @@ class SimpleCache:
                 if os.path.exists(cache_file):
                     os.remove(cache_file)
             except Exception as e:
-                print(f"⚠️  Error limpiando caché {self.name}: {e}")
+                print(f"⚠️  Error clearing cache {self.name}: {e}")
     
     def stats(self):
         """Devuelve estadísticas del caché."""
@@ -162,17 +162,17 @@ def sanitize_input(input_str):
     if not isinstance(input_str, str):
         raise ValueError("Input must be a string")
     
-    # Eliminar caracteres peligrosos
-    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^', '=']
+    # Eliminar caracteres peligrosos (mantener = para versiones)
+    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
     
     # Limitar la longitud
     input_str = input_str[:100]
     
-    # Validar que solo contenga caracteres seguros para nombres de paquetes
+    # Validar que solo contenga caracteres seguros para nombres de paquetes y versiones
     import re
-    if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
+    if not re.match(r'^[a-zA-Z0-9_.=-]+$', input_str):
         # Si contiene caracteres no permitidos después de la sanitización, devolver cadena vacía
         return ''
     
@@ -196,12 +196,12 @@ def scan_specific_libs(lib_list):
 
     for entry in lib_list:
         if "==" not in entry:
-            print(f"⚠️  No se especificó una versión para '{entry}'. Usa el formato nombre==version (ej: flask==2.2.5)")
+            print(f"⚠️  No version was specified for '{entry}'. Use the format name==version (eg: flask==2.2.5)")
             continue
 
         parts = entry.split("==")
         if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-            print(f"⚠️  Entrada inválida '{entry}'. Asegúrate de usar el formato nombre==version (ej: flask==2.2.5)")
+            print(f"⚠️  Invalid entry '{entry}'. Make sure to use the format name==version (eg: flask==2.2.5)")
             continue
 
         lib, version = parts
@@ -220,21 +220,21 @@ def _scan_from_requirements_internal(file_path):
     
     # Forzar extensión .txt si no la tiene
     if not file_path.endswith(".txt"):
-        print(f"ℹ️  Añadiendo extensión '.txt' al archivo: {file_path}")
+        print(f"ℹ️  Adding '.txt' extension to the file: {file_path}")
         file_path += ".txt"
 
-    # Verificar que el archivo existe
+    # Verify file exists
     if not os.path.exists(file_path):
-        raise FileNotFoundError(f"❌ El archivo '{file_path}' no existe.")
+        raise FileNotFoundError(f"❌ The file '{file_path}' does not exist.")
     
-    # Verificar que el archivo no es demasiado grande (protección contra DoS)
+    # Verify file size (protection against DoS)
     file_size = os.path.getsize(file_path)
-    if file_size > 10 * 1024 * 1024:  # 10 MB límite
-        raise ValueError(f"❌ El archivo '{file_path}' es demasiado grande ({file_size} bytes). Límite: 10MB.")
+    if file_size > 10 * 1024 * 1024:  # 10 MB limit
+        raise ValueError(f"❌ The file '{file_path}' is too large ({file_size} bytes). Limit: 10MB.")
     
-    # Verificar permisos de lectura
+    # Verify read permissions
     if not os.access(file_path, os.R_OK):
-        raise PermissionError(f"❌ No se tienen permisos de lectura para el archivo '{file_path}'.")
+        raise PermissionError(f"❌ No read permissions for the file '{file_path}'.")
 
     results = {}
     total_valid = 0
@@ -246,40 +246,40 @@ def _scan_from_requirements_internal(file_path):
             line_number += 1
             line = line.strip()
             
-            # Saltar líneas vacías y comentarios
+            # Skip empty lines and comments
             if not line or line.startswith("#"):
                 continue
             
-            # Protección contra líneas excesivamente largas
+            # Protection against excessively long lines
             if len(line) > 1000:
-                print(f"⚠️  Línea {line_number} demasiado larga, saltando: {line[:50]}...")
+                print(f"⚠️  Line {line_number} too long, skipping: {line[:50]}...")
                 total_skipped += 1
                 continue
 
-            # Validación mejorada con expresión regular más estricta
+            # Improved validation with more strict regular expression
             match = re.match(r"^([a-zA-Z0-9][a-zA-Z0-9_.-]*[a-zA-Z0-9]|[a-zA-Z0-9])==([0-9]+(?:\.[0-9]+)*(?:[a-zA-Z0-9.-]*))$", line)
             if match:
                 lib, version = match.groups()
                 
-                # Validaciones adicionales
+                # Additional validations
                 if len(lib) > 100 or len(version) > 50:
-                    print(f"⚠️  Línea {line_number}: Nombre o versión demasiado largos, saltando: {line}")
+                    print(f"⚠️  Line {line_number}: Name or version too long, skipping: {line}")
                     total_skipped += 1
                     continue
                 
-                # Sanitizar entradas
+                # Sanitize inputs
                 lib = sanitize_input(lib)
                 version = sanitize_input(version)
                 
-                print(f"📦 Escaneando: {lib}=={version}")
+                print(f"📦 Scanning: {lib}=={version}")
                 results[lib] = osv_vuln_check(lib, version)
                 total_valid += 1
             else:
-                print(f"⚠️  Línea {line_number} inválida, saltando: {line}")
+                print(f"⚠️  Line {line_number} invalid, skipping: {line}")
                 total_skipped += 1
 
-    # 🧮 Resumen
-    print(f"\n📊 Escaneo completado: {total_valid} librerías válidas ✅ / {total_skipped} líneas ignoradas ⚠️\n")
+    # 🧮 Summary
+    print(f"\n📊 Scan completed: {total_valid} libraries valid ✅ / {total_skipped} lines skipped ⚠️\n")
     return results
 
 def get_installed_version(package_name):
@@ -299,14 +299,14 @@ def get_installed_version(package_name):
     return "unknown"
 
 def osv_vuln_check(lib, version):
-    """Consulta vulnerabilidades reales en OSV.dev para una librería con caché."""
-    # Crear clave de caché
+    """Consult real vulnerabilities in OSV.dev for a library with cache."""
+    # Create cache key
     cache_key = f"{lib}:{version}"
     
-    # Verificar si tenemos un resultado en caché
+    # Verify if we have a result in cache
     cached_result = osv_cache.get(cache_key)
     if cached_result is not None:
-        print(f"  🔄 Usando resultado en caché para {lib}=={version}")
+        print(f"  🔄 Using cached result for {lib}=={version}")
         return cached_result
     
     try:
@@ -319,32 +319,32 @@ def osv_vuln_check(lib, version):
         }
         response = requests.post(OSV_API_URL, json=payload)
         
-        # Manejo específico de diferentes códigos de error HTTP
+        # Specific handling of different HTTP error codes
         if response.status_code == 400:
             return {
                 "version": version,
-                "error": "❌ Error en la solicitud: Parámetros inválidos enviados a la API de OSV"
+                "error": "❌ Error in the request: Invalid parameters sent to the OSV API"
             }
         elif response.status_code == 404:
             return {
                 "version": version,
-                "error": "⚠️  No se encontraron vulnerabilidades para esta librería y versión"
+                "error": "⚠️  No vulnerabilities found for this library and version"
             }
         elif response.status_code == 429:
             return {
                 "version": version,
-                "error": "⏳ Límite de tasa excedido. Por favor, espera antes de realizar más solicitudes"
+                "error": "⏳ Rate limit exceeded. Please wait before making more requests"
             }
         elif response.status_code >= 500:
             result = {
                 "version": version,
-                "error": "🔥 Error interno del servidor de OSV. Por favor, inténtalo más tarde"
+                "error": "🔥 Error internal server of OSV. Please try again later"
             }
-            # Almacenar resultado en caché
+            # Store result in cache
             osv_cache.set(cache_key, result)
             return result
         
-        # Para otros códigos de error no específicos
+        # For other non-specific error codes
         response.raise_for_status()
         data = response.json()
 
@@ -354,7 +354,7 @@ def osv_vuln_check(lib, version):
                 "version": version,
                 "vulnerabilities": []
             }
-            # Almacenar resultado en caché
+            # Store result in cache
             osv_cache.set(cache_key, result)
             return result
 
@@ -373,59 +373,59 @@ def osv_vuln_check(lib, version):
             ]
         }
 
-        # Almacenar resultado en caché
+        # Store result in cache
         osv_cache.set(cache_key, result)
         return result
 
     except requests.RequestException as e:
         result = {
             "version": version,
-            "error": f"❌ Error de red consultando OSV: {str(e)}"
+            "error": f"❌ Error of the network consulting OSV: {str(e)}"
         }
         osv_cache.set(cache_key, result)
         return result
     except json.JSONDecodeError as e:
         result = {
             "version": version,
-            "error": f"❌ Error procesando la respuesta de OSV: Formato JSON inválido"
+            "error": f"❌ Error processing OSV response: Invalid JSON format"
         }
         osv_cache.set(cache_key, result)
         return result
     except Exception as e:
         return {
             "version": version,
-            "error": f"❌ Error inesperado consultando OSV: {str(e)}"
+            "error": f"❌ Error unexpected consulting OSV: {str(e)}"
         }
 
 
 def nvd_vuln_check(lib, version, api_key=None):
-    """Consulta vulnerabilidades en NVD para una librería con caché."""
-    # Crear clave de caché
+    """Consult real vulnerabilities in NVD for a library with cache."""
+    # Create cache key
     cache_key = f"{lib}:{version}"
     
-    # Verificar si tenemos un resultado en caché
+    # Verify if we have a result in cache
     cached_result = nvd_cache.get(cache_key)
     if cached_result is not None:
-        print(f"  🔄 Usando resultado en caché para {lib}=={version}")
+        print(f"  🔄 Using cached result for {lib}=={version}")
         return cached_result
     
-    # Usar la clave API de la configuración si no se proporciona una
+    # Use the API key from the configuration if not provided
     if api_key is None:
         api_key = config.get_nvd_api_key()
     
     try:
-        # Intentar mapear el nombre del paquete a CPE si el mapeador está disponible
+        # Try to map the package name to CPE if the mapper is available
         cpe_name = None
         if CPE_MAPPER_AVAILABLE:
             cpe_name = map_package_to_cpe(lib)
         
-        # Si tenemos un CPE, usarlo para buscar CVEs
+        # If we have a CPE, use it to search for CVEs
         if cpe_name:
-            print(f"  🎯 Usando CPE {cpe_name} para buscar vulnerabilidades")
+            print(f"  🎯 Using CPE {cpe_name} to search for vulnerabilities")
             cve_data = search_cve_by_cpe(cpe_name, api_key)
             
             if cve_data and "vulnerabilities" in cve_data:
-                # Procesar las vulnerabilidades encontradas
+                # Process the found vulnerabilities
                 vulnerabilities = []
                 for vuln in cve_data["vulnerabilities"]:
                     cve = vuln.get("cve", {})
@@ -438,7 +438,7 @@ def nvd_vuln_check(lib, version, api_key=None):
                         "aliases": []
                     }
                     
-                    # Extraer severidad si está disponible
+                    # Extract severity if available
                     if "metrics" in cve:
                         metrics = cve["metrics"]
                         if "cvssMetricV31" in metrics and metrics["cvssMetricV31"]:
@@ -454,11 +454,11 @@ def nvd_vuln_check(lib, version, api_key=None):
                                 "type": "CVSS v2"
                             }
                     
-                    # Extraer referencias si están disponibles
+                    # Extract references if available
                     if "references" in cve:
                         vuln_data["references"] = [{"url": ref["url"]} for ref in cve["references"]]
                     
-                    # Extraer aliases (CVE IDs) si están disponibles
+                    # Extract aliases (CVE IDs) if available
                     if "cveTags" in cve:
                         vuln_data["aliases"] = [tag.get("cveId", "N/A") for tag in cve["cveTags"]]
                     
@@ -469,12 +469,12 @@ def nvd_vuln_check(lib, version, api_key=None):
                     "vulnerabilities": vulnerabilities
                 }
                 
-                # Almacenar resultado en caché
+                # Store result in cache
                 nvd_cache.set(cache_key, result)
                 return result
         
-        # Fallback: Buscar vulnerabilidades usando nvdlib con búsqueda por palabra clave
-        print(f"  🔍 Usando búsqueda por palabra clave para {lib} {version}")
+        # Fallback: Search vulnerabilities using nvdlib with keyword search
+        print(f"  🔍 Using keyword search for {lib} {version}")
         cves = nvdlib.searchCVE(keywordSearch=f"{lib} {version}",
                                noRejected=True,
                                limit=100,
@@ -486,16 +486,16 @@ def nvd_vuln_check(lib, version, api_key=None):
                 "version": version,
                 "vulnerabilities": []
             }
-            # Almacenar resultado en caché
+            # Store result in cache
             nvd_cache.set(cache_key, result)
             return result
         
-        # Procesar las vulnerabilidades encontradas
+        # Process the found vulnerabilities
         vulnerabilities = []
         for cve in cves:
-            # Verificar si esta vulnerabilidad afecta la versión específica
-            # Esto es una simplificación, en una implementación más completa
-            # se debería hacer un mapeo más preciso de CPE
+            # Verify if this vulnerability affects the specific version
+            # This is a simplification, in a more complete implementation
+            # it should do a more precise mapping of CPE
             if cve.v31score or cve.v2score:
                 vuln = {
                     "id": cve.id,
@@ -515,7 +515,7 @@ def nvd_vuln_check(lib, version, api_key=None):
             "vulnerabilities": vulnerabilities
         }
         
-        # Almacenar resultado en caché
+        # Store result in cache
         nvd_cache.set(cache_key, result)
         return result
     
@@ -529,41 +529,41 @@ def nvd_vuln_check(lib, version, api_key=None):
 
 
 def snyk_vuln_check(lib, version, api_token=None):
-    """Consulta vulnerabilidades en Snyk para una librería con caché."""
-    # Crear clave de caché
+    """Consult real vulnerabilities in Snyk for a library with cache."""
+    # Create cache key
     cache_key = f"{lib}:{version}"
     
-    # Verificar si tenemos un resultado en caché
+    # Verify if we have a result in cache
     cached_result = snyk_cache.get(cache_key)
     if cached_result is not None:
-        print(f"  🔄 Usando resultado en caché para {lib}=={version}")
+        print(f"  🔄 Using cached result for {lib}=={version}")
         return cached_result
     
-    # Usar la clave API de la configuración si no se proporciona una
+    # Use the API key from the configuration if not provided
     if api_token is None:
         api_token = config.get_snyk_api_key()
     
-    # Si se proporciona una clave API, usar la API de Snyk
+    # If an API key is provided, use the Snyk API
     if api_token:
         try:
-            # Headers para la solicitud a la API de Snyk
+            # Headers for the request to the Snyk API
             headers = {
                 "Authorization": f"token {api_token}",
                 "Content-Type": "application/json"
             }
             
-            # Construir la URL de la API de Snyk
-            # Esta es una URL de ejemplo, la real puede variar
+            # Build the URL of the Snyk API
+            # This is an example URL, the real one may vary
             url = f"https://snyk.io/api/v1/test/python/{lib}/{version}"
             
-            # Hacer la solicitud a la API de Snyk
+            # Make the request to the Snyk API
             response = requests.get(url, headers=headers)
             
-            # Verificar si la solicitud fue exitosa
+            # Verify if the request was successful
             if response.status_code == 200:
                 data = response.json()
                 
-                # Procesar las vulnerabilidades encontradas
+                # Process the found vulnerabilities
                 vulnerabilities = []
                 if "vulnerabilities" in data:
                     for vuln in data["vulnerabilities"]:
@@ -585,13 +585,13 @@ def snyk_vuln_check(lib, version, api_token=None):
                     "vulnerabilities": vulnerabilities
                 }
                 
-                # Almacenar resultado en caché
+                # Store result in cache
                 snyk_cache.set(cache_key, result)
                 return result
             else:
                 result = {
                     "version": version,
-                    "error": f"❌ Error consultando Snyk API: {response.status_code} - {response.text}"
+                    "error": f"❌ Error consulting Snyk API: {response.status_code} - {response.text}"
                 }
                 snyk_cache.set(cache_key, result)
                 return result
@@ -599,87 +599,87 @@ def snyk_vuln_check(lib, version, api_token=None):
         except requests.RequestException as e:
             result = {
                 "version": version,
-                "error": f"❌ Error de red consultando Snyk API: {str(e)}"
+                "error": f"❌ Error of the network consulting Snyk API: {str(e)}"
             }
             snyk_cache.set(cache_key, result)
             return result
         except Exception as e:
             result = {
                 "version": version,
-                "error": f"❌ Error inesperado consultando Snyk API: {str(e)}"
+                "error": f"❌ Error unexpected consulting Snyk API: {str(e)}"
             }
             snyk_cache.set(cache_key, result)
             return result
     else:
-        # Si no se proporciona una clave API, intentar consultar la base de datos pública de Snyk
+        # If no API key is provided, try to consult the public Snyk database
         return snyk_public_vuln_check(lib, version)
 
 def snyk_public_vuln_check(lib, version):
-    """Consulta vulnerabilidades en la base de datos pública de Snyk usando web scraping."""
-    # Crear clave de caché
+    """Consult real vulnerabilities in the public Snyk database using web scraping."""
+    # Create cache key
     cache_key = f"{lib}:{version}:public"
     
-    # Verificar si tenemos un resultado en caché
+    # Verify if we have a result in cache
     cached_result = snyk_cache.get(cache_key)
     if cached_result is not None:
-        print(f"  🔄 Usando resultado en caché para {lib}=={version} (Snyk público)")
+        print(f"  🔄 Using cached result for {lib}=={version} (Snyk public)")
         return cached_result
     
     try:
-        # Construir la URL de la base de datos pública de Snyk
+        # Build the URL of the public Snyk database
         url = f"https://security.snyk.io/package/pip/{lib}/{version}"
         
-        # Hacer la solicitud a la página de Snyk
+        # Make the request to the Snyk page
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
         response = requests.get(url, headers=headers)
         
-        # Verificar si la solicitud fue exitosa
+        # Verify if the request was successful
         if response.status_code == 200:
-            # Parsear el contenido HTML para extraer vulnerabilidades
+            # Parse the HTML content to extract vulnerabilities
             from bs4 import BeautifulSoup
             soup = BeautifulSoup(response.text, 'html.parser')
             
             vulnerabilities = []
             
-            # Buscar todas las tablas de vulnerabilidades (puede haber múltiples secciones)
+            # Search for all vulnerability tables (can have multiple sections)
             vuln_tables = soup.find_all('table', class_='vue--table')
             
-            # También buscar otros posibles contenedores de vulnerabilidades
+            # Also search for other possible containers of vulnerabilities
             additional_vulns = soup.find_all('div', class_='vue--card__content')
             
-            # Procesar todas las tablas encontradas
+            # Process all tables found
             for vuln_table in vuln_tables:
-                # Buscar todas las filas de la tabla
+                # Search for all rows of the table
                 vuln_rows = vuln_table.find_all('tr')
                 
-                # Procesar cada fila de la tabla (excepto la primera que es el encabezado)
+                # Process each row of the table (except the first one which is the header)
                 for i, row in enumerate(vuln_rows):
-                    # Saltar la primera fila que es el encabezado
+                    # Skip the first row which is the header
                     if i == 0:
                         continue
                     
-                    # Extraer las celdas de la fila
+                    # Extract the cells of the row
                     cells = row.find_all('td')
-                    if len(cells) >= 3:  # Asegurarse de que hay suficientes celdas
-                        # Extraer información de cada vulnerabilidad
-                        # Primera celda: nombre y enlace de la vulnerabilidad
+                    if len(cells) >= 3:  # Ensure there are enough cells
+                        # Extract information from each vulnerability
+                        # First cell: vulnerability name and link
                         name_cell = cells[0]
                         title_elem = name_cell.find('a', class_='vue--anchor')
                         if not title_elem:
                             title_elem = name_cell.find('a')
                         title = title_elem.text.strip() if title_elem else "No title"
                         
-                        # Extraer ID de vulnerabilidad
+                        # Extract vulnerability ID
                         vuln_id = "N/A"
                         if title_elem and 'href' in title_elem.attrs:
                             vuln_link = title_elem['href']
-                            # Extraer ID del enlace
+                            # Extract ID from the link
                             if '/vuln/' in vuln_link:
                                 vuln_id = vuln_link.split('/vuln/')[-1]
                         
-                        # Segunda celda: severidad
+                        # Second cell: severity
                         severity_cell = cells[1]
                         severity_elem = severity_cell.find('ul', class_='severity')
                         severity = "Unknown"
@@ -691,11 +691,11 @@ def snyk_public_vuln_check(lib, version):
                                     severity_text_elem = severity_item.find('span', class_='severity__text')
                                 severity = severity_text_elem.text.strip() if severity_text_elem else "Unknown"
                         
-                        # Tercera celda: descripción
+                        # Third cell: description
                         desc_cell = cells[2]
                         description = desc_cell.text.strip() if desc_cell else "No description"
                         
-                        # Verificar si ya existe una vulnerabilidad con el mismo ID para evitar duplicados
+                        # Verify if there is already a vulnerability with the same ID to avoid duplicates
                         existing_vuln = any(vuln['id'] == vuln_id for vuln in vulnerabilities)
                         if not existing_vuln:
                             vuln_data = {
@@ -711,28 +711,28 @@ def snyk_public_vuln_check(lib, version):
                             }
                             vulnerabilities.append(vuln_data)
             
-            # Procesar vulnerabilidades adicionales fuera de tablas
+            # Process additional vulnerabilities outside of tables
             for vuln_section in additional_vulns:
-                # Buscar enlaces de vulnerabilidades
+                # Search for vulnerability links
                 vuln_links = vuln_section.find_all('a', href=lambda x: x and '/vuln/' in x)
                 
                 for vuln_link_elem in vuln_links:
                     title = vuln_link_elem.text.strip() if vuln_link_elem else "No title"
                     vuln_link = vuln_link_elem['href'] if vuln_link_elem and 'href' in vuln_link_elem.attrs else ""
                     
-                    # Extraer ID de vulnerabilidad
+                    # Extract vulnerability ID
                     vuln_id = "N/A"
                     if '/vuln/' in vuln_link:
                         vuln_id = vuln_link.split('/vuln/')[-1]
                     
-                    # Verificar si ya existe una vulnerabilidad con el mismo ID para evitar duplicados
+                    # Verify if there is already a vulnerability with the same ID to avoid duplicates
                     existing_vuln = any(vuln['id'] == vuln_id for vuln in vulnerabilities)
                     if not existing_vuln and vuln_id != "N/A":
-                        # Buscar severidad y descripción asociadas
+                        # Search for severity and description associated
                         severity = "Unknown"
                         description = "No description"
                         
-                        # Intentar encontrar la severidad
+                        # Try to find severity
                         parent = vuln_link_elem.find_parent()
                         if parent:
                             severity_elem = parent.find('ul', class_='severity')
@@ -745,7 +745,7 @@ def snyk_public_vuln_check(lib, version):
                                     severity_text_elem = severity_elem.find('span', class_='severity__text')
                                 severity = severity_text_elem.text.strip() if severity_text_elem else "Unknown"
                             
-                            # Intentar encontrar la descripción
+                            # Try to find description
                             desc_elem = parent.find('div', class_='vulns-table__description')
                             if not desc_elem:
                                 desc_elem = parent.find('p')
@@ -764,27 +764,27 @@ def snyk_public_vuln_check(lib, version):
                         }
                         vulnerabilities.append(vuln_data)
             
-            # Fallback: buscar por selectores alternativos si no se encontraron vulnerabilidades
+            # Fallback: search for alternative selectors if no vulnerabilities were found
             if not vulnerabilities:
-                # Buscar elementos con la clase que contiene las vulnerabilidades
+                # Search for elements with the class that contains the vulnerabilities
                 vuln_elements = soup.find_all('td', class_='table__data-cell--first-row')
                 
                 for element in vuln_elements:
-                    # Extraer información de cada vulnerabilidad
+                    # Extract information from each vulnerability
                     title_elem = element.find('a', class_='anchor')
                     if not title_elem:
                         title_elem = element.find('a')
                     title = title_elem.text.strip() if title_elem else "No title"
                     
-                    # Extraer ID de vulnerabilidad
+                    # Extract vulnerability ID
                     vuln_id = "N/A"
                     if title_elem and 'href' in title_elem.attrs:
                         vuln_link = title_elem['href']
-                        # Extraer ID del enlace
+                        # Extract ID from the link
                         if '/vuln/' in vuln_link:
                             vuln_id = vuln_link.split('/vuln/')[-1]
                     
-                    # Extraer severidad
+                    # Extract severity
                     severity_elem = element.find('ul', class_='severity')
                     severity = "Unknown"
                     if severity_elem:
@@ -795,13 +795,13 @@ def snyk_public_vuln_check(lib, version):
                                 severity_text_elem = severity_item.find('span', class_='severity__text')
                             severity = severity_text_elem.text.strip() if severity_text_elem else "Unknown"
                     
-                    # Extraer descripción
+                    # Extract description
                     desc_elem = element.find('div', class_='vulns-table__description')
                     if not desc_elem:
                         desc_elem = element.find('p')
                     description = desc_elem.text.strip() if desc_elem else "No description"
                     
-                    # Verificar si ya existe una vulnerabilidad con el mismo ID para evitar duplicados
+                    # Verify if there is already a vulnerability with the same ID to avoid duplicates
                     existing_vuln = any(vuln['id'] == vuln_id for vuln in vulnerabilities)
                     if not existing_vuln:
                         vuln_data = {
@@ -823,23 +823,23 @@ def snyk_public_vuln_check(lib, version):
                 "source": "Snyk Public Database"
             }
             
-            # Almacenar resultado en caché
+            # Store result in cache
             snyk_cache.set(cache_key, result)
             return result
         elif response.status_code == 404:
-            # No se encontraron vulnerabilidades para esta librería/versión
+            # No vulnerabilities found for this library/version
             result = {
                 "version": version,
                 "vulnerabilities": [],
                 "source": "Snyk Public Database",
-                "message": "✅ No se encontraron vulnerabilidades en la base de datos pública de Snyk"
+                "message": "✅ No vulnerabilities found for this library/version"
             }
             snyk_cache.set(cache_key, result)
             return result
         else:
             result = {
                 "version": version,
-                "error": f"❌ Error consultando base de datos pública de Snyk: {response.status_code}"
+                "error": f"❌ Error consulting public Snyk database: {response.status_code}"
             }
             snyk_cache.set(cache_key, result)
             return result
@@ -847,14 +847,14 @@ def snyk_public_vuln_check(lib, version):
     except requests.RequestException as e:
         result = {
             "version": version,
-            "error": f"❌ Error de red consultando base de datos pública de Snyk: {str(e)}"
+            "error": f"❌ Error consulting public Snyk database: {str(e)}"
         }
         snyk_cache.set(cache_key, result)
         return result
     except Exception as e:
         result = {
             "version": version,
-            "error": f"❌ Error inesperado consultando base de datos pública de Snyk: {str(e)}"
+            "error": f"❌ Error unexpected consulting public Snyk database: {str(e)}"
         }
         snyk_cache.set(cache_key, result)
         return result
@@ -867,31 +867,138 @@ def extract_severity(vuln_data):
         return ", ".join(f"{s.get('type')}: {s.get('score')}" for s in severities)
     return "UNKNOWN"
 
+
+def resolve_package_version(lib, version):
+    """Resolves the version of a package using the same logic as vulnerability scanning."""
+    # First try with OSV
+    osv_result = osv_vuln_check(lib, version)
+    if "error" not in osv_result:
+        return version
+    
+    # If OSV fails, try with NVD
+    nvd_result = nvd_vuln_check(lib, version)
+    if "error" not in nvd_result:
+        return version
+    
+    # If NVD fails, try with Snyk
+    snyk_result = snyk_vuln_check(lib, version)
+    if "error" not in snyk_result:
+        return version
+    
+    # If all databases fail, try to get the latest version
+    print(f"⚠️  Version could not be found {version} for {lib} in the vulnerability databases")
+    print(f"🔍 Trying to get the latest version of {lib} from PyPI...")
+    
+    try:
+        # Try to get the latest version
+        result = subprocess.run(
+            ["pip", "index", "versions", lib],
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        if result.returncode == 0:
+            # Extraer la versión más reciente de la salida
+            output = result.stdout
+            # Buscar líneas que contengan versiones
+            version_lines = [line for line in output.split('\n') if 'Available versions:' in line]
+            if version_lines:
+                # Extract the first version from the list (the latest)
+                versions_str = version_lines[0].split('Available versions:')[1].strip()
+                versions = [v.strip() for v in versions_str.split(',')]
+                if versions:
+                    latest_version = versions[0]
+                    print(f"✅ Found the latest version: {latest_version}")
+                    return latest_version
+        
+        # Fallback: use pip show to get the installed version if it exists
+        result = subprocess.run(
+            ["pip", "show", lib],
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        
+        if result.returncode == 0:
+            # Extract the version from the output
+            for line in result.stdout.split('\n'):
+                if line.startswith('Version:'):
+                    installed_version = line.split('Version:')[1].strip()
+                    print(f"✅ Found the installed version: {installed_version}")
+                    return installed_version
+                    
+    except Exception as e:
+        print(f"⚠️  Error al intentar obtener la versión más reciente: {str(e)}")
+    
+    # If all fails, return the original version
+    print(f"❌ Could not resolve the version for {lib}=={version}")
+    return version
+
 def get_dependency_tree(lib_with_version):
-    """Descarga el paquete y extrae sus dependencias (sin instalarlo)."""
+    """Download the package and extract its dependencies (without installing it)."""
     if "==" not in lib_with_version:
-        print("⚠️  El formato debe ser nombre==version (ej: django==3.0)")
-        return
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
+        return []
 
-    # Sanitizar entradas
+    # Sanitize inputs
     lib_with_version = sanitize_input(lib_with_version)
-    lib, version = lib_with_version.split("==")
+    try:
+        lib, version = lib_with_version.split("==")
+    except ValueError:
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
+        return []
 
+    # Use the unified version resolution function
+    resolved_version = resolve_package_version(lib, version)
+    
+    # If the resolved version is different from the requested version, show a warning
+    if resolved_version != version:
+        print(f"⚠️  Showing dependencies for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
+    
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
             # Validar que lib y version sean seguros
-            if not lib or not version:
+            if not lib or not resolved_version:
                 raise ValueError("Invalid library name or version")
-            subprocess.run(
-                ["pip", "download", f"{lib}=={version}", "--no-deps", "-d", tmpdir],
-                check=True,
-                capture_output=True
+            
+            # Intentar descargar el paquete con la versión resuelta
+            result = subprocess.run(
+                ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
+                capture_output=True,
+                text=True
             )
+            
+            # Si falla la descarga, intentar obtener dependencias de la versión más reciente
+            if result.returncode != 0:
+                print(f"⚠️  No se pudo descargar {lib}=={resolved_version} desde PyPI")
+                print(f"    Error: {result.stderr.strip()}")
+                print(f"🔍 Intentando obtener dependencias de la versión más reciente de {lib}...")
+                
+                # Intentar descargar la versión más reciente
+                latest_result = subprocess.run(
+                    ["pip", "download", lib, "--no-deps", "-d", tmpdir],
+                    capture_output=True,
+                    text=True
+                )
+                
+                if latest_result.returncode != 0:
+                    print(f"❌ No se pudo descargar ninguna versión de {lib}")
+                    print(f"    Error: {latest_result.stderr.strip()}")
+                    return []
+                else:
+                    print(f"⚠️  Showing dependencies of the latest version of {lib} (dependencies may be different from the requested version {resolved_version})")
+                    # Add a separator line for clarity
+                    print("")
+            else:
+                # Add a separator line for consistency
+                print("")
+            
             # Buscar el archivo descargado
             files = os.listdir(tmpdir)
             if not files:
-                print("❌ No se pudo descargar el paquete.")
-                return
+                print("❌ Could not download the package.")
+                return []
 
             pkg_path = os.path.join(tmpdir, files[0])
             # Determinar el tipo de paquete y usar la clase apropiada de pkginfo
@@ -921,38 +1028,47 @@ def get_dependency_tree(lib_with_version):
                         except:
                             meta = pkginfo.SDist(pkg_path)
                     else:
-                        # Por defecto, intentar como SDist
+                        # Default to SDist
                         meta = pkginfo.SDist(pkg_path)
             except Exception as e:
-                print(f"❌ Error al leer el paquete: {str(e)}")
+                print(f"❌ Error reading the package: {str(e)}") 
                 return
 
             requires = meta.requires_dist or []
-            print(f"\n📦 Dependencias de {lib}=={version}:")
+            print(f"\n📦 Dependencies of {lib}=={resolved_version}:")
             for req in requires:
                 print(f"  ➤ {req}")
+            return requires
         except subprocess.CalledProcessError as e:
-            print(f"❌ Error al descargar el paquete: {e.stderr.decode()}")
+            print(f"❌ Error downloading the package: {e.stderr.decode()}")
+            return []
 
 def get_resolved_dependency_tree(lib_with_version):
     """Obtiene el árbol de dependencias resueltas para un paquete dado.
     
-    Esta función utiliza la lógica unificada de resolución de dependencias
-    definida en utils.py para evitar duplicación de código.
+    Esta función utiliza la lógica unificada de resolución de versiones
+    para garantizar consistencia con otras funciones del sistema.
     """
-    from .utils import get_resolved_dependencies_list
-    return get_resolved_dependencies_list(lib_with_version)
-
-def scan_vulns_from_resolved_tree(lib_with_version):
-    resolved_libs = []
-
-    try:
-        lib_name, lib_version = [part.strip() for part in lib_with_version.strip().split("==")]
-    except ValueError:
-        print("❌ Formato inválido. Usa el formato: flask==2.0")
+    if "==" not in lib_with_version:
+        print("⚠️  El formato debe ser nombre==versión (ej: django==3.0)")
         return {}
 
-    print(f"\n🔎 Resolviendo árbol de dependencias de {lib_with_version}...\n")
+    # Sanitizar entradas
+    lib_with_version = sanitize_input(lib_with_version)
+    try:
+        lib, version = lib_with_version.split("==")
+    except ValueError:
+        print("⚠️  El formato debe ser nombre==versión (ej: django==3.0)")
+        return {}
+
+    # Usar la función unificada de resolución de versiones
+    resolved_version = resolve_package_version(lib, version)
+    
+    # Si la versión resuelta es diferente a la solicitada, mostrar advertencia
+    if resolved_version != version:
+        print(f"⚠️  Resolviendo dependencias para {lib}=={resolved_version} (versión resuelta) en lugar de {lib}=={version} (versión solicitada)")
+    
+    print(f"\n🔎 Resolving dependency tree of {lib}=={resolved_version}...\n")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         venv_path = os.path.join(tmpdir, "venv")
@@ -966,11 +1082,13 @@ def scan_vulns_from_resolved_tree(lib_with_version):
             pip_path = os.path.join(venv_path, "bin", "pip")
 
         try:
-            # Sanitizar entrada
-            lib_with_version = sanitize_input(lib_with_version)
+            # Ya se sanitizó la entrada antes de dividirla, reconstruir el string con los valores originales
+            sanitized_lib = sanitize_input(lib)
+            sanitized_version = sanitize_input(resolved_version)
+            package_spec = f"{sanitized_lib}=={sanitized_version}"
             
             subprocess.run(
-                [pip_path, "install", lib_with_version, "--dry-run", "--report", report_path],
+                [pip_path, "install", package_spec, "--dry-run", "--report", report_path],
                 check=True,
                 capture_output=True
             )
@@ -979,12 +1097,13 @@ def scan_vulns_from_resolved_tree(lib_with_version):
             return {}
 
         if not os.path.exists(report_path):
-            print("❌ No se encontró el archivo resolved.json.")
+            print("❌ Could not find the resolved.json file.")
             return {}
 
         with open(report_path) as f:
             data = json.load(f)
 
+        resolved_deps = {}
         installs = data.get("install", [])
         for pkg in installs:
             meta = pkg.get("metadata", {})
@@ -995,61 +1114,149 @@ def scan_vulns_from_resolved_tree(lib_with_version):
                 continue
 
             # Saltar el paquete raíz
-            if name.lower() == lib_name.lower() and version == lib_version:
+            if name.lower() == lib.lower() and version == resolved_version:
+                continue
+
+            resolved_deps[name] = {"version": version}
+
+        return resolved_deps
+
+def scan_vulns_from_resolved_tree(lib_with_version):
+    """Scans vulnerabilities in the resolved dependency tree for a given package.
+    
+    This function uses the unified version resolution logic
+    to ensure consistency with other system functions.
+    """
+    if "==" not in lib_with_version:
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
+        return {}
+
+    # Sanitize inputs
+    lib_with_version = sanitize_input(lib_with_version)
+    try:
+        lib, version = lib_with_version.split("==")
+    except ValueError:
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
+        return {}
+
+    # Use the unified version resolution function
+    resolved_version = resolve_package_version(lib, version)
+    
+    # If the resolved version is different from the requested one, show a warning
+    if resolved_version != version:
+        print(f"⚠️  Scanning vulnerabilities for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
+    
+    print(f"\n🔎 Resolving dependency tree of {lib}=={resolved_version}...\n")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        venv_path = os.path.join(tmpdir, "venv")
+        report_path = os.path.join(tmpdir, "resolved.json")
+
+        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True)
+        # Multiplatform pip path compatibility
+        if os.name == "nt":  # Windows
+            pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
+        else:  # Unix/Linux/macOS
+            pip_path = os.path.join(venv_path, "bin", "pip")
+
+        try:
+            # The input was sanitized before splitting, rebuild the string with the original values
+            sanitized_lib = sanitize_input(lib)
+            sanitized_version = sanitize_input(resolved_version)
+            package_spec = f"{sanitized_lib}=={sanitized_version}"
+            
+            subprocess.run(
+                [pip_path, "install", package_spec, "--dry-run", "--report", report_path],
+                check=True,
+                capture_output=True
+            )
+        except subprocess.CalledProcessError as e:
+            print("❌ pip error:", e.stderr.decode())
+            return {}
+
+        if not os.path.exists(report_path):
+            print("❌ Could not find the resolved.json file.")
+            return {}
+
+        with open(report_path, encoding='utf-8') as f:
+            data = json.load(f)
+
+        resolved_libs = []
+        installs = data.get("install", [])
+        for pkg in installs:
+            meta = pkg.get("metadata", {})
+            name = meta.get("name", "").strip()
+            version = meta.get("version", "").strip()
+
+            if not name or not version:
+                continue
+
+            # Skip the root package
+            if name.lower() == lib.lower() and version == resolved_version:
                 continue
 
             resolved_libs.append(f"{name}=={version}")
 
-    # Ahora escanear vulnerabilidades con scan_specific_libs
+    # Now scan vulnerab ilities with scan_specific_libs
     if resolved_libs:
-        print("\n🛡️ Escaneando vulnerabilidades en dependencias resueltas...\n")
+        print("\n🛡️ Scanning vulnerabilities in resolved dependencies...\n")
         return scan_specific_libs(resolved_libs)
+    else:
+        print("\n⚠️  No dependencies found to scan.")
+        return {}
 
     return {}
-    # El archivo resolved.json se elimina automáticamente al salir del bloque with tempfile.TemporaryDirectory()
+    # The resolved.json file is automatically deleted when exiting the with tempfile.TemporaryDirectory() block
 
 def extract_dependency_list(lib_with_version):
     """
-    Devuelve la lista de dependencias declaradas (sin resolver) para una librería.
-    Utiliza el mismo método confiable que get_dependency_tree.
+    Returns the list of declared dependencies (unresolved) for a library.
+    Uses the same reliable method as get_dependency_tree.
     """
     if "==" not in lib_with_version:
-        print("⚠️  El formato debe ser nombre==versión (ej: django==3.0)")
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
         return []
 
-    # Sanitizar entradas
+    # Sanitize inputs
     lib_with_version = sanitize_input(lib_with_version)
     lib, version = lib_with_version.split("==")
     
-    print(f"🔍 Buscando dependencias para {lib}=={version}...")
+    # Use the unified version resolution function
+    resolved_version = resolve_package_version(lib, version)
+    
+    # If the resolved version is different from the requested one, show a warning
+    if resolved_version != version:
+        print(f"⚠️  Buscando dependencias para {lib}=={resolved_version} (versión resuelta) en lugar de {lib}=={version} (versión solicitada)")
+    
+    print(f"🔍 Buscando dependencias para {lib}=={resolved_version}...")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
-            # Validar que lib y version sean seguros
-            if not lib or not version:
+            # Validate that lib and version are safe
+            if not lib or not resolved_version:
                 raise ValueError("Invalid library name or version")
-            # Usar el mismo método que get_dependency_tree
+            # Use the same method as get_dependency_tree
             result = subprocess.run(
-                ["pip", "download", f"{lib}=={version}", "--no-deps", "-d", tmpdir],
+                ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
                 capture_output=True,
                 text=True
             )
             
             if result.returncode != 0:
-                print(f"⚠️  No se pudo descargar el paquete {lib}=={version}")
+                print(f"⚠️  Could not download the package {lib}=={resolved_version}")
                 print(f"    Error: {result.stderr.strip()}")
                 return []
                 
-            # Buscar el archivo descargado
+            # Search for the downloaded file
             files = os.listdir(tmpdir)
             if not files:
-                print("❌ No se pudo encontrar el paquete descargado.")
+                print("❌ Could not find the downloaded package.")
                 return []
 
             pkg_path = os.path.join(tmpdir, files[0])
             requires = []
             
-            # Usar el mismo método de extracción de metadatos que get_dependency_tree
+            # Use the same metadata extraction method as get_dependency_tree
             try:
                 if pkg_path.endswith(".whl"):
                     meta = pkginfo.Wheel(pkg_path)
@@ -1058,50 +1265,50 @@ def extract_dependency_list(lib_with_version):
                 elif pkg_path.endswith(".egg"):
                     meta = pkginfo.BDist(pkg_path)
                 elif pkg_path.endswith(".rpm"):
-                    # Soporte para paquetes RPM (si pkginfo lo soporta)
+                    # Support for RPM packages (if pkginfo supports it)
                     try:
                         meta = pkginfo.BDist(pkg_path)
                     except:
                         meta = pkginfo.SDist(pkg_path)
                 else:
-                    # Detección más robusta basada en extensión
+                    # More robust detection based on extension
                     if ".tar." in pkg_path or pkg_path.endswith(".zip"):
                         meta = pkginfo.SDist(pkg_path)
                     elif ".egg" in pkg_path:
                         meta = pkginfo.BDist(pkg_path)
                     elif pkg_path.endswith(".rpm"):
-                        # Soporte para paquetes RPM (si pkginfo lo soporta)
+                        # Support for RPM packages (if pkginfo supports it)
                         try:
                             meta = pkginfo.BDist(pkg_path)
                         except:
                             meta = pkginfo.SDist(pkg_path)
                     else:
-                        # Por defecto, intentar como SDist
+                        # Default to SDist
                         meta = pkginfo.SDist(pkg_path)
                 
                 requires = meta.requires_dist or []
                 
             except Exception as e:
-                print(f"⚠️  No se pudieron extraer metadatos del paquete: {str(e)}")
+                print(f"⚠️  Could not extract metadata from package: {str(e)}")
                 return []
             
-            # Parsear las dependencias para extraer solo los nombres de los paquetes
+            # Parse the dependencies to extract only the package names
             parsed_deps = []
             for req in requires:
                 if not req or req.isspace():
                     continue
-                # Eliminar comentarios y espacios
+                # Remove comments and spaces
                 req = req.split('#')[0].strip()
-                # Extraer solo el nombre del paquete (antes de cualquier [,(,=,<,>,~,!,;])
+                # Extract only the package name (before any [,(,=,<,>,~,!,;])
                 pkg_name = re.split(r'[\[\]()=<>~!;]', req)[0].strip()
                 if pkg_name and pkg_name not in parsed_deps:
                     parsed_deps.append(pkg_name)
             
-            print(f"✅ Se encontraron {len(parsed_deps)} dependencias para {lib}=={version}")
+            print(f"✅ Found {len(parsed_deps)} dependencies for {lib}=={resolved_version}")
             if parsed_deps:
-                print(f"   → Dependencias: {', '.join(parsed_deps)}")
+                print(f"   → Dependencies: {', '.join(parsed_deps)}")
             return parsed_deps
 
         except Exception as e:
-            print(f"❌ Error inesperado al procesar {lib}=={version}: {str(e)}")
+            print(f"❌ Error unexpected while processing {lib}=={resolved_version}: {str(e)}")
             return []
