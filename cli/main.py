@@ -93,32 +93,32 @@ def main():
                 print("=" * 50)
                 print(format_license_results(license_results))
                 
-                # Si también se solicitó escanear librerías, continuar con el escaneo
+                # If also scan-lib was requested, continue with scanning
             if not args.scan_lib:
-                # Solo se solicitó análisis de licencias, terminar aquí
+                # Only license analysis was requested, exit here
                 return
         except ImportError as e:
-            print(f"❌ Error al importar el módulo de análisis de licencias: {e}")
+            print(f"❌ Error importing license analyzer module: {e}")
             return
     
     if args.check_licenses_file:
-        # Importar el módulo de análisis de licencias
+        # Import the license analyzer module
         try:
             from core.license_analyzer import analyze_requirements_file, format_license_results
             
             # Analizar licencias desde el archivo requirements
             license_results = analyze_requirements_file(args.check_licenses_file)
             
-            # Mostrar resultados
+            # Show results
             print(format_license_results(license_results))
             return
         except ImportError as e:
-            print(f"❌ Error al importar el módulo de análisis de licencias: {e}")
+            print(f"❌ Error importing license analyzer module: {e}")
             return
     
-    # Análisis de licencias directamente desde PyPI
+    # Analyze licenses directly from PyPI
     if args.check_licenses_pk:
-        # Importar el módulo de análisis de licencias
+        # Import the license analyzer module
         try:
             from core.license_analyzer import analyze_single_package, format_license_results
             
@@ -136,34 +136,34 @@ def main():
                 
                 license_results.append(result)
             
-            # Mostrar resultados
+            # Show results
             print(format_license_results(license_results))
             return
         except ImportError as e:
-            print(f"❌ Error al importar el módulo de análisis de licencias: {e}")
+            print(f"❌ Error importing license analyzer module: {e}")
             return
     
-    # Árbol de dependencias (declaradas)
+    # Dependency tree (declared)
     if args.dependency_tree:
         for lib in args.dependency_tree:
-            # Si también se pasó --diagram-three, generar el diagrama visual
+            # If also diagram-three was requested, generate the visual diagram
             if args.diagram_three:
                 deps = scanner.extract_dependency_list(lib)
                 utils.generate_dependency_diagram(lib, deps)
             else:
                 deps = scanner.get_dependency_tree(lib)
                 if deps:
-                    print(f"\n📦 Dependencias encontradas para {lib}:")
+                    print(f"\n📦 Dependencies found for {lib}:")
                     for dep in deps:
                         print(f"  ➤ {dep}")
                 else:
-                    print(f"\n⚠️  No se encontraron dependencias declaradas para {lib}.")
+                    print(f"\n⚠️  No dependencies found for {lib}.")
         return
 
-    # Diagrama visual del árbol de dependencias declaradas
+    # Diagram    of the declared dependency tree
     if args.diagram_three and args.dependency_tree:
         for lib in args.dependency_tree:
-            print(f"🧬 Generando diagrama para {lib}...")
+            print(f"🧬 Generating diagram for {lib}...")
             utils.generate_dependency_diagram(lib)
         return
 
@@ -176,21 +176,21 @@ def main():
 
             if not resolved:
                 print(f"⚠️  No dependencies were found for {lib}.")
-                # Continuar con la siguiente librería en lugar de detenerse
+                # Continue with the next library instead of stopping
                 continue
 
-            # Verificar si resolved es un diccionario o una lista
+            # Verify if resolved is a dictionary or a list
             if isinstance(resolved, dict):
-                # Convertir el diccionario de dependencias en una lista
+                # Convert the dictionary of dependencies into a list
                 resolved_list = []
                 for dep_name, dep_info in resolved.items():
                     if dep_name != lib:  # Omitir el paquete raíz
                         resolved_list.append(f"{dep_name}=={dep_info['version']}")
             else:
-                # Si ya es una lista, usarla directamente
+                # If it's already a list, use it directly
                 resolved_list = resolved
 
-            # Mostrar las dependencias resueltas
+            # Show resolved dependencies
             if resolved_list:
                 print(f"\n✅ Resolved dependencies found for {lib}:")
                 for dep in resolved_list:
@@ -198,20 +198,20 @@ def main():
             else:
                 print(f"\n⚠️  No resolved dependencies found for {lib}.")
 
-            # Agregar la librería principal y sus dependencias a la lista
-            # Solo si no están ya en la lista para evitar duplicados
+            # Add the main library and its dependencies to the list
+            # Only if they are not already in the list to avoid duplicates
             if lib not in all_deps:
                 all_deps.append(lib)
             for dep in resolved_list:
                 if dep not in all_deps:
                     all_deps.append(dep)
 
-        # Ordenar alfabéticamente
+        # Sort alphabetically
         all_deps = sorted(all_deps)
 
-        # Si se solicitó escanear vulnerabilidades, hacerlo ahora
+        # If vulnerability scanning was requested, do it now
         if args.scan:
-            print("\n🔍 Escaneando vulnerabilidades de todas las dependencias resueltas...\n")
+            print("\n🔍 Scanning vulnerabilities for all resolved dependencies...\n")
             results = scanner.scan_specific_libs(all_deps)
 
             if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
@@ -228,75 +228,75 @@ def main():
             if args.check_gpt:
                 token = os.getenv("OPENAI_API_KEY")
                 if not token:
-                    print("⚠️ No se encontró la clave API de OpenAI. Establece la variable de entorno OPENAI_API_KEY.")
+                    print("⚠️ No OpenAI API key found. Set the OPENAI_API_KEY environment variable.")
                     return
 
-                # Generar reporte temporal
+                # Generate temporary report
                 temp_report = "temp_report.json"
                 formatter.to_json(results, temp_report)
                 analyzer.analyze_report_with_gpt(temp_report, token)
-                # Eliminar reporte temporal
+                # Delete temporary report
                 if os.path.exists(temp_report):
                     os.remove(temp_report)
             return
         else:
-            # Si no se solicitó escanear, simplemente terminar
+            # If no scanning was requested, simply terminate
             return
 
-    # Escaneo de librerías específicas con múltiples bases de datos (comportamiento predeterminado)
+    # Scan specific libraries with multiple databases (default behavior)
     if args.scan_lib:
         print(f"📦 Scanning libraries with multiple databases: {args.scan_lib}")
         results = scan_multiple_libraries(args.scan_lib)
         
-        # Generar diagrama si se solicitó
+        # Generate diagram if requested
         if args.diagram_three:
             for lib in args.scan_lib:
-                print(f"🧬 Generando diagrama para {lib}...")
-                # Extraer solo el nombre de la librería sin la versión
+                print(f"🧬 Generating diagram for {lib}...")
+                # Extract only the library name without the version
                 lib_name = lib.split('==')[0] if '==' in lib else lib
                 deps = scanner.extract_dependency_list(lib)
-                diagram.generate_dependency_diagram(lib, deps)  # Pasar lib completo para mantener la versión en el nombre
+                diagram.generate_dependency_diagram(lib, deps)  # Pass lib complete to maintain version in the name
             return
         
-        # Generar diagrama de vulnerabilidades si se solicitó
+        # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
-            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+            print("🕸️ Generating interactive vulnerability diagram in HTML...")
             utils.generate_html_from_diagram_data(results)
             return
         
-        # Mostrar resultados detallados en tabla
+        # Show detailed results in table
         mostrar_resultados_detallados(results)
         return
 
-    # Escaneo de librerías específicas
+    # Scan specific libraries
     if args.scan_lib:
         print(f"📦 Scanning libraries: {args.scan_lib}")
         results = scanner.scan_specific_libs(args.scan_lib)
         
-        # Generar diagrama si se solicitó
+        # Generate diagram if requested
         if args.diagram_three:
             for lib in args.scan_lib:
-                print(f"🧬 Generando diagrama para {lib}...")
-                # Extraer solo el nombre de la librería sin la versión
+                print(f"🧬 Generating diagram for {lib}...")
+                    # Extract only the library name without the version
                 lib_name = lib.split('==')[0] if '==' in lib else lib
                 deps = scanner.extract_dependency_list(lib)
                 diagram.generate_dependency_diagram(lib_name, deps)
             return
         
-        # Generar diagrama de vulnerabilidades si se solicitó
+        # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
-            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+            print("🕸️ Generating interactive vulnerability diagram in HTML...")
             utils.generate_html_from_diagram_data(results)
             return
 
-    # Escaneo de archivo requirements.txt
+    # Scan requirements.txt file
     elif args.scan_req:
         print(f"📄 Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
         
-        # Generar diagrama de vulnerabilidades si se solicitó
+        # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
-            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
+            print("🕸️ Generating interactive vulnerability diagram in HTML...")
             utils.generate_html_from_diagram_data(results)
             return
 
@@ -304,12 +304,12 @@ def main():
         parser.print_help()
         return
 
-    # Mostrar tabla si no se pidió salida ni análisis GPT
+    # Show table if no output or GPT analysis was requested
     if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
         # print("hello")
         mostrar_resultados_detallados(results)
 
-    # Generación de reportes
+    # Generate reports
     if args.output or args.output_all:
         if args.output_all or args.cyclonedx:
             formatter.to_cyclonedx(results)
@@ -320,7 +320,7 @@ def main():
         if args.output_all or args.output:
             formatter.to_json(results)
 
-    # Análisis con GPT
+    # GPT analysis
     if args.check_gpt:
         token = args.gpt_token or os.getenv("OPENAI_API_KEY")
         if not token:
