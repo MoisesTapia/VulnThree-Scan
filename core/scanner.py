@@ -35,40 +35,40 @@ OSV_API_URL = "https://api.osv.dev/v1/query"
 
 
 class SimpleCache:
-    """Una clase de caché mejorada con persistencia para almacenar resultados de consultas de vulnerabilidades."""
+    """An enhanced cache class with persistence to store vulnerability query results."""
     def __init__(self, name, max_size=1000, persist=True):
         self.name = name
         self.cache = {}
         self.max_size = max_size
         self.persist = persist
-        self.access_times = {}  # Para LRU
-        self.access_count = {}  # Para LFU
+        self.access_times = {}  # For LRU
+        self.access_count = {}  # For LFU
         
-        # Cargar caché desde archivo si persistencia está activada
+        # Load cache from file if persistence is enabled
         if self.persist:
             self._load_cache()
     
     def get(self, key):
-        """Obtiene un valor del caché si existe, actualizando estadísticas de acceso."""
+        """Gets a value from the cache if it exists, updating access statistics."""
         if key in self.cache:
-            # Actualizar estadísticas para LRU
+            # Update statistics for LRU
             self.access_times[key] = time.time()
-            # Actualizar estadísticas para LFU
+            # Update statistics for LFU
             self.access_count[key] = self.access_count.get(key, 0) + 1
             return self.cache[key]
         return None
     
     def set(self, key, value):
-        """Almacena un valor en el caché usando algoritmo LRU y guarda en disco si persistencia está activada."""
+        """Stores a value in the cache using the LRU algorithm and saves to disk if persistence is enabled."""
         import time
         
-        # Actualizar estadísticas de acceso
+        # Update access statistics
         self.access_times[key] = time.time()
         self.access_count[key] = self.access_count.get(key, 0) + 1
         
-        # Si el caché está lleno, eliminar la entrada menos recientemente usada (LRU)
+        # If the cache is full, remove the least recently used entry (LRU)
         if len(self.cache) >= self.max_size:
-            # Encontrar la clave con el tiempo de acceso más antiguo
+            # Find the key with the oldest access time
             lru_key = min(self.access_times, key=self.access_times.get)
             del self.cache[lru_key]
             del self.access_times[lru_key]
@@ -77,12 +77,12 @@ class SimpleCache:
         
         self.cache[key] = value
         
-        # Guardar caché en archivo si persistencia está activada
+        # Save cache to file if persistence is enabled
         if self.persist:
             self._save_cache()
     
     def _get_cache_file_path(self):
-        """Obtiene la ruta del archivo de caché."""
+        """Gets the cache file path."""
         import os
         cache_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.cache')
         if not os.path.exists(cache_dir):
@@ -90,7 +90,7 @@ class SimpleCache:
         return os.path.join(cache_dir, f'{self.name}_cache.json')
     
     def _load_cache(self):
-        """Carga el caché desde un archivo."""
+        """Loads the cache from a file."""
         import os
         import json
         try:
@@ -101,17 +101,17 @@ class SimpleCache:
                     self.cache = data.get('cache', {})
                     self.access_times = data.get('access_times', {})
                     self.access_count = data.get('access_count', {})
-                    # Convertir claves de tiempo a float si son strings
+                    # Convert time keys to float if they are strings
                     self.access_times = {k: float(v) if isinstance(v, str) else v 
                                        for k, v in self.access_times.items()}
         except Exception as e:
-            print(f"⚠️  Error cargando caché {self.name}: {e}")
+            print(f"⚠️  Error loading cache {self.name}: {e}")
             self.cache = {}
             self.access_times = {}
             self.access_count = {}
     
     def _save_cache(self):
-        """Guarda el caché en un archivo."""
+        """Saves the cache to a file."""
         import json
         try:
             cache_file = self._get_cache_file_path()
@@ -126,7 +126,7 @@ class SimpleCache:
             print(f"⚠️  Error saving cache {self.name}: {e}")
     
     def clear(self):
-        """Limpia el caché y elimina el archivo de persistencia."""
+        """Clears the cache and removes the persistence file."""
         import os
         self.cache.clear()
         self.access_times.clear()
@@ -140,11 +140,11 @@ class SimpleCache:
                 print(f"⚠️  Error clearing cache {self.name}: {e}")
     
     def stats(self):
-        """Devuelve estadísticas del caché."""
+        """Returns cache statistics."""
         return {
             'size': len(self.cache),
             'max_size': self.max_size,
-            'hit_rate': 0.0,  # Implementar si se desea
+            'hit_rate': 0.0,  # Implement if desired
             'access_count': sum(self.access_count.values())
         }
 
@@ -158,22 +158,22 @@ nvd_cache = SimpleCache('nvd', max_size=1000, persist=True)
 snyk_cache = SimpleCache('snyk', max_size=1000, persist=True)
 
 def sanitize_input(input_str):
-    """Sanitiza las entradas para prevenir inyecciones de comandos."""
+    """Sanitizes inputs to prevent command injections."""
     if not isinstance(input_str, str):
         raise ValueError("Input must be a string")
     
-    # Eliminar caracteres peligrosos (mantener = para versiones)
+    # Remove dangerous characters (keep = for versions)
     dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
     
-    # Limitar la longitud
+    # Limit length
     input_str = input_str[:100]
     
-    # Validar que solo contenga caracteres seguros para nombres de paquetes y versiones
+    # Validate that it only contains safe characters for package names and versions
     import re
     if not re.match(r'^[a-zA-Z0-9_.=-]+$', input_str):
-        # Si contiene caracteres no permitidos después de la sanitización, devolver cadena vacía
+        # If it contains forbidden characters after sanitization, return empty string
         return ''
     
     return input_str
@@ -196,12 +196,12 @@ def scan_specific_libs(lib_list):
 
     for entry in lib_list:
         if "==" not in entry:
-            print(f"⚠️  No version was specified for '{entry}'. Use the format name==version (eg: flask==2.2.5)")
+            print(f"⚠️  No version was specified for '{entry}'. Use the format name==version (e.g.: flask==2.2.5)")
             continue
 
         parts = entry.split("==")
         if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-            print(f"⚠️  Invalid entry '{entry}'. Make sure to use the format name==version (eg: flask==2.2.5)")
+            print(f"⚠️  Invalid entry '{entry}'. Make sure to use the format name==version (e.g.: flask==2.2.5)")
             continue
 
         lib, version = parts
@@ -218,7 +218,7 @@ def _scan_from_requirements_internal(file_path):
     # This function does the actual work without sanitizing the file path
     # It's used when we already have a valid file path that shouldn't be sanitized
     
-    # Forzar extensión .txt si no la tiene
+    # Force .txt extension if it doesn't have it
     if not file_path.endswith(".txt"):
         print(f"ℹ️  Adding '.txt' extension to the file: {file_path}")
         file_path += ".txt"
@@ -283,11 +283,11 @@ def _scan_from_requirements_internal(file_path):
     return results
 
 def get_installed_version(package_name):
-    # Sanitizar el nombre del paquete
+    # Sanitize package name
     package_name = sanitize_input(package_name)
     
     try:
-        # Validar que el nombre del paquete sea seguro
+        # Validate that package name is safe
         if not package_name:
             return "unknown"
         output = subprocess.check_output(["pip", "show", package_name]).decode()
@@ -338,7 +338,7 @@ def osv_vuln_check(lib, version):
         elif response.status_code >= 500:
             result = {
                 "version": version,
-                "error": "🔥 Error internal server of OSV. Please try again later"
+                "error": "🔥 Internal server error of OSV. Please try again later"
             }
             # Store result in cache
             osv_cache.set(cache_key, result)
@@ -380,7 +380,7 @@ def osv_vuln_check(lib, version):
     except requests.RequestException as e:
         result = {
             "version": version,
-            "error": f"❌ Error of the network consulting OSV: {str(e)}"
+            "error": f"❌ Network error consulting OSV: {str(e)}"
         }
         osv_cache.set(cache_key, result)
         return result
@@ -394,7 +394,7 @@ def osv_vuln_check(lib, version):
     except Exception as e:
         return {
             "version": version,
-            "error": f"❌ Error unexpected consulting OSV: {str(e)}"
+            "error": f"❌ Unexpected error consulting OSV: {str(e)}"
         }
 
 
@@ -479,7 +479,7 @@ def nvd_vuln_check(lib, version, api_key=None):
                                noRejected=True,
                                limit=100,
                                key=api_key,
-                               delay=6 if not api_key else 0.6)  # Delay mayor sin API key
+                               delay=6 if not api_key else 0.6)  # Greater delay without API key
         
         if not cves:
             result = {
@@ -522,7 +522,7 @@ def nvd_vuln_check(lib, version, api_key=None):
     except Exception as e:
         result = {
             "version": version,
-            "error": f"❌ Error consultando NVD: {str(e)}"
+            "error": f"❌ Error consulting NVD: {str(e)}"
         }
         nvd_cache.set(cache_key, result)
         return result
@@ -599,14 +599,14 @@ def snyk_vuln_check(lib, version, api_token=None):
         except requests.RequestException as e:
             result = {
                 "version": version,
-                "error": f"❌ Error of the network consulting Snyk API: {str(e)}"
+                "error": f"❌ Network error consulting Snyk API: {str(e)}"
             }
             snyk_cache.set(cache_key, result)
             return result
         except Exception as e:
             result = {
                 "version": version,
-                "error": f"❌ Error unexpected consulting Snyk API: {str(e)}"
+                "error": f"❌ Unexpected error consulting Snyk API: {str(e)}"
             }
             snyk_cache.set(cache_key, result)
             return result
@@ -847,21 +847,21 @@ def snyk_public_vuln_check(lib, version):
     except requests.RequestException as e:
         result = {
             "version": version,
-            "error": f"❌ Error consulting public Snyk database: {str(e)}"
+            "error": f"❌ Network error consulting public Snyk database: {str(e)}"
         }
         snyk_cache.set(cache_key, result)
         return result
     except Exception as e:
         result = {
             "version": version,
-            "error": f"❌ Error unexpected consulting public Snyk database: {str(e)}"
+            "error": f"❌ Unexpected error consulting public Snyk database: {str(e)}"
         }
         snyk_cache.set(cache_key, result)
         return result
 
 
 def extract_severity(vuln_data):
-    """Extrae el nivel de severidad si está disponible."""
+    """Extract the severity level if available."""
     severities = vuln_data.get("severity", [])
     if severities:
         return ", ".join(f"{s.get('type')}: {s.get('score')}" for s in severities)
@@ -886,7 +886,7 @@ def resolve_package_version(lib, version):
         return version
     
     # If all databases fail, try to get the latest version
-    print(f"⚠️  Version could not be found {version} for {lib} in the vulnerability databases")
+    print(f"⚠️  Version {version} for {lib} could not be found in the vulnerability databases")
     print(f"🔍 Trying to get the latest version of {lib} from PyPI...")
     
     try:
@@ -899,9 +899,9 @@ def resolve_package_version(lib, version):
         )
         
         if result.returncode == 0:
-            # Extraer la versión más reciente de la salida
+            # Extract the latest version from the output
             output = result.stdout
-            # Buscar líneas que contengan versiones
+            # Search for lines containing versions
             version_lines = [line for line in output.split('\n') if 'Available versions:' in line]
             if version_lines:
                 # Extract the first version from the list (the latest)
@@ -929,7 +929,7 @@ def resolve_package_version(lib, version):
                     return installed_version
                     
     except Exception as e:
-        print(f"⚠️  Error al intentar obtener la versión más reciente: {str(e)}")
+        print(f"⚠️  Error trying to get the latest version: {str(e)}")
     
     # If all fails, return the original version
     print(f"❌ Could not resolve the version for {lib}=={version}")
@@ -958,24 +958,24 @@ def get_dependency_tree(lib_with_version):
     
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
-            # Validar que lib y version sean seguros
+            # Validate that lib and version are safe
             if not lib or not resolved_version:
                 raise ValueError("Invalid library name or version")
             
-            # Intentar descargar el paquete con la versión resuelta
+            # Try to download the package with the resolved version
             result = subprocess.run(
                 ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
                 capture_output=True,
                 text=True
             )
             
-            # Si falla la descarga, intentar obtener dependencias de la versión más reciente
+            # If download fails, try to get dependencies from the latest version
             if result.returncode != 0:
-                print(f"⚠️  No se pudo descargar {lib}=={resolved_version} desde PyPI")
+                print(f"⚠️  Could not download {lib}=={resolved_version} from PyPI")
                 print(f"    Error: {result.stderr.strip()}")
-                print(f"🔍 Intentando obtener dependencias de la versión más reciente de {lib}...")
+                print(f"🔍 Trying to get dependencies from the latest version of {lib}...")
                 
-                # Intentar descargar la versión más reciente
+                # Try to download the latest version
                 latest_result = subprocess.run(
                     ["pip", "download", lib, "--no-deps", "-d", tmpdir],
                     capture_output=True,
@@ -983,7 +983,7 @@ def get_dependency_tree(lib_with_version):
                 )
                 
                 if latest_result.returncode != 0:
-                    print(f"❌ No se pudo descargar ninguna versión de {lib}")
+                    print(f"❌ Could not download any version of {lib}")
                     print(f"    Error: {latest_result.stderr.strip()}")
                     return []
                 else:
@@ -994,14 +994,14 @@ def get_dependency_tree(lib_with_version):
                 # Add a separator line for consistency
                 print("")
             
-            # Buscar el archivo descargado
+            # Search for the downloaded file
             files = os.listdir(tmpdir)
             if not files:
                 print("❌ Could not download the package.")
                 return []
 
             pkg_path = os.path.join(tmpdir, files[0])
-            # Determinar el tipo de paquete y usar la clase apropiada de pkginfo
+            # Determine the package type and use the appropriate pkginfo class
             try:
                 if pkg_path.endswith(".whl"):
                     meta = pkginfo.Wheel(pkg_path)
@@ -1010,19 +1010,19 @@ def get_dependency_tree(lib_with_version):
                 elif pkg_path.endswith(".egg"):
                     meta = pkginfo.BDist(pkg_path)
                 elif pkg_path.endswith(".rpm"):
-                    # Soporte para paquetes RPM (si pkginfo lo soporta)
+                    # Support for RPM packages (if pkginfo supports it)
                     try:
                         meta = pkginfo.BDist(pkg_path)
                     except:
                         meta = pkginfo.SDist(pkg_path)
                 else:
-                    # Detección más robusta basada en extensión
+                    # More robust detection based on extension
                     if ".tar." in pkg_path or pkg_path.endswith(".zip"):
                         meta = pkginfo.SDist(pkg_path)
                     elif ".egg" in pkg_path:
                         meta = pkginfo.BDist(pkg_path)
                     elif pkg_path.endswith(".rpm"):
-                        # Soporte para paquetes RPM (si pkginfo lo soporta)
+                        # Support for RPM packages (if pkginfo supports it)
                         try:
                             meta = pkginfo.BDist(pkg_path)
                         except:
@@ -1044,29 +1044,29 @@ def get_dependency_tree(lib_with_version):
             return []
 
 def get_resolved_dependency_tree(lib_with_version):
-    """Obtiene el árbol de dependencias resueltas para un paquete dado.
+    """Gets the resolved dependency tree for a given package.
     
-    Esta función utiliza la lógica unificada de resolución de versiones
-    para garantizar consistencia con otras funciones del sistema.
+    This function uses the unified version resolution logic
+    to ensure consistency with other system functions.
     """
     if "==" not in lib_with_version:
-        print("⚠️  El formato debe ser nombre==versión (ej: django==3.0)")
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
         return {}
 
-    # Sanitizar entradas
+    # Sanitize inputs
     lib_with_version = sanitize_input(lib_with_version)
     try:
         lib, version = lib_with_version.split("==")
     except ValueError:
-        print("⚠️  El formato debe ser nombre==versión (ej: django==3.0)")
+        print("⚠️  The format must be name==version (e.g: django==3.0)")
         return {}
 
-    # Usar la función unificada de resolución de versiones
+    # Use the unified version resolution function
     resolved_version = resolve_package_version(lib, version)
     
-    # Si la versión resuelta es diferente a la solicitada, mostrar advertencia
+    # If the resolved version is different from the requested one, show a warning
     if resolved_version != version:
-        print(f"⚠️  Resolviendo dependencias para {lib}=={resolved_version} (versión resuelta) en lugar de {lib}=={version} (versión solicitada)")
+        print(f"⚠️  Resolving dependencies for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
     
     print(f"\n🔎 Resolving dependency tree of {lib}=={resolved_version}...\n")
 
@@ -1226,9 +1226,9 @@ def extract_dependency_list(lib_with_version):
     
     # If the resolved version is different from the requested one, show a warning
     if resolved_version != version:
-        print(f"⚠️  Buscando dependencias para {lib}=={resolved_version} (versión resuelta) en lugar de {lib}=={version} (versión solicitada)")
+        print(f"⚠️  Searching dependencies for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
     
-    print(f"🔍 Buscando dependencias para {lib}=={resolved_version}...")
+    print(f"🔍 Searching dependencies for {lib}=={resolved_version}...")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         try:
@@ -1310,5 +1310,5 @@ def extract_dependency_list(lib_with_version):
             return parsed_deps
 
         except Exception as e:
-            print(f"❌ Error unexpected while processing {lib}=={resolved_version}: {str(e)}")
+            print(f"❌ Unexpected error while processing {lib}=={resolved_version}: {str(e)}")
             return []

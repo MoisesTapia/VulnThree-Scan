@@ -13,7 +13,7 @@ class Notifier:
         self.output_dir = config.output_dir
         
     def add_notification(self, notification_type, message, details=None):
-        """Añade una notificación al sistema."""
+        """Adds a notification to the system."""
         notification = {
             "type": notification_type,
             "message": message,
@@ -23,12 +23,12 @@ class Notifier:
         self.notifications.append(notification)
         
     def _get_timestamp(self):
-        """Obtiene la marca de tiempo actual."""
+        """Gets the current timestamp."""
         from datetime import datetime
         return datetime.now().isoformat()
     
     def save_notifications(self, filename=None):
-        """Guarda las notificaciones en un archivo JSON."""
+        """Saves notifications to a JSON file."""
         if not filename:
             filename = os.path.join(self.output_dir, "notifications.json")
         
@@ -41,7 +41,7 @@ class Notifier:
         print(f"Notifications saved in: {filename}")
         
     def send_email_notification(self, subject, body, recipient=None):
-        """Envía una notificación por correo electrónico."""
+        """Sends an email notification."""
         # Obtener configuración de correo electrónico
         smtp_server = os.getenv('SMTP_SERVER')
         smtp_port = os.getenv('SMTP_PORT', 587)
@@ -78,7 +78,7 @@ class Notifier:
             return False
     
     def generate_vulnerability_alert(self, lib, version, vuln_data):
-        """Genera una alerta de vulnerabilidad para notificación."""
+        """Generates a vulnerability alert for notification."""
         vuln_id = vuln_data.get('id', 'N/A')
         summary = vuln_data.get('summary', 'No description available')
         severity = vuln_data.get('severity', {})
@@ -97,7 +97,7 @@ class Notifier:
         
         self.add_notification("VULNERABILITY_ALERT", message, details)
         
-        # Si es una vulnerabilidad crítica, enviar notificación inmediata
+        # If it's a critical vulnerability, send immediate notification
         if isinstance(severity_score, (int, float)) and severity_score >= 9.0:
             subject = f"🚨 CRITICAL VULNERABILITY: {lib}=={version} ({vuln_id})"
             body = f"""

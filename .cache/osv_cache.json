@@ -11874,6 +11874,2748 @@
           ]
         }
       ]
+    },
+    "django:3.2.0": {
+      "version": "3.2.0",
+      "vulnerabilities": [
+        {
+          "id": "GHSA-2gwj-7jmv-h26r",
+          "summary": "SQL Injection in Django",
+          "details": "An issue was discovered in Django 2.2 before 2.2.28, 3.2 before 3.2.13, and 4.0 before 4.0.4. `QuerySet.annotate()`, `aggregate()`, and `extra()` methods are subject to SQL injection in column aliases via a crafted dictionary (with dictionary expansion) as the passed `**kwargs`.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-28346"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/2044dac5c6968441be6f534c4139bcf48c5c7e48"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/2c09e68ec911919360d5f8502cefc312f9e03c5d"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/800828887a0509ad1162d6d407e94d8de7eafc60"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/93cae5cb2f9a4ef1514cf1a41f714fef08005200"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-2gwj-7jmv-h26r"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-190.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2022/04/msg00013.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220609-0002"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2022/dsa-5254"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/apr/11/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2022/04/11/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-28346",
+            "CVE-2022-28346",
+            "PYSEC-2022-190"
+          ]
+        },
+        {
+          "id": "GHSA-2hrw-hx67-34x6",
+          "summary": "Resource exhaustion in Django",
+          "details": "An issue was discovered in the Multipart Request Parser in Django 3.2 before 3.2.18, 4.0 before 4.0.10, and 4.1 before 4.1.7. Passing certain inputs (e.g., an excessive number of parts) to multipart forms could result in too many open files or memory exhaustion, and provided a potential vector for a denial-of-service attack.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-24580"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/628b33a854a9c68ec8a0c51f382f304a0044ec92"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/83f1ea83e4553e211c1c5a0dfc197b66d4e50432"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/a665ed5179f5bbd3db95ce67286d0192eff041d8"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/feb/14/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20230316-0006"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/YJB6FUBBLVKKG655UMTLQNN6UQ6EDLSP"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/VZS4G6NSZWPTVXMMZHJOJVQEPL3QTO77"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/FKYVMMR7RPM6AHJ2SBVM2LO6D3NGFY7B"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/YJB6FUBBLVKKG655UMTLQNN6UQ6EDLSP"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/VZS4G6NSZWPTVXMMZHJOJVQEPL3QTO77"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/FKYVMMR7RPM6AHJ2SBVM2LO6D3NGFY7B"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2023/02/msg00023.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-13.yaml"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.1/releases/security"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2023/02/14/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-24580",
+            "CVE-2023-24580",
+            "PYSEC-2023-13"
+          ]
+        },
+        {
+          "id": "GHSA-53qw-q765-4fww",
+          "summary": "Denial-of-service in Django",
+          "details": "An issue was discovered in Django 2.2 before 2.2.26, 3.2 before 3.2.11, and 4.0 before 4.0.1. `UserAttributeSimilarityValidator` incurred significant overhead in evaluating a submitted password that was artificially large in relation to the comparison values. In a situation where access to user registration was unrestricted, this provided a potential vector for a denial-of-service attack.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-45115"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/2135637fdd5ce994de110affef9e67dffdf77277"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/a8b32fe13bcaed1c0b772fdc53de84abc224fb20"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/df79ef03ac867c93caaa6be56bc69e66abfeef8f"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-53qw-q765-4fww"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-1.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220121-0005"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/jan/04/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-45115",
+            "CVE-2021-45115",
+            "PYSEC-2022-1"
+          ]
+        },
+        {
+          "id": "GHSA-68w8-qjq3-2gfm",
+          "summary": "Path Traversal in Django",
+          "details": "Django before 2.2.24, 3.x before 3.1.12, and 3.2.x before 3.2.4 has a potential directory traversal via django.contrib.admindocs. Staff members could use the TemplateDetailView view to check the existence of arbitrary files. Additionally, if (and only if) the default admindocs templates have been customized by application developers to also show file contents, then not only the existence but also the file contents would have been exposed. In other words, there is directory traversal outside of the template root directories.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:N/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-33203"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/053cc9534d174dc89daba36724ed2dcb36755b90"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/20c67a0693c4ede2b09af02574823485e82e4c8f"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/dfaba12cda060b8b292ae1d271b44bf810b1c5b9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-68w8-qjq3-2gfm"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2021-98.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20210727-0004"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2021/jun/02/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-33203",
+            "CVE-2021-33203",
+            "PYSEC-2021-98"
+          ]
+        },
+        {
+          "id": "GHSA-6cw3-g6wv-c2xv",
+          "summary": "Infinite Loop in Django",
+          "details": "An issue was discovered in MultiPartParser in Django 2.2 before 2.2.27, 3.2 before 3.2.12, and 4.0 before 4.0.2. Passing certain inputs to multipart forms could result in an infinite loop when parsing files.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-23833"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c477b761804984c932704554ad35f78a2e230c6a"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/d16133568ef9c9b42cb7a08bdf9ff3feec2e5468"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/f9c7d48fdd6f198a6494a9202f90242f176e4fc9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-6cw3-g6wv-c2xv"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-20.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220221-0003"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2022/dsa-5254"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/feb/01/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-23833",
+            "CVE-2022-23833",
+            "PYSEC-2022-20"
+          ]
+        },
+        {
+          "id": "GHSA-7h4p-27mh-hmrw",
+          "summary": "Django Denial of service vulnerability in django.utils.encoding.uri_to_iri",
+          "details": "In Django 3.2 before 3.2.21, 4.1 before 4.1.11, and 4.2 before 4.2.5, django.utils.encoding.uri_to_iri() is subject to a potential DoS (denial of service) attack via certain inputs with a very large number of Unicode characters.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-41164"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/6f030b1149bd8fa4ba90452e77cb3edc095ce54e"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/9c51b4dcfa0cefcb48231f4d71cafa80821f87b9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/ba00bc5ec6a7eff5e08be438f7b5b0e9574e8ff0"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-225.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/HJFRPUHDYJHBH3KYHSPGULQM4JN7BMSU"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HJFRPUHDYJHBH3KYHSPGULQM4JN7BMSU"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20231214-0002"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/sep/04/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-41164",
+            "CVE-2023-41164",
+            "PYSEC-2023-225"
+          ]
+        },
+        {
+          "id": "GHSA-7xr5-9hcq-chf9",
+          "summary": "Django Improper Output Neutralization for Logs vulnerability",
+          "details": "An issue was discovered in Django 5.2 before 5.2.2, 5.1 before 5.1.10, and 4.2 before 4.2.22. Internal HTTP response logging does not escape request.path, which allows remote attackers to potentially manipulate log output via crafted URLs. This may lead to log injection or forgery when logs are viewed in terminals or processed by external systems.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:L/A:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-48432"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/dev/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2025-47.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/g/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2025/jun/04/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2025/jun/10/bugfix-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/04/5"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/10/2"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/10/3"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/10/4"
+            }
+          ],
+          "aliases": [
+            "CVE-2025-48432",
+            "PYSEC-2025-47"
+          ]
+        },
+        {
+          "id": "GHSA-8c5j-9r9f-c6w8",
+          "summary": "Information disclosure in Django",
+          "details": "An issue was discovered in Django 2.2 before 2.2.26, 3.2 before 3.2.11, and 4.0 before 4.0.1. Due to leveraging the Django Template Language's variable resolution logic, the dictsort template filter was potentially vulnerable to information disclosure, or an unintended method call, if passed a suitably crafted key.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-45116"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/2a8ec7f546d6d5806e221ec948c5146b55bd7489"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c7fe895bca06daf12cc1670b56eaf72a1ef27a16"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c9f648ccfac5ab90fb2829a66da4f77e68c7f93a"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-8c5j-9r9f-c6w8"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-2.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220121-0005"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/jan/04/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-45116",
+            "CVE-2021-45116",
+            "PYSEC-2022-2"
+          ]
+        },
+        {
+          "id": "GHSA-8x94-hmjh-97hq",
+          "summary": "Django vulnerable to Reflected File Download attack",
+          "details": "An issue was discovered in the HTTP FileResponse class in Django 3.2 before 3.2.15 and 4.0 before 4.0.7. An application is vulnerable to a reflected file download (RFD) attack that sets the Content-Disposition header of a FileResponse when the filename is derived from user-supplied input.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-36359"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/b3e4494d759202a3b6bf247fd34455bf13be5b80"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/b7d9529cbe0af4adabb6ea5d01ed8dcce3668fb3"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/bd062445cffd3f6cc6dcd20d13e2abed818fa173"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-245.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/g/django-announce/c/8cz--gvaJr4"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220915-0008"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2022/dsa-5254"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/aug/03/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2022/08/03/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-36359",
+            "CVE-2022-36359",
+            "PYSEC-2022-245"
+          ]
+        },
+        {
+          "id": "GHSA-95rw-fx8r-36v6",
+          "summary": "Cross-site Scripting in Django",
+          "details": "The `{% debug %}` template tag in Django 2.2 before 2.2.27, 3.2 before 3.2.12, and 4.0 before 4.0.2 does not properly encode the current context. This may lead to XSS.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-22818"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/01422046065d2b51f8f613409cad2c81b39487e5"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/1a1e8278c46418bde24c86a65443b0674bae65e2"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c27a7eb9f40b64990398978152e62b6ff839c2e6"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-95rw-fx8r-36v6"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-19.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220221-0003"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2022/dsa-5254"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/feb/01/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-22818",
+            "CVE-2022-22818",
+            "PYSEC-2022-19"
+          ]
+        },
+        {
+          "id": "GHSA-h8gc-pgj2-vjm3",
+          "summary": "Django Denial-of-service in django.utils.text.Truncator",
+          "details": "In Django 3.2 before 3.2.22, 4.1 before 4.1.12, and 4.2 before 4.2.6, the django.utils.text.Truncator chars() and words() methods (when used with html=True) are subject to a potential DoS (denial of service) attack via certain inputs with very long, potentially malformed HTML text. The chars() and words() methods are used to implement the truncatechars_html and truncatewords_html template filters, which are thus also vulnerable. NOTE: this issue exists because of an incomplete fix for CVE-2019-14232.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-43665"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/be9c27c4d18c2e6a5be8af4e53c0797440794473"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c7b7024742250414e426ad49fb80db943e7ba4e8"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/ccdade1a0262537868d7ca64374de3d957ca50c5"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-226.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/HJFRPUHDYJHBH3KYHSPGULQM4JN7BMSU"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/ZQJOMNRMVPCN5WMIZ7YSX5LQ7IR2NY4D"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HJFRPUHDYJHBH3KYHSPGULQM4JN7BMSU"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20231221-0001"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/oct/04/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2024/03/04/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-43665",
+            "CVE-2023-43665",
+            "PYSEC-2023-226"
+          ]
+        },
+        {
+          "id": "GHSA-jh3w-4vvf-mjgr",
+          "summary": "Django has regular expression denial of service vulnerability in EmailValidator/URLValidator",
+          "details": "In Django 3.2 before 3.2.20, 4 before 4.1.10, and 4.2 before 4.2.3, `EmailValidator` and `URLValidator` are subject to a potential ReDoS (regular expression denial of service) attack via a very large number of domain name labels of emails and URLs.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-36053"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/454f2fb93437f98917283336201b4048293f7582"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/ad0410ec4f458aa39803e5f6b9a3736527062dcd"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/b7c5feb35a31799de6e582ad6a5a91a9de74e0f9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/beb3f3d55940d9aa7198bf9d424ab74e873aec3d"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/jul/03/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2023/dsa-5465"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/XG5DYKPNDCEHJQ3TKPJQO7QGSR4FAYMS"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/NRDGTUN4LTI6HG4TWR3JYLSFVXPZT42A"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/XG5DYKPNDCEHJQ3TKPJQO7QGSR4FAYMS"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/NRDGTUN4LTI6HG4TWR3JYLSFVXPZT42A"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2023/07/msg00022.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-100.yaml"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-36053",
+            "CVE-2023-36053",
+            "PYSEC-2023-100"
+          ]
+        },
+        {
+          "id": "GHSA-jrh2-hc4r-7jwx",
+          "summary": "Directory-traversal in Django",
+          "details": "Storage.save in Django 2.2 before 2.2.26, 3.2 before 3.2.11, and 4.0 before 4.0.1 allows directory traversal if crafted filenames are directly passed to it.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-45452"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/4cb35b384ceef52123fc66411a73c36a706825e1"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/8d2f7cff76200cbd2337b2cf1707e383eb1fb54b"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/e1592e0f26302e79856cc7f2218ae848ae19b0f6"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-jrh2-hc4r-7jwx"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-3.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220121-0005"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/jan/04/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-45452",
+            "CVE-2021-45452",
+            "PYSEC-2022-3"
+          ]
+        },
+        {
+          "id": "GHSA-p64x-8rxx-wf6q",
+          "summary": "Django `Trunc()` and `Extract()` database functions vulnerable to SQL Injection",
+          "details": "An issue was discovered in Django 3.2 before 3.2.14 and 4.0 before 4.0.6. The `Trunc()` and `Extract()` database functions are subject to SQL injection if untrusted data is used as a kind/lookup_name value. Applications that constrain the lookup name and kind choice to a known safe list are unaffected.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-34265"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/0dc9c016fadb71a067e5a42be30164e3f96c0492"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/5e2f4ddf2940704a26a4ac782b851989668d74db"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/877c800f255ccaa7abde1fb944de45d1616f5cc9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/a9010fe5555e6086a9d9ae50069579400ef0685e"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-p64x-8rxx-wf6q"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-213.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20220818-0006"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2022/dsa-5254"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/jul/04/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-34265",
+            "CVE-2022-34265",
+            "PYSEC-2022-213"
+          ]
+        },
+        {
+          "id": "GHSA-p99v-5w3c-jqq9",
+          "summary": "Django Access Control Bypass possibly leading to SSRF, RFI, and LFI attacks ",
+          "details": "In Django 2.2 before 2.2.24, 3.x before 3.1.12, and 3.2 before 3.2.4, URLValidator, validate_ipv4_address, and validate_ipv46_address do not prohibit leading zero characters in octal literals. This may allow a bypass of access control that is based on IP addresses. (validate_ipv4_address and validate_ipv46_address are unaffected with Python 3.9.5+..) .",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-33571"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/203d4ab9ebcd72fc4d6eb7398e66ed9e474e118e"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/9f75e2e562fa0c0482f3dde6fc7399a9070b4a3d"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/f27c38ab5d90f68c9dd60cabef248a570c0be8fc"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-p99v-5w3c-jqq9"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2021-99.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/g/django-announce/c/sPyjSKMi8Eo"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20210727-0004"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2021/jun/02/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-33571",
+            "CVE-2021-33571",
+            "PYSEC-2021-99"
+          ]
+        },
+        {
+          "id": "GHSA-q2jf-h9jm-m7p4",
+          "summary": "Django contains Uncontrolled Resource Consumption via cached header",
+          "details": "In Django 3.2 before 3.2.17, 4.0 before 4.0.9, and 4.1 before 4.1.6, the parsed values of Accept-Language headers are cached in order to avoid repetitive parsing. This leads to a potential denial-of-service vector via excessive memory usage if the raw value of Accept-Language headers is very large.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-23969"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/4452642f193533e288a52c02efb5bbc766a68f95"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/9d7bd5a56b1ce0576e8e07a8001373576d277942"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c7e0151fdf33e1b11d488b6f67b94fdf3a30614a"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.1/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-12.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2023/02/msg00000.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20230302-0007"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/feb/01/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-23969",
+            "CVE-2023-23969",
+            "PYSEC-2023-12"
+          ]
+        },
+        {
+          "id": "GHSA-qm57-vhq3-3fwf",
+          "summary": "Header injection possible in Django",
+          "details": "In Django 2.2 before 2.2.22, 3.1 before 3.1.10, and 3.2 before 3.2.2 (with Python 3.9.5+), URLValidator does not prohibit newlines and tabs (unless the URLField form field is used). If an application uses values with newlines in an HTTP response, header injection can occur. Django itself is unaffected because HttpResponse prohibits newlines in HTTP headers.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-32052"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/e1e81aa1c4427411e3c68facdd761229ffea6f6f"
+            },
+            {
+              "type": "WEB",
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=1944801"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-qm57-vhq3-3fwf"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2021-8.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/ZVKYPHR3TKR2ESWXBPOJEKRO2OSJRZUE"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20210611-0002"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2021/may/06/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2021/05/06/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-32052",
+            "CVE-2021-32052",
+            "PYSEC-2021-8"
+          ]
+        },
+        {
+          "id": "GHSA-qmf9-6jqf-j8fq",
+          "summary": "Django potential denial of service vulnerability in UsernameField on Windows",
+          "details": "An issue was discovered in Django 3.2 before 3.2.23, 4.1 before 4.1.13, and 4.2 before 4.2.7. The NFKC normalization is slow on Windows. As a consequence, django.contrib.auth.forms.UsernameField is subject to a potential DoS (denial of service) attack via certain inputs with a very large number of Unicode characters.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-46695"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/048a9ebb6ea468426cb4e57c71572cbbd975517f"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/4965bfdde2e5a5c883685019e57d123a3368a75e"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/f9a7fb8466a7ba4857eaf930099b5258f3eafb2b"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-222.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20231214-0001"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/nov/01/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-46695",
+            "CVE-2023-46695",
+            "PYSEC-2023-222"
+          ]
+        },
+        {
+          "id": "GHSA-qrw5-5h28-6cmg",
+          "summary": "Django denial-of-service vulnerability in internationalized URLs",
+          "details": "In Django 3.2 before 3.2.16, 4.0 before 4.0.8, and 4.1 before 4.1.2, internationalized URLs were subject to a potential denial of service attack via the locale parameter, which is treated as a regular expression. ",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-41323"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/23f0093125ac2e553da6c1b2f9988eb6a3dd2ea1"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/5b6b257fa7ec37ff27965358800c67e2dd11c924"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/9d656ea51d9ea7105c0c0785783ac29d426a7d25"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-304.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/FKYVMMR7RPM6AHJ2SBVM2LO6D3NGFY7B"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/VZS4G6NSZWPTVXMMZHJOJVQEPL3QTO77"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/YJB6FUBBLVKKG655UMTLQNN6UQ6EDLSP"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20221124-0001"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/oct/04/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-41323",
+            "CVE-2022-41323",
+            "PYSEC-2022-304"
+          ]
+        },
+        {
+          "id": "GHSA-r3xc-prgr-mg9p",
+          "summary": "Django bypasses validation when using one form field to upload multiple files",
+          "details": "In Django 3.2 before 3.2.19, 4.x before 4.1.9, and 4.2 before 4.2.1, it was possible to bypass validation when using one form field to upload multiple files. This multiple upload has never been supported by forms.FileField or forms.ImageField (only the last uploaded file was validated). However, Django's \"Uploading multiple files\" documentation suggested otherwise.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-31047"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/21b1b1fc03e5f9e9f8c977ee6e35618dd3b353dd"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/e7c3a2ccc3a562328600be05068ed9149e12ce64"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/eed53d0011622e70b936e203005f0e6f4ac48965"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2023-61.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/A45VKTUVQ2BN6D5ZLZGCM774R6QGFOHW"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/DNEHD6N435OE2XUFGDAAVAXSYWLCUBFD"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20230609-0008"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2023/may/03/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-31047",
+            "CVE-2023-31047",
+            "PYSEC-2023-61"
+          ]
+        },
+        {
+          "id": "GHSA-rrqc-c2jx-6jgv",
+          "summary": "Django allows enumeration of user e-mail addresses",
+          "details": "An issue was discovered in Django v5.1.1, v5.0.9, and v4.2.16. The django.contrib.auth.forms.PasswordResetForm class, when used in a view implementing password reset flows, allows remote attackers to enumerate user e-mail addresses by sending password reset requests and observing the outcome (only when e-mail sending is consistently failing).",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-45231"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/3c733c78d6f8e50296d6e248968b6516c92a53ca"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/96d84047715ea1715b4bd1594e46122b8a77b9e2"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/bf4888d317ba4506d091eeac6e8b4f1fcc731199"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/dev/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2024/sep/03/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2024-45231",
+            "CVE-2024-45231"
+          ]
+        },
+        {
+          "id": "GHSA-rxjp-mfm9-w4wr",
+          "summary": "Path Traversal in Django",
+          "details": "In Django 2.2 before 2.2.21, 3.1 before 3.1.9, and 3.2 before 3.2.1, MultiPartParser, UploadedFile, and FieldFile allowed directory traversal via uploaded files with suitably crafted file names.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-31542"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/04ac1624bdc2fa737188401757cf95ced122d26d"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/25d84d64122c15050a0ee739e859f22ddab5ac48"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c98f446c188596d4ba6de71d1b77b4a6c5c2a007"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2021/may/04/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20210618-0001"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/ZVKYPHR3TKR2ESWXBPOJEKRO2OSJRZUE"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/ZVKYPHR3TKR2ESWXBPOJEKRO2OSJRZUE"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2021/05/msg00005.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2021-7.yaml"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-rxjp-mfm9-w4wr"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2021/05/04/3"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-31542",
+            "CVE-2021-31542",
+            "PYSEC-2021-7"
+          ]
+        },
+        {
+          "id": "GHSA-v6rh-hp5x-86rv",
+          "summary": "Potential bypass of an upstream access control based on URL paths in Django",
+          "details": "In Django 2.2 before 2.2.25, 3.1 before 3.1.14, and 3.2 before 3.2.10, HTTP requests for URLs with trailing newlines could bypass upstream access control based on URL paths. This issue has low severity, according to the Django security policy.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44420"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/d4dcd5b9dd9e462fec8220e33e3e6c822b7e88a6"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-v6rh-hp5x-86rv"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2021-439.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/B4SQG2EAF4WCI2SLRL6XRDJ3RPK3ZRDV"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20211229-0006"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2021/dec/07/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.openwall.com/lists/oss-security/2021/12/07/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-44420",
+            "CVE-2021-44420",
+            "PYSEC-2021-439"
+          ]
+        },
+        {
+          "id": "GHSA-vm8q-m57g-pff3",
+          "summary": "Regular expression denial-of-service in Django",
+          "details": "In Django 3.2 before 3.2.25, 4.2 before 4.2.11, and 5.0 before 5.0.3, the django.utils.text.Truncator.words() method (with html=True) and the truncatewords_html template filter are subject to a potential regular expression denial-of-service attack via a crafted string. NOTE: this issue exists because of an incomplete fix for CVE-2019-14232 and CVE-2023-43665.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:H",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-27351"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/072963e4c4d0b3a7a8c5412bc0c7d27d1a9c3521"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/3394fc6132436eca89e997083bae9985fb7e761e"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/3c9a2771cc80821e041b16eb36c1c37af5349d4a"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/5.0/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2024-47.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/D2JIRXEDP4ZET5KFMAPPYSK663Q52NEX"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/SN2PLJGYSAAG5KUVIUFJYKD3BLQ4OSN6"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/ZQJOMNRMVPCN5WMIZ7YSX5LQ7IR2NY4D"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2024/mar/04/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2024/03/04/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2024-27351",
+            "CVE-2024-27351",
+            "PYSEC-2024-47"
+          ]
+        },
+        {
+          "id": "GHSA-w24h-v9qh-8gxj",
+          "summary": "SQL Injection in Django",
+          "details": "A SQL injection issue was discovered in `QuerySet.explain()` in Django 2.2 before 2.2.28, 3.2 before 3.2.13, and 4.0 before 4.0.4. This occurs by passing a crafted dictionary (with dictionary expansion) as the `**options` argument, and placing the injection payload in an option name.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-28347"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/00b0fc50e1738c7174c495464a5ef069408a4402"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/29a6c98b4c13af82064f993f0acc6e8fafa4d3f5"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/6723a26e59b0b5429a0c5873941e01a2e1bdbb81"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/9e19accb6e0a00ba77d5a95a91675bf18877c72d"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-w24h-v9qh-8gxj"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2022-191.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/HWY6DQWRVBALV73BPUVBXC3QIYUM24IK"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/LTZVAKU5ALQWOKFTPISE257VCVIYGFQI"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.debian.org/security/2022/dsa-5254"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2022/apr/11/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2022/04/11/1"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-28347",
+            "CVE-2022-28347",
+            "PYSEC-2022-191"
+          ]
+        },
+        {
+          "id": "GHSA-xpfp-f569-q3p2",
+          "summary": "SQL Injection in Django",
+          "details": "Django 3.1.x before 3.1.13 and 3.2.x before 3.2.5 allows QuerySet.order_by SQL injection if order_by is untrusted input from a client of a web application.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-35042"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/0bd57a879a0d54920bb9038a732645fb917040e9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/a34a5f724c5d5adb2109374ba3989ebb7b11f81f"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/dae83a24519d6f284c74414e0b81d64d9b5a0db4"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-xpfp-f569-q3p2"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2021-109.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/SS6NJTBYWOX6J7G4U3LUOILARJKWPQ5Y"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.netapp.com/advisory/ntap-20210805-0008"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2021/jul/01/security-releases"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.openwall.com/lists/oss-security/2021/07/02/2"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-35042",
+            "CVE-2021-35042",
+            "PYSEC-2021-109"
+          ]
+        },
+        {
+          "id": "GHSA-xxj9-f6rv-m3x4",
+          "summary": "Django denial-of-service attack in the intcomma template filter",
+          "details": "An issue was discovered in Django 3.2 before 3.2.24, 4.2 before 4.2.10, and Django 5.0 before 5.0.2. The intcomma template filter was subject to a potential denial-of-service attack when used with very long strings.",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H, CVSS_V4: CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-24680"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/16a8fe18a3b81250f4fa57e3f93f0599dc4895bc"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/55519d6cf8998fe4c8f5c8abffc2b10a7c3d14e9"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/572ea07e84b38ea8de0551f4b4eda685d91d09d2"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/django/django/commit/c1171ffbd570db90ca206c30f8e2b9f691243820"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/5.0/releases/security"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/django/django"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/django/PYSEC-2024-28.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/D2JIRXEDP4ZET5KFMAPPYSK663Q52NEX"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/SN2PLJGYSAAG5KUVIUFJYKD3BLQ4OSN6"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/ZQJOMNRMVPCN5WMIZ7YSX5LQ7IR2NY4D"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.djangoproject.com/weblog/2024/feb/06/security-releases"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2024-24680",
+            "CVE-2024-24680",
+            "PYSEC-2024-28"
+          ]
+        },
+        {
+          "id": "PYSEC-2021-109",
+          "summary": null,
+          "details": "Django 3.1.x before 3.1.13 and 3.2.x before 3.2.5 allows QuerySet.order_by SQL injection if order_by is untrusted input from a client of a web application.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.openwall.com/lists/oss-security/2021/07/02/2"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2021/jul/01/security-releases/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-xpfp-f569-q3p2"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-35042",
+            "CVE-2021-35042",
+            "GHSA-xpfp-f569-q3p2"
+          ]
+        },
+        {
+          "id": "PYSEC-2021-439",
+          "summary": null,
+          "details": "In Django 2.2 before 2.2.25, 3.1 before 3.1.14, and 3.2 before 3.2.10, HTTP requests for URLs with trailing newlines could bypass upstream access control based on URL paths.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://www.openwall.com/lists/oss-security/2021/12/07/1"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2021/dec/07/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-v6rh-hp5x-86rv"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-44420",
+            "CVE-2021-44420",
+            "GHSA-v6rh-hp5x-86rv"
+          ]
+        },
+        {
+          "id": "PYSEC-2021-7",
+          "summary": null,
+          "details": "In Django 2.2 before 2.2.21, 3.1 before 3.1.9, and 3.2 before 3.2.1, MultiPartParser, UploadedFile, and FieldFile allowed directory traversal via uploaded files with suitably crafted file names.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2021/may/04/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2021/05/04/3"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2021/05/msg00005.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/ZVKYPHR3TKR2ESWXBPOJEKRO2OSJRZUE/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-rxjp-mfm9-w4wr"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-31542",
+            "CVE-2021-31542",
+            "GHSA-rxjp-mfm9-w4wr"
+          ]
+        },
+        {
+          "id": "PYSEC-2021-8",
+          "summary": null,
+          "details": "In Django 2.2 before 2.2.22, 3.1 before 3.1.10, and 3.2 before 3.2.2 (with Python 3.9.5+), URLValidator does not prohibit newlines and tabs (unless the URLField form field is used). If an application uses values with newlines in an HTTP response, header injection can occur. Django itself is unaffected because HttpResponse prohibits newlines in HTTP headers.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2021/05/06/1"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2021/may/06/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/ZVKYPHR3TKR2ESWXBPOJEKRO2OSJRZUE/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-qm57-vhq3-3fwf"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-32052",
+            "CVE-2021-32052",
+            "GHSA-qm57-vhq3-3fwf"
+          ]
+        },
+        {
+          "id": "PYSEC-2021-98",
+          "summary": null,
+          "details": "Django before 2.2.24, 3.x before 3.1.12, and 3.2.x before 3.2.4 has a potential directory traversal via django.contrib.admindocs. Staff members could use the TemplateDetailView view to check the existence of arbitrary files. Additionally, if (and only if) the default admindocs templates have been customized by application developers to also show file contents, then not only the existence but also the file contents would have been exposed. In other words, there is directory traversal outside of the template root directories.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2021/jun/02/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-68w8-qjq3-2gfm"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-33203",
+            "CVE-2021-33203",
+            "GHSA-68w8-qjq3-2gfm"
+          ]
+        },
+        {
+          "id": "PYSEC-2021-99",
+          "summary": null,
+          "details": "In Django 2.2 before 2.2.24, 3.x before 3.1.12, and 3.2 before 3.2.4, URLValidator, validate_ipv4_address, and validate_ipv46_address do not prohibit leading zero characters in octal literals. This may allow a bypass of access control that is based on IP addresses. (validate_ipv4_address and validate_ipv46_address are unaffected with Python 3.9.5+..) .",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/g/django-announce/c/sPyjSKMi8Eo"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/3.2/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2021/jun/02/security-releases/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-p99v-5w3c-jqq9"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-33571",
+            "CVE-2021-33571",
+            "GHSA-p99v-5w3c-jqq9"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-1",
+          "summary": null,
+          "details": "An issue was discovered in Django 2.2 before 2.2.26, 3.2 before 3.2.11, and 4.0 before 4.0.1. UserAttributeSimilarityValidator incurred significant overhead in evaluating a submitted password that was artificially large in relation to the comparison values. In a situation where access to user registration was unrestricted, this provided a potential vector for a denial-of-service attack.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/jan/04/security-releases/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-53qw-q765-4fww"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-45115",
+            "CVE-2021-45115",
+            "GHSA-53qw-q765-4fww"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-19",
+          "summary": null,
+          "details": "The {% debug %} template tag in Django 2.2 before 2.2.27, 3.2 before 3.2.12, and 4.0 before 4.0.2 does not properly encode the current context. This may lead to XSS.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/feb/01/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-95rw-fx8r-36v6"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-22818",
+            "CVE-2022-22818",
+            "GHSA-95rw-fx8r-36v6"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-190",
+          "summary": null,
+          "details": "An issue was discovered in Django 2.2 before 2.2.28, 3.2 before 3.2.13, and 4.0 before 4.0.4. QuerySet.annotate(), aggregate(), and extra() methods are subject to SQL injection in column aliases via a crafted dictionary (with dictionary expansion) as the passed **kwargs.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2022/04/11/1"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/apr/11/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2022/04/msg00013.html"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-2gwj-7jmv-h26r"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-28346",
+            "CVE-2022-28346",
+            "GHSA-2gwj-7jmv-h26r"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-191",
+          "summary": null,
+          "details": "A SQL injection issue was discovered in QuerySet.explain() in Django 2.2 before 2.2.28, 3.2 before 3.2.13, and 4.0 before 4.0.4. This occurs by passing a crafted dictionary (with dictionary expansion) as the **options argument, and placing the injection payload in an option name.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2022/04/11/1"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/apr/11/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-w24h-v9qh-8gxj"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-28347",
+            "CVE-2022-28347",
+            "GHSA-w24h-v9qh-8gxj"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-2",
+          "summary": null,
+          "details": "An issue was discovered in Django 2.2 before 2.2.26, 3.2 before 3.2.11, and 4.0 before 4.0.1. Due to leveraging the Django Template Language's variable resolution logic, the dictsort template filter was potentially vulnerable to information disclosure, or an unintended method call, if passed a suitably crafted key.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/jan/04/security-releases/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-8c5j-9r9f-c6w8"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-45116",
+            "CVE-2021-45116",
+            "GHSA-8c5j-9r9f-c6w8"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-20",
+          "summary": null,
+          "details": "An issue was discovered in MultiPartParser in Django 2.2 before 2.2.27, 3.2 before 3.2.12, and 4.0 before 4.0.2. Passing certain inputs to multipart forms could result in an infinite loop when parsing files.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/feb/01/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-6cw3-g6wv-c2xv"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-23833",
+            "CVE-2022-23833",
+            "GHSA-6cw3-g6wv-c2xv"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-213",
+          "summary": null,
+          "details": "An issue was discovered in Django 3.2 before 3.2.14 and 4.0 before 4.0.6. The Trunc() and Extract() database functions are subject to SQL injection if untrusted data is used as a kind/lookup_name value. Applications that constrain the lookup name and kind choice to a known safe list are unaffected.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/jul/04/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-p64x-8rxx-wf6q"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-34265",
+            "CVE-2022-34265",
+            "GHSA-p64x-8rxx-wf6q"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-245",
+          "summary": null,
+          "details": "An issue was discovered in the HTTP FileResponse class in Django 3.2 before 3.2.15 and 4.0 before 4.0.7. An application is vulnerable to a reflected file download (RFD) attack that sets the Content-Disposition header of a FileResponse when the filename is derived from user-supplied input.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/aug/03/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/g/django-announce/c/8cz--gvaJr4"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2022/08/03/1"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-8x94-hmjh-97hq"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-36359",
+            "CVE-2022-36359",
+            "GHSA-8x94-hmjh-97hq"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-3",
+          "summary": null,
+          "details": "Storage.save in Django 2.2 before 2.2.26, 3.2 before 3.2.11, and 4.0 before 4.0.1 allows directory traversal if crafted filenames are directly passed to it.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/jan/04/security-releases/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/advisories/GHSA-jrh2-hc4r-7jwx"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2021-45452",
+            "CVE-2021-45452",
+            "GHSA-jrh2-hc4r-7jwx"
+          ]
+        },
+        {
+          "id": "PYSEC-2022-304",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.16, 4.0 before 4.0.8, and 4.1 before 4.1.2, internationalized URLs were subject to a potential denial of service attack via the locale parameter, which is treated as a regular expression.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.0/releases/security/"
+            },
+            {
+              "type": "FIX",
+              "url": "https://github.com/django/django/commit/5b6b257fa7ec37ff27965358800c67e2dd11c924"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2022/oct/04/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2022-41323",
+            "CVE-2022-41323",
+            "GHSA-qrw5-5h28-6cmg"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-100",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.20, 4 before 4.1.10, and 4.2 before 4.2.3, EmailValidator and URLValidator are subject to a potential ReDoS (regular expression denial of service) attack via a very large number of domain name labels of emails and URLs.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://www.djangoproject.com/weblog/2023/jul/03/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-36053",
+            "CVE-2023-36053",
+            "GHSA-jh3w-4vvf-mjgr"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-12",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.17, 4.0 before 4.0.9, and 4.1 before 4.1.6, the parsed values of Accept-Language headers are cached in order to avoid repetitive parsing. This leads to a potential denial-of-service vector via excessive memory usage if the raw value of Accept-Language headers is very large.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.1/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2023/feb/01/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-23969",
+            "CVE-2023-23969",
+            "GHSA-q2jf-h9jm-m7p4"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-13",
+          "summary": null,
+          "details": "An issue was discovered in the Multipart Request Parser in Django 3.2 before 3.2.18, 4.0 before 4.0.10, and 4.1 before 4.1.7. Passing certain inputs (e.g., an excessive number of parts) to multipart forms could result in too many open files or memory exhaustion, and provided a potential vector for a denial-of-service attack.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.1/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2023/feb/14/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2023/02/14/1"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-24580",
+            "CVE-2023-24580",
+            "GHSA-2hrw-hx67-34x6"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-222",
+          "summary": null,
+          "details": "An issue was discovered in Django 3.2 before 3.2.23, 4.1 before 4.1.13, and 4.2 before 4.2.7. The NFKC normalization is slow on Windows. As a consequence, django.contrib.auth.forms.UsernameField is subject to a potential DoS (denial of service) attack via certain inputs with a very large number of Unicode characters.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2023/nov/01/security-releases/"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-46695",
+            "CVE-2023-46695",
+            "GHSA-qmf9-6jqf-j8fq"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-225",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.21, 4.1 before 4.1.11, and 4.2 before 4.2.5, django.utils.encoding.uri_to_iri() is subject to a potential DoS (denial of service) attack via certain inputs with a very large number of Unicode characters.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2023/sep/04/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-41164",
+            "CVE-2023-41164",
+            "GHSA-7h4p-27mh-hmrw"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-226",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.22, 4.1 before 4.1.12, and 4.2 before 4.2.6, the django.utils.text.Truncator chars() and words() methods (when used with html=True) are subject to a potential DoS (denial of service) attack via certain inputs with very long, potentially malformed HTML text. The chars() and words() methods are used to implement the truncatechars_html and truncatewords_html template filters, which are thus also vulnerable. NOTE: this issue exists because of an incomplete fix for CVE-2019-14232.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2023/oct/04/security-releases/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security/"
+            },
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-43665",
+            "CVE-2023-43665",
+            "GHSA-h8gc-pgj2-vjm3"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-61",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.19, 4.x before 4.1.9, and 4.2 before 4.2.1, it was possible to bypass validation when using one form field to upload multiple files. This multiple upload has never been supported by forms.FileField or forms.ImageField (only the last uploaded file was validated). However, Django's \"Uploading multiple files\" documentation suggested otherwise.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://www.djangoproject.com/weblog/2023/may/03/security-releases/"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://docs.djangoproject.com/en/4.2/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://groups.google.com/forum/#!forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/A45VKTUVQ2BN6D5ZLZGCM774R6QGFOHW/"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2023-31047",
+            "CVE-2023-31047",
+            "GHSA-r3xc-prgr-mg9p"
+          ]
+        },
+        {
+          "id": "PYSEC-2024-28",
+          "summary": null,
+          "details": "An issue was discovered in Django 3.2 before 3.2.24, 4.2 before 4.2.10, and Django 5.0 before 5.0.2. The intcomma template filter was subject to a potential denial-of-service attack when used with very long strings.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/5.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2024/feb/06/security-releases/"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2024-24680",
+            "CVE-2024-24680",
+            "GHSA-xxj9-f6rv-m3x4"
+          ]
+        },
+        {
+          "id": "PYSEC-2024-47",
+          "summary": null,
+          "details": "In Django 3.2 before 3.2.25, 4.2 before 4.2.11, and 5.0 before 5.0.3, the django.utils.text.Truncator.words() method (with html=True) and the truncatewords_html template filter are subject to a potential regular expression denial-of-service attack via a crafted string. NOTE: this issue exists because of an incomplete fix for CVE-2019-14232 and CVE-2023-43665.",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://groups.google.com/forum/#%21forum/django-announce"
+            },
+            {
+              "type": "WEB",
+              "url": "https://docs.djangoproject.com/en/5.0/releases/security/"
+            },
+            {
+              "type": "ARTICLE",
+              "url": "https://www.djangoproject.com/weblog/2024/mar/04/security-releases/"
+            }
+          ],
+          "aliases": [
+            "BIT-django-2024-27351",
+            "CVE-2024-27351",
+            "GHSA-vm8q-m57g-pff3"
+          ]
+        }
+      ]
+    },
+    "requests:2.25.0": {
+      "version": "2.25.0",
+      "vulnerabilities": [
+        {
+          "id": "GHSA-9hjg-9r4m-mvj7",
+          "summary": "Requests vulnerable to .netrc credentials leak via malicious URLs",
+          "details": "### Impact\n\nDue to a URL parsing issue, Requests releases prior to 2.32.4 may leak .netrc credentials to third parties for specific maliciously-crafted URLs.\n\n### Workarounds\nFor older versions of Requests, use of the .netrc file can be disabled with `trust_env=False` on your Requests Session ([docs](https://requests.readthedocs.io/en/latest/api/#requests.Session.trust_env)).\n\n### References\nhttps://github.com/psf/requests/pull/6965\nhttps://seclists.org/fulldisclosure/2025/Jun/2",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/security/advisories/GHSA-9hjg-9r4m-mvj7"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-47081"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/pull/6965"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/commit/96ba401c1296ab1dda74a2365ef36d88f7d144ef"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/psf/requests"
+            },
+            {
+              "type": "WEB",
+              "url": "https://requests.readthedocs.io/en/latest/api/#requests.Session.trust_env"
+            },
+            {
+              "type": "WEB",
+              "url": "https://seclists.org/fulldisclosure/2025/Jun/2"
+            },
+            {
+              "type": "WEB",
+              "url": "http://seclists.org/fulldisclosure/2025/Jun/2"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/03/11"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/03/9"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/04/1"
+            },
+            {
+              "type": "WEB",
+              "url": "http://www.openwall.com/lists/oss-security/2025/06/04/6"
+            }
+          ],
+          "aliases": [
+            "CVE-2024-47081"
+          ]
+        },
+        {
+          "id": "GHSA-9wx4-h78v-vm56",
+          "summary": "Requests `Session` object does not verify requests after making first request with verify=False",
+          "details": "When making requests through a Requests `Session`, if the first request is made with `verify=False` to disable cert verification, all subsequent requests to the same origin will continue to ignore cert verification regardless of changes to the value of `verify`. This behavior will continue for the lifecycle of the connection in the connection pool.\n\n### Remediation\nAny of these options can be used to remediate the current issue, we highly recommend upgrading as the preferred mitigation.\n\n* Upgrade to `requests>=2.32.0`.\n* For `requests<2.32.0`, avoid setting `verify=False` for the first request to a host while using a Requests Session.\n* For `requests<2.32.0`, call `close()` on `Session` objects to clear existing connections if `verify=False` is used.\n\n### Related Links\n* https://github.com/psf/requests/pull/6655",
+          "severity": "CVSS_V3: CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/security/advisories/GHSA-9wx4-h78v-vm56"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-35195"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/pull/6655"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/commit/a58d7f2ffb4d00b46dca2d70a3932a0b37e22fac"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/psf/requests"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/IYLSNK5TL46Q6XPRVMHVWS63MVJQOK4Q"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/N7WP6EYDSUOCOJYHDK5NX43PYZ4SNHGZ"
+            }
+          ],
+          "aliases": [
+            "CVE-2024-35195"
+          ]
+        },
+        {
+          "id": "GHSA-j8r2-6x86-q33q",
+          "summary": "Unintended leak of Proxy-Authorization header in requests",
+          "details": "### Impact\n\nSince Requests v2.3.0, Requests has been vulnerable to potentially leaking `Proxy-Authorization` headers to destination servers, specifically during redirects to an HTTPS origin. This is a product of how `rebuild_proxies` is used to recompute and [reattach the `Proxy-Authorization` header](https://github.com/psf/requests/blob/f2629e9e3c7ce3c3c8c025bcd8db551101cbc773/requests/sessions.py#L319-L328) to requests when redirected. Note this behavior has _only_ been observed to affect proxied requests when credentials are supplied in the URL user information component (e.g. `https://username:password@proxy:8080`).\n\n**Current vulnerable behavior(s):**\n\n1. HTTP \u2192 HTTPS: **leak**\n2. HTTPS \u2192 HTTP: **no leak**\n3. HTTPS \u2192 HTTPS: **leak**\n4. HTTP \u2192 HTTP: **no leak**\n\nFor HTTP connections sent through the proxy, the proxy will identify the header in the request itself and remove it prior to forwarding to the destination server. However when sent over HTTPS, the `Proxy-Authorization` header must be sent in the CONNECT request as the proxy has no visibility into further tunneled requests. This results in Requests forwarding the header to the destination server unintentionally, allowing a malicious actor to potentially exfiltrate those credentials.\n\nThe reason this currently works for HTTPS connections in Requests is the `Proxy-Authorization` header is also handled by urllib3 with our usage of the ProxyManager in adapters.py with [`proxy_manager_for`](https://github.com/psf/requests/blob/f2629e9e3c7ce3c3c8c025bcd8db551101cbc773/requests/adapters.py#L199-L235). This will compute the required proxy headers in `proxy_headers` and pass them to the Proxy Manager, avoiding attaching them directly to the Request object. This will be our preferred option going forward for default usage.\n\n### Patches\nStarting in Requests v2.31.0, Requests will no longer attach this header to redirects with an HTTPS destination. This should have no negative impacts on the default behavior of the library as the proxy credentials are already properly being handled by urllib3's ProxyManager.\n\nFor users with custom adapters, this _may_ be potentially breaking if you were already working around this behavior. The previous functionality of `rebuild_proxies` doesn't make sense in any case, so we would encourage any users impacted to migrate any handling of Proxy-Authorization directly into their custom adapter.\n\n### Workarounds\nFor users who are not able to update Requests immediately, there is one potential workaround.\n\nYou may disable redirects by setting `allow_redirects` to `False` on all calls through Requests top-level APIs. Note that if you're currently relying on redirect behaviors, you will need to capture the 3xx response codes and ensure a new request is made to the redirect destination.\n```\nimport requests\nr = requests.get('http://github.com/', allow_redirects=False)\n```\n\n### Credits\n\nThis vulnerability was discovered and disclosed by the following individuals.\n\nDennis Brinkrolf, Haxolot (https://haxolot.com/)\nTobias Funke, (tobiasfunke93@gmail.com)",
+          "severity": "CVSS_V3: CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N",
+          "references": [
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/security/advisories/GHSA-j8r2-6x86-q33q"
+            },
+            {
+              "type": "ADVISORY",
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-32681"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/commit/74ea7cf7a6a27a4eeb2ae24e162bcc942a6706d5"
+            },
+            {
+              "type": "PACKAGE",
+              "url": "https://github.com/psf/requests"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/releases/tag/v2.31.0"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/requests/PYSEC-2023-74.yaml"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.debian.org/debian-lts-announce/2023/06/msg00018.html"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/AW7HNFGYP44RT3DUDQXG2QT3OEV2PJ7Y"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/KOYASTZDGQG2BWLSNBPL3TQRL2G7QYNZ"
+            },
+            {
+              "type": "WEB",
+              "url": "https://security.gentoo.org/glsa/202309-08"
+            }
+          ],
+          "aliases": [
+            "CVE-2023-32681",
+            "PYSEC-2023-74"
+          ]
+        },
+        {
+          "id": "PYSEC-2023-74",
+          "summary": null,
+          "details": "Requests is a HTTP library. Since Requests 2.3.0, Requests has been leaking Proxy-Authorization headers to destination servers when redirected to an HTTPS endpoint. This is a product of how we use `rebuild_proxies` to reattach the `Proxy-Authorization` header to requests. For HTTP connections sent through the tunnel, the proxy will identify the header in the request itself and remove it prior to forwarding to the destination server. However when sent over HTTPS, the `Proxy-Authorization` header must be sent in the CONNECT request as the proxy has no visibility into the tunneled request. This results in Requests forwarding proxy credentials to the destination server unintentionally, allowing a malicious actor to potentially exfiltrate sensitive information. This issue has been patched in version 2.31.0.\n\n",
+          "severity": "UNKNOWN",
+          "references": [
+            {
+              "type": "ADVISORY",
+              "url": "https://github.com/psf/requests/security/advisories/GHSA-j8r2-6x86-q33q"
+            },
+            {
+              "type": "WEB",
+              "url": "https://github.com/psf/requests/releases/tag/v2.31.0"
+            },
+            {
+              "type": "FIX",
+              "url": "https://github.com/psf/requests/commit/74ea7cf7a6a27a4eeb2ae24e162bcc942a6706d5"
+            },
+            {
+              "type": "WEB",
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/AW7HNFGYP44RT3DUDQXG2QT3OEV2PJ7Y/"
+            }
+          ],
+          "aliases": [
+            "CVE-2023-32681",
+            "GHSA-j8r2-6x86-q33q"
+          ]
+        }
+      ]
     }
   },
   "access_times": {
@@ -11893,7 +14635,7 @@
     "flask:3.0.3": 1754463768.3368564,
     "flask-cors:4.0.1": 1754463768.4193728,
     "django:1.0.1": 1754537762.8906703,
-    "flask:2.0.0": 1754543088.6324992,
+    "flask:2.0.0": 1754600866.932228,
     "django:3.2.5": 1754539325.1941316,
     "django:1.1.3": 1754539852.896087,
     "click:8.2.1": 1754543098.5665524,
@@ -11908,7 +14650,9 @@
     "certifi:2025.8.3": 1754543803.3110583,
     "chardet:4.0.0": 1754543803.6105313,
     "idna:2.10": 1754543804.0604842,
-    "urllib3:1.26.20": 1754543805.0293777
+    "urllib3:1.26.20": 1754543805.0293777,
+    "django:3.2.0": 1754600864.552857,
+    "requests:2.25.0": 1754600867.8133504
   },
   "access_count": {
     "test_key": 1,
@@ -11927,7 +14671,7 @@
     "flask:3.0.3": 8,
     "flask-cors:4.0.1": 8,
     "django:1.0.1": 3,
-    "flask:2.0.0": 2,
+    "flask:2.0.0": 3,
     "django:3.2.5": 1,
     "django:1.1.3": 1,
     "click:8.2.1": 1,
@@ -11942,6 +14686,8 @@
     "certifi:2025.8.3": 1,
     "chardet:4.0.0": 1,
     "idna:2.10": 1,
-    "urllib3:1.26.20": 1
+    "urllib3:1.26.20": 1,
+    "django:3.2.0": 1,
+    "requests:2.25.0": 1
   }
 }

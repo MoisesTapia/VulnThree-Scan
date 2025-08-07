@@ -1,22 +1,22 @@
 import sys
 import os
 
-# Añadir el directorio core al path para poder importar scanner
-sys.path.append(os.path.join(os.path.dirname(__file__), 'core'))
+# Add the core directory to the path to import scanner
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'core'))
 
 from scanner import nvd_vuln_check, snyk_vuln_check
 
-# Prueba de consulta a NVD
-print("Probando consulta a NVD...")
+# Testing NVD query...
+print("Testing NVD query...")
 result_nvd = nvd_vuln_check("django", "3.2.0", "test_api_key")
-print(f"Resultado NVD: {result_nvd}")
+print(f"NVD Result: {result_nvd}")
 
-# Prueba de consulta a Snyk (sin clave API)
-print("\nProbando consulta a Snyk (sin clave API)...")
+# Testing Snyk query (without API key)
+print("\nTesting Snyk query (without API key)...")
 result_snyk = snyk_vuln_check("django", "3.2.0")
-print(f"Resultado Snyk: {result_snyk}")
+print(f"Snyk Result: {result_snyk}")
 
-# Prueba de consulta a Snyk (con clave API ficticia)
-print("\nProbando consulta a Snyk (con clave API ficticia)...")
+# Testing Snyk query (with fake API key)
+print("\nTesting Snyk query (with fake API key)...")
 result_snyk_api = snyk_vuln_check("django", "3.2.0", "test_api_key")
-print(f"Resultado Snyk con API: {result_snyk_api}")
+print(f"Snyk Result with API: {result_snyk_api}")

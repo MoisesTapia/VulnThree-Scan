@@ -3,9 +3,9 @@ import subprocess
 
 def test_cli_shows_help():
     result = subprocess.run(
-        ["python3", "vulnthree.py", "--help"],  # Asegúrate que estás en la raíz del proyecto
+        ["python", "C:/Users/moise/OneDrive/Documentos/GitHub/VulnThree-Scan/vulnthree.py", "-h"],
         capture_output=True,
         text=True
     )
     assert result.returncode == 0
-    assert "usage" in result.stdout.lower()  # ← por si está en minúsculas
+    assert "usage" in result.stdout.lower()

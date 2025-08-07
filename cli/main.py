@@ -17,11 +17,11 @@ def main():
         description="🔍 vulnthree - Python library vulnerability scanning tool"
     )
 
-    # Opciones de escaneo
+    # Scan options
     parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk).")
     parser.add_argument("-sr", "--scan-req", help="Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk).")
 
-    # arbol de dependencias
+    # Dependency tree
     parser.add_argument("-dt", "--dependency-tree", nargs='+',
                         help="Displays declared dependencies of multiple libraries (format: name==version)")
 
@@ -58,47 +58,50 @@ def main():
 
     results = {}
 
-    # Análisis de licencias
+    # License analysis
     if args.check_licenses is not None:
-        # Importar el módulo de análisis de licencias
+        # Import license analysis module
         try:
             from core.license_analyzer import analyze_single_package, format_license_results
             
-            # Determinar qué paquetes analizar
+            # Determine which packages to analyze
             packages_to_analyze = []
             
-            # Si se especificaron paquetes directamente con --check-licenses
+            # If packages were specified directly with --check-licenses
             if args.check_licenses:
                 packages_to_analyze.extend(args.check_licenses)
             
-            # Si también se especificaron paquetes con -sl/--scan-lib
+            # If packages were also specified with -sl/--scan-lib
             if args.scan_lib:
                 packages_to_analyze.extend(args.scan_lib)
             
             if packages_to_analyze:
-                # Analizar licencias de las librerías especificadas
+                # Analyze licenses of specified libraries
                 license_results = []
                 for lib in packages_to_analyze:
-                    # Extraer nombre y versión de la librería
+                    # Extract library name and version
                     if '==' in lib:
-                        lib_name, lib_version = lib.split('==', 1)
-                        result = analyze_single_package(lib_name, version=lib_version)
+                        name, version = lib.split('==', 1)
                     else:
-                        lib_name = lib
-                        result = analyze_single_package(lib_name)
-                    license_results.append(result)
+                        name, version = lib, None
+                    
+                    # Analyze license
+                    result = analyze_single_package(name, version)
+                    if result:
+                        license_results.append(result)
                 
-                # Mostrar resultados de licencias
-                print("\n\U0001F4C4 License Analysis Results:")
-                print("=" * 50)
-                print(format_license_results(license_results))
+                # Display results
+                formatted_results = format_license_results(license_results)
+                print(formatted_results)
                 
-                # If also scan-lib was requested, continue with scanning
-            if not args.scan_lib:
-                # Only license analysis was requested, exit here
+                # If vulnerability scanning was not requested, exit here
+                if not args.scan_lib:
+                    return
+            else:
+                print("No packages specified for license analysis.")
                 return
         except ImportError as e:
-            print(f"❌ Error importing license analyzer module: {e}")
+            print(f"License analysis module not available: {e}")
             return
     
     if args.check_licenses_file:
@@ -146,36 +149,35 @@ def main():
     # Dependency tree (declared)
     if args.dependency_tree:
         for lib in args.dependency_tree:
-            # If also diagram-three was requested, generate the visual diagram
-            if args.diagram_three:
+            if '==' in lib:
+                name, version = lib.split('==', 1)
+                print(f"{name}=={version}:")
                 deps = scanner.extract_dependency_list(lib)
-                utils.generate_dependency_diagram(lib, deps)
+                for dep in deps:
+                    print(f"  {dep}")
             else:
-                deps = scanner.get_dependency_tree(lib)
-                if deps:
-                    print(f"\n📦 Dependencies found for {lib}:")
-                    for dep in deps:
-                        print(f"  ➤ {dep}")
-                else:
-                    print(f"\n⚠️  No dependencies found for {lib}.")
+                print(f"{lib}:")
+                deps = scanner.extract_dependency_list(lib)
+                for dep in deps:
+                    print(f"  {dep}")
+        
+        # Generate diagram if requested
+        if args.diagram_three:
+            for lib in args.dependency_tree:
+                print(f"Generating diagram for {lib}...")
+                utils.generate_dependency_diagram(lib)
         return
-
-    # Diagram    of the declared dependency tree
-    if args.diagram_three and args.dependency_tree:
-        for lib in args.dependency_tree:
-            print(f"🧬 Generating diagram for {lib}...")
-            utils.generate_dependency_diagram(lib)
-        return
-
+    
+    # Resolved tree
     if args.resolved_tree:
         all_deps = []
 
         for lib in args.resolved_tree:
-            print(f"\n🔎 Resolving dependency tree {lib}...\n")
+            print(f"\nResolving dependency tree {lib}...\n")
             resolved = get_resolved_dependencies_list(lib)
 
             if not resolved:
-                print(f"⚠️  No dependencies were found for {lib}.")
+                print(f"No dependencies were found for {lib}.")
                 # Continue with the next library instead of stopping
                 continue
 
@@ -184,7 +186,7 @@ def main():
                 # Convert the dictionary of dependencies into a list
                 resolved_list = []
                 for dep_name, dep_info in resolved.items():
-                    if dep_name != lib:  # Omitir el paquete raíz
+                    if dep_name != lib:  # Skip the root package
                         resolved_list.append(f"{dep_name}=={dep_info['version']}")
             else:
                 # If it's already a list, use it directly
@@ -192,11 +194,11 @@ def main():
 
             # Show resolved dependencies
             if resolved_list:
-                print(f"\n✅ Resolved dependencies found for {lib}:")
+                print(f"\nResolved dependencies found for {lib}:")
                 for dep in resolved_list:
-                    print(f"  ➤ {dep}")
+                    print(f"  {dep}")
             else:
-                print(f"\n⚠️  No resolved dependencies found for {lib}.")
+                print(f"\nNo resolved dependencies found for {lib}.")
 
             # Add the main library and its dependencies to the list
             # Only if they are not already in the list to avoid duplicates
@@ -211,7 +213,7 @@ def main():
 
         # If vulnerability scanning was requested, do it now
         if args.scan:
-            print("\n🔍 Scanning vulnerabilities for all resolved dependencies...\n")
+            print("\nScanning vulnerabilities for all resolved dependencies...\n")
             results = scanner.scan_specific_libs(all_deps)
 
             if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
@@ -228,7 +230,7 @@ def main():
             if args.check_gpt:
                 token = os.getenv("OPENAI_API_KEY")
                 if not token:
-                    print("⚠️ No OpenAI API key found. Set the OPENAI_API_KEY environment variable.")
+                    print("No OpenAI API key found. Set the OPENAI_API_KEY environment variable.")
                     return
 
                 # Generate temporary report
@@ -243,15 +245,15 @@ def main():
             # If no scanning was requested, simply terminate
             return
 
-    # Scan specific libraries with multiple databases (default behavior)
+    # Scan specific libraries
     if args.scan_lib:
-        print(f"📦 Scanning libraries with multiple databases: {args.scan_lib}")
+        print(f"Scanning libraries with multiple databases: {args.scan_lib}")
         results = scan_multiple_libraries(args.scan_lib)
         
         # Generate diagram if requested
         if args.diagram_three:
             for lib in args.scan_lib:
-                print(f"🧬 Generating diagram for {lib}...")
+                print(f"Generating diagram for {lib}...")
                 # Extract only the library name without the version
                 lib_name = lib.split('==')[0] if '==' in lib else lib
                 deps = scanner.extract_dependency_list(lib)
@@ -260,7 +262,7 @@ def main():
         
         # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
-            print("🕸️ Generating interactive vulnerability diagram in HTML...")
+            print("Generating interactive vulnerability diagram in HTML...")
             utils.generate_html_from_diagram_data(results)
             return
         
@@ -268,35 +270,14 @@ def main():
         mostrar_resultados_detallados(results)
         return
 
-    # Scan specific libraries
-    if args.scan_lib:
-        print(f"📦 Scanning libraries: {args.scan_lib}")
-        results = scanner.scan_specific_libs(args.scan_lib)
-        
-        # Generate diagram if requested
-        if args.diagram_three:
-            for lib in args.scan_lib:
-                print(f"🧬 Generating diagram for {lib}...")
-                    # Extract only the library name without the version
-                lib_name = lib.split('==')[0] if '==' in lib else lib
-                deps = scanner.extract_dependency_list(lib)
-                diagram.generate_dependency_diagram(lib_name, deps)
-            return
-        
-        # Generate vulnerability diagram if requested
-        if args.diagram_vuln_three:
-            print("🕸️ Generating interactive vulnerability diagram in HTML...")
-            utils.generate_html_from_diagram_data(results)
-            return
-
     # Scan requirements.txt file
     elif args.scan_req:
-        print(f"📄 Scanning File: {args.scan_req}")
+        print(f"Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
         
         # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
-            print("🕸️ Generating interactive vulnerability diagram in HTML...")
+            print("Generating interactive vulnerability diagram in HTML...")
             utils.generate_html_from_diagram_data(results)
             return
 
@@ -306,7 +287,6 @@ def main():
 
     # Show table if no output or GPT analysis was requested
     if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
-        # print("hello")
         mostrar_resultados_detallados(results)
 
     # Generate reports
@@ -324,7 +304,7 @@ def main():
     if args.check_gpt:
         token = args.gpt_token or os.getenv("OPENAI_API_KEY")
         if not token:
-            print("❌ OpenAI token not provided.")
+            print("OpenAI token not provided.")
             return
         analyzer.analyze_with_gpt(results, token)
 
@@ -333,5 +313,5 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n🛑 Execution interrupted by user (Ctrl+C). Exiting gracefully...")
+        print("\nExecution interrupted by user (Ctrl+C). Exiting gracefully...")
         sys.exit(0)

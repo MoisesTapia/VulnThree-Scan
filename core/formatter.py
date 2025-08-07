@@ -19,7 +19,7 @@ import re
 import html
 
 def sanitize_xml_input(input_str):
-    """Sanitiza las entradas para prevenir inyecciones XML."""
+    """Sanitizes inputs to prevent XML injections."""
     if not isinstance(input_str, str):
         return ""
     
@@ -43,7 +43,7 @@ def sanitize_xml_input(input_str):
 
 
 def generate_consistent_filename(base_name, extension, output_dir="reports"):
-    """Genera un nombre de archivo consistente para todos los reportes."""
+    """Generates a consistent filename for all reports."""
     # Sanitizar el nombre base
     safe_base_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', base_name)[:50]
     # Remover dobles guiones bajos
@@ -60,7 +60,7 @@ def generate_consistent_filename(base_name, extension, output_dir="reports"):
     return os.path.join(output_dir, filename)
 
 def to_json(data, output_dir="reports"):
-    """Guarda los resultados en formato JSON plano."""
+    """Saves results in plain JSON format."""
     # Verificar si el directorio de salida existe, si no, crearlo
     if not os.path.exists(output_dir):
         try:
@@ -175,7 +175,7 @@ def to_cyclonedx(data, output_dir="reports"):
     print(f"✅ Reporte CycloneDX guardado en: {path}")
 
 def to_spdx(data, output_dir="reports"):
-    """Genera un reporte en formato SPDX (JSON v2.2 real)."""
+    """Generates a report in SPDX format (real JSON v2.2)."""
     # Verificar si el directorio de salida existe, si no, crearlo
     if not os.path.exists(output_dir):
         try:

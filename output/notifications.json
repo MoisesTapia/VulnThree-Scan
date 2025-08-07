@@ -3,7 +3,7 @@
     "type": "INFO",
     "message": "Escaneo completado exitosamente",
     "details": {},
-    "timestamp": "2025-08-03T22:08:47.141255"
+    "timestamp": "2025-08-07T15:07:49.876987"
   },
   {
     "type": "WARNING",
@@ -16,7 +16,7 @@
         "requests"
       ]
     },
-    "timestamp": "2025-08-03T22:08:47.141255"
+    "timestamp": "2025-08-07T15:07:49.876987"
   },
   {
     "type": "CRITICAL",
@@ -26,6 +26,6 @@
       "version": "3.2.0",
       "cve": "CVE-2021-1234"
     },
-    "timestamp": "2025-08-03T22:08:47.141255"
+    "timestamp": "2025-08-07T15:07:49.876987"
   }
 ]

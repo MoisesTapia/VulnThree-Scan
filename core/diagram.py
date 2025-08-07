@@ -3,7 +3,7 @@ import os
 import re
 
 def generate_consistent_filename(base_name, extension, output_dir="reports"):
-    """Genera un nombre de archivo consistente para todos los reportes."""
+    """Generates a consistent filename for all reports."""
     # Sanitizar el nombre base
     safe_base_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', base_name)[:50]
     # Remover dobles guiones bajos
@@ -35,15 +35,15 @@ def generar_diagrama_dependencias(lib, dependencies, output_dir="reports"):
     dot = Digraph(comment=f"Dependency tree for {lib}")
     dot.attr('node', shape='circle')
 
-    # Nodo raíz
+    # Root node
     dot.node(lib, label=lib)
 
     for dep in dependencies:
-        dep_name = dep.split(";")[0].strip()  # Limpiar condiciones extra
+        dep_name = dep.split(";")[0].strip()  # Clean extra conditions
         dot.node(dep_name, label=dep_name)
-        dot.edge(lib, dep_name)  # Corregido: la librería depende de sus dependencias
+        dot.edge(lib, dep_name)  # Fixed: the library depends on its dependencies
 
-    # Generar nombre de archivo consistente
+    # Generate consistent filename
     safe_lib_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', lib.replace('==', '_'))
     path = generate_consistent_filename(safe_lib_name, "deps.png", output_dir)
     dot.render(path.replace('.png', ''), format='png', cleanup=True)
