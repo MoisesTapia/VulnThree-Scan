@@ -10,21 +10,21 @@ import re
 
 
 def sanitize_input(input_str):
-    """Sanitiza las entradas para prevenir inyecciones de comandos."""
+    """Sanitize inputs to prevent command injection."""
     if not isinstance(input_str, str):
         raise ValueError("Input must be a string")
     
-    # Eliminar caracteres peligrosos
+    # Remove dangerous characters
     dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^', '=']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
     
-    # Limitar la longitud
+    # Limit the length
     input_str = input_str[:100]
     
-    # Validar que solo contenga caracteres seguros para nombres de paquetes
+    # Validate that it only contains safe characters for package names
     if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
-        # Si contiene caracteres no permitidos después de la sanitización, devolver cadena vacía
+        # If it contains disallowed characters after sanitization, return an empty string
         return ''
     
     return input_str
@@ -41,7 +41,7 @@ def mostrar_tabla_resultados(results):
 
         tabla = []
         for vuln in vulns:
-            # Extraer solo los aliases que contienen "CVE-"
+            # Extract only aliases containing "CVE-"
             cves = [a for a in vuln.get("aliases", []) if "CVE-" in a]
             cve_str = ", ".join(cves) if cves else "N/A"
 
@@ -56,19 +56,19 @@ def mostrar_tabla_resultados(results):
 
 
 def sanitize_input(input_str):
-    """Sanitiza las entradas para prevenir inyecciones de comandos."""
+    """Sanitizes inputs to prevent command injection."""
     if not isinstance(input_str, str):
         raise ValueError("Input must be a string")
     
-    # Eliminar caracteres peligrosos (mantener = para versiones)
+    # Remove dangerous characters (keep = for versions)
     dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
     
-    # Limitar la longitud
+    # Limit length
     input_str = input_str[:100]
     
-    # Validar que solo contenga caracteres seguros
+    # Validate that it only contains safe characters
     if not re.match(r'^[a-zA-Z0-9_.=-]+$', input_str):
         raise ValueError("Input contains invalid characters")
     
@@ -77,7 +77,7 @@ def sanitize_input(input_str):
 
 def get_resolved_dependencies_list(package):
     """Get the list of resolved dependencies for a given package."""
-    # Sanitizar entrada
+    # Sanitize input
     package = sanitize_input(package)
     
     try:
@@ -87,7 +87,7 @@ def get_resolved_dependencies_list(package):
         return []
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Verificar permisos del directorio temporal
+        # Verify permissions for temporary directory
         if not os.access(tmpdir, os.R_OK | os.W_OK | os.X_OK):
             print("❌ Insufficient permissions for temporary directory.")
             return []
@@ -95,18 +95,18 @@ def get_resolved_dependencies_list(package):
         venv_path = os.path.join(tmpdir, "venv")
         report_path = os.path.join(tmpdir, "resolved.json")
 
-        # Validar que las rutas sean seguras
+        # Validate that the paths are safe
         if not venv_path or not report_path:
             raise ValueError("Invalid paths")
         subprocess.run([sys.executable, "-m", "venv", venv_path], check=True)
-        # Compatibilidad multiplataforma para la ruta de pip
+        # Platform compatibility for pip path
         if os.name == "nt":  # Windows
             pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
         else:  # Unix/Linux/macOS
             pip_path = os.path.join(venv_path, "bin", "pip")
 
         try:
-            # Sanitizar el nombre del paquete
+            # Sanitize the package name
             sanitized_package = sanitize_input(package)
             if not sanitized_package:
                 raise ValueError("Invalid package name")
@@ -124,7 +124,7 @@ def get_resolved_dependencies_list(package):
             print(" No se generó el archivo resolved.json.")
             return []
 
-        # Verificar permisos del archivo reporte
+        # Verify read permissions for the report file
         if not os.access(report_path, os.R_OK):
             print("❌ No se tienen permisos de lectura para el archivo resolved.json.")
             return []
@@ -147,14 +147,14 @@ def get_resolved_dependencies_list(package):
             if not name or not version:
                 continue
 
-            # Omitir el paquete raíz
+            # Omit the root package
             if name.lower() == lib_name.lower() and version == lib_version:
                 continue
 
             resolved.append(f"{name}=={version}")
 
         return resolved
-    # El archivo resolved.json se elimina automáticamente al salir del bloque with tempfile.TemporaryDirectory()
+    # The resolved.json file is automatically deleted when exiting the with tempfile.TemporaryDirectory() block
 
 def resolve_dependency_tree(lib_with_version):
     """Resolve the dependency tree for a given package and display the result.
@@ -170,7 +170,7 @@ def resolve_dependency_tree(lib_with_version):
         print("⚠️  No dependencies found.")
         return []
     
-    # Mostrar las dependencias resueltas
+    # Show the resolved dependencies
     for dep in resolved:
         print(f"  ➤ {dep}")
     
@@ -181,7 +181,7 @@ def generate_dependency_diagram(lib_with_version, dependencies):
         print(f"⚠️  No dependencies found for {lib_with_version}")
         return
         
-    # Asegurarse de que las dependencias sean cadenas
+    # Ensure dependencies are strings
     dependencies = [str(dep) for dep in dependencies if dep and str(dep).strip()]
     
     if not dependencies:
@@ -191,11 +191,11 @@ def generate_dependency_diagram(lib_with_version, dependencies):
     G = nx.DiGraph()
     G.add_node(lib_with_version, type='library')
 
-    added_deps = set()  # Para evitar duplicados
+    added_deps = set()  # To avoid duplicates
     
     for dep in dependencies:
         try:
-            # Limpiar el nombre de la dependencia
+            # Clean the dependency name
             dep_clean = dep.split(";")[0].strip()
             if not dep_clean or dep_clean == lib_with_version:
                 continue
@@ -212,14 +212,14 @@ def generate_dependency_diagram(lib_with_version, dependencies):
         return
 
     try:
-        # Crear directorio si no existe
+        # Create directory if it doesn't exist
         os.makedirs("reports", exist_ok=True)
         
-        # Generar el diagrama
-        pos = nx.spring_layout(G, k=0.5, iterations=50)  # Ajustar parámetros para mejor visualización
+        # Generate the diagram
+        pos = nx.spring_layout(G, k=0.5, iterations=50)  # Adjust parameters for better visualization
         plt.figure(figsize=(10, 8))
         
-        # Colores diferentes para la librería principal y sus dependencias
+        # Colors for the main library and its dependencies
         node_colors = ['lightgreen' if n == lib_with_version else 'lightblue' for n in G.nodes()]
         
         nx.draw(
@@ -237,7 +237,7 @@ def generate_dependency_diagram(lib_with_version, dependencies):
         plt.title(f"Dependency Tree for {lib_with_version}", pad=20)
         plt.tight_layout()
         
-        # Guardar el diagrama
+        # Save the diagram
         safe_name = "".join(c if c.isalnum() or c in '._-' else '_' for c in lib_with_version)
         output_path = f"reports/{safe_name}_diagram.png"
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
@@ -255,7 +255,7 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
     nodes = []
     links = []
     added_nodes = set()
-    node_id_map = {}  # Mapa para rastrear IDs de nodos y evitar duplicados
+    node_id_map = {}  # Map to track node IDs and avoid duplicates
 
     def add_node(node_id, node_type):
         if node_id not in added_nodes:
@@ -264,28 +264,28 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
             node_id_map[node_id] = len(nodes) - 1
         return node_id_map[node_id]
 
-    # Procesar cada librería en los resultados
+    # Process each library in the results
     for lib, info in results.items():
         if not info or not isinstance(info, dict):
             continue
 
-        # Obtener la versión del paquete
+        # Get the package version
         version = info.get('version', 'unknown')
         lib_id = f"{lib}=={version}"
         
-        # Añadir nodo para la librería
+        # Add node for the library
         lib_idx = add_node(lib_id, "library")
 
-        # Procesar fuentes de vulnerabilidades (OSV, NVD, Snyk)
+        # Process vulnerability sources (OSV, NVD, Snyk)
         sources = info.get('sources', {})
         
-        # Procesar vulnerabilidades de todas las fuentes
+        # Process vulnerabilities from all sources
         all_vulns = []
         for source_name, source_data in sources.items():
             if not isinstance(source_data, dict):
                 continue
                 
-            # Obtener vulnerabilidades de esta fuente
+            # Get vulnerabilities from this source
             source_vulns = source_data.get('vulnerabilities', [])
             if not isinstance(source_vulns, list):
                 continue
@@ -294,7 +294,7 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
                 if not isinstance(vuln, dict):
                     continue
                     
-                # Usar el ID de vulnerabilidad o buscar en aliases
+                # Use the vulnerability ID or search in aliases
                 vuln_id = vuln.get('id', '')
                 if not vuln_id and 'aliases' in vuln and isinstance(vuln['aliases'], list):
                     for alias in vuln['aliases']:
@@ -310,24 +310,24 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
                         'source': source_name.upper()
                     })
         
-        # Añadir las vulnerabilidades al gráfico
+        # Add vulnerabilities to the graph
         for vuln in all_vulns:
             vuln_id = vuln['id']
             if vuln_id and vuln_id not in added_nodes:
                 vuln_idx = add_node(vuln_id, "vuln")
                 links.append({"source": vuln_idx, "target": lib_idx})
                 
-        # Procesar dependencias si están disponibles
+        # Process dependencies if available
         if 'dependencies' in info and isinstance(info['dependencies'], list):
             for dep in info['dependencies']:
                 if not dep:
                     continue
                 dep_id = dep.strip()
-                if dep_id and dep_id != lib_id:  # Evitar auto-referencias
+                if dep_id and dep_id != lib_id:  # Avoid self-references
                     dep_idx = add_node(dep_id, "dependency")
                     links.append({"source": lib_idx, "target": dep_idx})
 
-    # HTML con D3.js mejorado - Versión simplificada
+    # HTML with D3.js improved - Simplified version
     html_template = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -605,18 +605,18 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
 </body>
 </html>"""
     
-    # Asegurarse de que los nodos tengan índices numéricos
+    # Ensure nodes have numeric indices
     for i, node in enumerate(nodes):
         node['index'] = i
     
-    # Asegurarse de que los enlaces tengan índices numéricos
+    # Ensure links have numeric indices
     for link in links:
         if isinstance(link['source'], str):
             link['source'] = next((i for i, n in enumerate(nodes) if n['id'] == link['source']), -1)
         if isinstance(link['target'], str):
             link['target'] = next((i for i, n in enumerate(nodes) if n['id'] == link['target']), -1)
     
-    # Crear el objeto graph para el JSON
+    # Create the graph object for JSON
     graph_data = {
         'nodes': nodes,
         'links': links
@@ -638,23 +638,23 @@ def generate_html_from_diagram_data(results, output_html="reports/vuln_diagram.h
     if len(links) > 5:
         print(f"  ... and {len(links) - 5} more links")
     
-    # Insertar los datos en la plantilla
+    # Insert the data into the template
     try:
-        # Convertir los datos a JSON
+        # Convert the data to JSON
         json_data = json.dumps(graph_data, indent=2, ensure_ascii=False)
         
-        # Reemplazar el marcador de posición con los datos JSON
+        # Replace the placeholder with the JSON data
         html_content = html_template.replace(
             'const graphData = GRAPH_DATA_PLACEHOLDER;',
             f'const graphData = {json_data};',
-            1  # Solo reemplazar la primera ocurrencia
+            1  # Only replace the first occurrence
         )
         
-        print("\n✅ Datos del gráfico generados correctamente")
+        print("\n✅ Chart data generated successfully")
     except Exception as e:
         print(f"\n❌ Error generating graph JSON: {str(e)}")
         raise
-    # Crear directorio reports si no existe
+    # Create reports directory if it doesn't exist
     os.makedirs(os.path.dirname(output_html), exist_ok=True)
     with open(output_html, "w", encoding="utf-8") as f:
         f.write(html_content)
