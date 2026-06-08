@@ -24,8 +24,8 @@ def analyze_vulnerability_impact(lib, version, vuln_data):
         if installed_version:
             impact["is_installed"] = True
             impact["installed_version"] = installed_version
-    except:
-        pass
+    except Exception as e:
+        print(f"⚠️  Could not determine installed version for {lib}: {e}")
     
     # Extract severity and CVSS score
     if "severity" in vuln_data:

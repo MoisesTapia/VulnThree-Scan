@@ -32,11 +32,11 @@ def sanitize_input(input_str):
 def mostrar_tabla_resultados(results):
     """Display results in a table with ID, Severity and CVE only."""
     for lib, data in results.items():
-        print(f"\n Library: {lib}=={data['version']}")
+        print(f"\n📘 Librería: {lib}=={data['version']}")
         vulns = data.get("vulnerabilities", [])
 
         if not vulns:
-            print(" No vulnerabilities reported in OSV\n")
+            print("✅ Sin vulnerabilidades reportadas en OSV\n")
             continue
 
         tabla = []
@@ -56,23 +56,75 @@ def mostrar_tabla_resultados(results):
 
 
 def sanitize_input(input_str):
-    """Sanitizes inputs to prevent command injection."""
+    """Sanitiza las entradas para prevenir inyecciones de comandos.
+    
+    Legacy wrapper - use sanitize_package_name, sanitize_version, or
+    sanitize_file_path for more specific validation.
+    """
     if not isinstance(input_str, str):
         raise ValueError("Input must be a string")
     
-    # Remove dangerous characters (keep = for versions)
-    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\']
+    # Eliminar caracteres peligrosos para shell injection
+    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '<', '>']
     for char in dangerous_chars:
         input_str = input_str.replace(char, '')
     
-    # Limit length
-    input_str = input_str[:100]
+    # Limitar la longitud
+    input_str = input_str[:200]
     
-    # Validate that it only contains safe characters
-    if not re.match(r'^[a-zA-Z0-9_.=-]+$', input_str):
-        raise ValueError("Input contains invalid characters")
+    return input_str.strip()
+
+
+# Patron PEP 508 para nombres de paquetes validos
+PACKAGE_NAME_PATTERN = re.compile(r'^([A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?)$')
+
+# Patron para versiones validas (PEP 440 simplificado)
+VERSION_PATTERN = re.compile(r'^[0-9]+(\.[0-9]+)*([a-zA-Z0-9._-]*)$')
+
+
+def sanitize_package_name(name):
+    """Valida y sanitiza un nombre de paquete PyPI segun PEP 508."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Package name must be a non-empty string")
     
-    return input_str
+    name = name.strip()[:128]
+    
+    if not PACKAGE_NAME_PATTERN.match(name):
+        raise ValueError(f"Invalid package name: {name}")
+    
+    return name
+
+
+def sanitize_version(version):
+    """Valida y sanitiza una version de paquete."""
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("Version must be a non-empty string")
+    
+    version = version.strip()[:64]
+    
+    if not VERSION_PATTERN.match(version):
+        raise ValueError(f"Invalid version: {version}")
+    
+    return version
+
+
+def sanitize_file_path(path):
+    """Valida una ruta de archivo sin modificar caracteres validos de rutas."""
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("File path must be a non-empty string")
+    
+    # Prevenir traversal
+    if '..' in path:
+        raise ValueError("Path traversal detected")
+    
+    # No eliminar caracteres validos de rutas como / y .
+    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '<', '>']
+    for char in dangerous_chars:
+        if char in path:
+            raise ValueError(f"Dangerous character in path")
+    
+    return path.strip()[:500]
+
 
 
 def get_resolved_dependencies_list(package):

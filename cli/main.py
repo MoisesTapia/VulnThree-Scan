@@ -271,7 +271,7 @@ def main():
         return
 
     # Scan requirements.txt file
-    elif args.scan_req:
+    if args.scan_req:
         print(f"Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
         

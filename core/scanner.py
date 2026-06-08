@@ -148,6 +148,7 @@ class SimpleCache:
             'access_count': sum(self.access_count.values())
         }
 
+
 # Instancia global de caché para OSV
 osv_cache = SimpleCache('osv', max_size=1000, persist=True)
 
@@ -157,26 +158,8 @@ nvd_cache = SimpleCache('nvd', max_size=1000, persist=True)
 # Instancia global de caché para Snyk
 snyk_cache = SimpleCache('snyk', max_size=1000, persist=True)
 
-def sanitize_input(input_str):
-    """Sanitizes inputs to prevent command injections."""
-    if not isinstance(input_str, str):
-        raise ValueError("Input must be a string")
-    
-    # Remove dangerous characters (keep = for versions)
-    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^']
-    for char in dangerous_chars:
-        input_str = input_str.replace(char, '')
-    
-    # Limit length
-    input_str = input_str[:100]
-    
-    # Validate that it only contains safe characters for package names and versions
-    import re
-    if not re.match(r'^[a-zA-Z0-9_.=-]+$', input_str):
-        # If it contains forbidden characters after sanitization, return empty string
-        return ''
-    
-    return input_str
+from .utils import sanitize_input, sanitize_package_name, sanitize_version, sanitize_file_path
+
 
 def get_installed_libraries():
     output = subprocess.check_output(["pip", "freeze"]).decode()
@@ -210,20 +193,10 @@ def scan_specific_libs(lib_list):
     return results
 
 def scan_from_requirements(file_path):
-    # Sanitizar la ruta del archivo
-    file_path = sanitize_input(file_path)
-    return _scan_from_requirements_internal(file_path)
+    # Validar la ruta del archivo sin destruir caracteres validos
+    file_path = sanitize_file_path(file_path)
 
-def _scan_from_requirements_internal(file_path):
-    # This function does the actual work without sanitizing the file path
-    # It's used when we already have a valid file path that shouldn't be sanitized
-    
-    # Force .txt extension if it doesn't have it
-    if not file_path.endswith(".txt"):
-        print(f"ℹ️  Adding '.txt' extension to the file: {file_path}")
-        file_path += ".txt"
-
-    # Verify file exists
+    # Verificar que el archivo existe tal como se proporciona
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"❌ The file '{file_path}' does not exist.")
     
