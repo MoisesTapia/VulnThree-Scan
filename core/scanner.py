@@ -25,22 +25,30 @@ OSV_API_URL = "https://api.osv.dev/v1/query"
 
 
 class SimpleCache:
-    """Una clase de caché simple para almacenar resultados de consultas de vulnerabilidades."""
-    def __init__(self, max_size=100):
+    """Cache con TTL (Time-To-Live) para resultados de consultas de vulnerabilidades."""
+    
+    def __init__(self, max_size=100, ttl_seconds=3600):
         self.cache = {}
         self.max_size = max_size
+        self.ttl_seconds = ttl_seconds
     
     def get(self, key):
-        """Obtiene un valor del caché si existe."""
-        return self.cache.get(key)
+        """Obtiene un valor del cache si existe y no ha expirado."""
+        if key in self.cache:
+            entry = self.cache[key]
+            if time.time() - entry['timestamp'] < self.ttl_seconds:
+                return entry['value']
+            else:
+                del self.cache[key]  # Expirado
+        return None
     
     def set(self, key, value):
-        """Almacena un valor en el caché, eliminando entradas antiguas si es necesario."""
+        """Almacena un valor en el cache con timestamp."""
         if len(self.cache) >= self.max_size:
-            # Eliminar la primera entrada (FIFO)
-            first_key = next(iter(self.cache))
-            del self.cache[first_key]
-        self.cache[key] = value
+            # Eliminar la entrada mas antigua
+            oldest_key = min(self.cache, key=lambda k: self.cache[k]['timestamp'])
+            del self.cache[oldest_key]
+        self.cache[key] = {'value': value, 'timestamp': time.time()}
 
 # Instancia global de caché para OSV
 osv_cache = SimpleCache()
@@ -51,20 +59,8 @@ nvd_cache = SimpleCache()
 # Instancia global de caché para Snyk
 snyk_cache = SimpleCache()
 
-def sanitize_input(input_str):
-    """Sanitiza las entradas para prevenir inyecciones de comandos."""
-    if not isinstance(input_str, str):
-        raise ValueError("Input must be a string")
-    
-    # Eliminar caracteres peligrosos
-    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\']
-    for char in dangerous_chars:
-        input_str = input_str.replace(char, '')
-    
-    # Limitar la longitud
-    input_str = input_str[:100]
-    
-    return input_str
+from .utils import sanitize_input, sanitize_package_name, sanitize_version, sanitize_file_path
+
 
 def get_installed_libraries():
     output = subprocess.check_output(["pip", "freeze"]).decode()
@@ -92,15 +88,10 @@ def scan_specific_libs(lib_list):
     return results
 
 def scan_from_requirements(file_path):
-    # Sanitizar la ruta del archivo
-    file_path = sanitize_input(file_path)
-    
-    # Forzar extensión .txt si no la tiene
-    if not file_path.endswith(".txt"):
-        print(f"ℹ️  Añadiendo extensión '.txt' al archivo: {file_path}")
-        file_path += ".txt"
+    # Validar la ruta del archivo sin destruir caracteres validos
+    file_path = sanitize_file_path(file_path)
 
-    # Verificar que el archivo existe
+    # Verificar que el archivo existe tal como se proporciona
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"❌ El archivo '{file_path}' no existe.")
     

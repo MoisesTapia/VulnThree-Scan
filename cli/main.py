@@ -257,29 +257,8 @@ def main():
         mostrar_resultados_detallados(results)
         return
 
-    # Escaneo de librerías específicas
-    if args.scan_lib:
-        print(f"📦 Scanning libraries: {args.scan_lib}")
-        results = scanner.scan_specific_libs(args.scan_lib)
-        
-        # Generar diagrama si se solicitó
-        if args.diagram_three:
-            for lib in args.scan_lib:
-                print(f"🧬 Generando diagrama para {lib}...")
-                # Extraer solo el nombre de la librería sin la versión
-                lib_name = lib.split('==')[0] if '==' in lib else lib
-                deps = scanner.extract_dependency_list(lib)
-                utils.generate_dependency_diagram(lib_name, deps)
-            return
-        
-        # Generar diagrama de vulnerabilidades si se solicitó
-        if args.diagram_vuln_three:
-            print("🕸️ Generando diagrama de vulnerabilidades interactivo en HTML...")
-            utils.generate_html_from_diagram_data(results)
-            return
-
     # Escaneo de archivo requirements.txt
-    elif args.scan_req:
+    if args.scan_req:
         print(f"📄 Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
         
