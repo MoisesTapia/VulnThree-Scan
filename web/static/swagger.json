@@ -1,0 +1,477 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "VulnThree API",
+    "description": "REST API for vulnerability scanning, report generation, and AI analysis. Supports CI/CD integration via API tokens.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "VulnThree Team"
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "API v1"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API token obtained from admin panel (/auth/tokens). Use format: Bearer <token>"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "Package name is required."
+          }
+        }
+      },
+      "ScanResult": {
+        "type": "object",
+        "properties": {
+          "package_name": { "type": "string", "example": "flask" },
+          "package_version": { "type": "string", "example": "2.2.5" },
+          "source": { "type": "string", "example": "osv" },
+          "vuln_id": { "type": "string", "example": "GHSA-m2qf-hxjv-5gpq" },
+          "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "unknown"] },
+          "cvss_score": { "type": "number", "nullable": true, "example": 7.5 },
+          "summary": { "type": "string", "example": "Denial of service via crafted request" }
+        }
+      },
+      "ScanSummary": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 15 },
+          "scan_type": { "type": "string", "enum": ["single", "requirements", "lambda_layer", "push"] },
+          "total_packages": { "type": "integer", "example": 5 },
+          "total_vulnerabilities": { "type": "integer", "example": 3 },
+          "critical_count": { "type": "integer", "example": 1 },
+          "high_count": { "type": "integer", "example": 1 },
+          "medium_count": { "type": "integer", "example": 1 },
+          "low_count": { "type": "integer", "example": 0 },
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed"] },
+          "source": { "type": "string", "enum": ["web", "api", "cli"] },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ScanFull": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ScanSummary" },
+          {
+            "type": "object",
+            "properties": {
+              "user_id": { "type": "integer" },
+              "packages_input": { "type": "string" },
+              "ci_metadata": { "type": "object", "nullable": true },
+              "started_at": { "type": "string", "format": "date-time", "nullable": true },
+              "completed_at": { "type": "string", "format": "date-time", "nullable": true },
+              "results": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ScanResult" }
+              }
+            }
+          }
+        ]
+      },
+      "PaginatedScans": {
+        "type": "object",
+        "properties": {
+          "scans": { "type": "array", "items": { "$ref": "#/components/schemas/ScanSummary" } },
+          "page": { "type": "integer", "example": 1 },
+          "pages": { "type": "integer", "example": 5 },
+          "total": { "type": "integer", "example": 120 },
+          "has_next": { "type": "boolean" },
+          "has_prev": { "type": "boolean" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Health check",
+        "description": "Returns API health status. No authentication required.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scans": {
+      "post": {
+        "tags": ["Scans"],
+        "summary": "Create and execute a vulnerability scan",
+        "description": "Creates a new scan from a list of packages or requirements.txt content. The scan is executed synchronously and results are returned immediately.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "packages": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "List of packages to scan (format: name==version or name)",
+                    "example": ["flask==2.2.5", "requests==2.31.0"]
+                  },
+                  "requirements": {
+                    "type": "string",
+                    "description": "Requirements.txt content (alternative to packages)",
+                    "example": "flask==2.2.5\nrequests==2.31.0\ndjango==4.2"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Scan completed successfully",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ScanFull" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "500": {
+            "description": "Scan execution failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Scans"],
+        "summary": "List scans (paginated)",
+        "description": "Returns a paginated list of all scans, sorted by creation date descending.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "default": 1 },
+            "description": "Page number"
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": { "type": "integer", "default": 25, "maximum": 100 },
+            "description": "Results per page (max 100)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated scan list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaginatedScans" }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scans/push": {
+      "post": {
+        "tags": ["Scans"],
+        "summary": "Push pre-computed scan results",
+        "description": "Accept scan results computed externally (e.g., by the CLI tool) and store them in the system. Useful for CI/CD pipelines.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["results"],
+                "properties": {
+                  "packages_input": {
+                    "type": "string",
+                    "description": "Original packages input string",
+                    "example": "flask==2.2.5\nrequests==2.31.0"
+                  },
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "package_name": { "type": "string", "example": "flask" },
+                        "package_version": { "type": "string", "example": "2.2.5" },
+                        "source": { "type": "string", "example": "osv" },
+                        "vuln_id": { "type": "string", "example": "GHSA-m2qf-hxjv-5gpq" },
+                        "severity": { "type": "string", "example": "high" },
+                        "cvss_score": { "type": "number", "example": 7.5 },
+                        "summary": { "type": "string", "example": "DoS vulnerability" }
+                      }
+                    }
+                  },
+                  "ci_metadata": {
+                    "type": "object",
+                    "description": "Optional CI/CD metadata",
+                    "properties": {
+                      "ci": { "type": "string", "example": "github_actions" },
+                      "branch": { "type": "string", "example": "main" },
+                      "commit": { "type": "string", "example": "abc123def" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Results stored successfully",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ScanFull" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scans/lambda-layer": {
+      "post": {
+        "tags": ["Scans"],
+        "summary": "Upload and scan a Lambda Layer ZIP",
+        "description": "Upload an AWS Lambda Layer ZIP file. The system extracts all Python packages from the layer and scans them for vulnerabilities.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Lambda Layer ZIP file"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Layer scanned successfully",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ScanFull" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid file or no packages found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "500": {
+            "description": "Scan execution failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scans/{scan_id}": {
+      "get": {
+        "tags": ["Scans"],
+        "summary": "Get scan details",
+        "description": "Returns full scan details including all vulnerability results.",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" },
+            "description": "Scan ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scan details",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ScanFull" }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scans/{scan_id}/report/{format}": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Download scan report",
+        "description": "Generate and download a report for the specified scan in the given format.",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" },
+            "description": "Scan ID"
+          },
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["json", "html", "pdf", "sarif", "junit"]
+            },
+            "description": "Report format"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report file",
+            "content": {
+              "application/json": { "schema": { "type": "string", "format": "binary" } },
+              "text/html": { "schema": { "type": "string", "format": "binary" } },
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/xml": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Invalid format",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "404": {
+            "description": "Scan not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "System",
+      "description": "Health and status endpoints"
+    },
+    {
+      "name": "Scans",
+      "description": "Vulnerability scanning operations"
+    },
+    {
+      "name": "Reports",
+      "description": "Report generation and download"
+    }
+  ]
+}

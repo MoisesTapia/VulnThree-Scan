@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}AI Settings — VulnThree Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-white">AI Provider Settings</h1>
+        <p class="text-gray-400 text-sm mt-1">
+            Configure AI providers for vulnerability analysis. Settings saved here take priority over .env file values.
+        </p>
+    </div>
+
+    <form method="POST" action="{{ url_for('admin.update_settings') }}" class="bg-gray-800 rounded-lg border border-gray-700 p-6 space-y-6">
+        <!-- Provider selection -->
+        <div>
+            <label for="ai_provider" class="block text-sm font-medium text-gray-300 mb-2">AI Provider</label>
+            <select id="ai_provider" name="ai_provider"
+                    class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="" {% if not current_provider %}selected{% endif %}>Disabled</option>
+                <option value="openai" {% if current_provider == 'openai' %}selected{% endif %}>OpenAI (GPT-4o-mini)</option>
+                <option value="gemini" {% if current_provider == 'gemini' %}selected{% endif %}>Google Gemini (1.5 Flash)</option>
+                <option value="claude" {% if current_provider == 'claude' %}selected{% endif %}>Anthropic Claude (Sonnet)</option>
+            </select>
+        </div>
+
+        <!-- OpenAI Key -->
+        <div>
+            <label for="openai_api_key" class="block text-sm font-medium text-gray-300 mb-2">
+                OpenAI API Key
+                {% if keys_status.openai_api_key %}
+                <span class="text-green-400 text-xs ml-2">(configured: {{ keys_status.openai_api_key }})</span>
+                {% endif %}
+            </label>
+            <div class="flex gap-2">
+                <input type="password" id="openai_api_key" name="openai_api_key"
+                       placeholder="sk-... (leave blank to keep current)"
+                       class="flex-grow px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                {% if keys_status.openai_api_key %}
+                <button type="button" onclick="document.getElementById('clear-openai').submit()"
+                        class="px-3 py-2 bg-red-900/50 hover:bg-red-800 text-red-300 rounded-md text-sm transition"
+                        title="Remove key">
+                    <i class="fas fa-trash"></i>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Gemini Key -->
+        <div>
+            <label for="gemini_api_key" class="block text-sm font-medium text-gray-300 mb-2">
+                Google Gemini API Key
+                {% if keys_status.gemini_api_key %}
+                <span class="text-green-400 text-xs ml-2">(configured: {{ keys_status.gemini_api_key }})</span>
+                {% endif %}
+            </label>
+            <div class="flex gap-2">
+                <input type="password" id="gemini_api_key" name="gemini_api_key"
+                       placeholder="Leave blank to keep current"
+                       class="flex-grow px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                {% if keys_status.gemini_api_key %}
+                <button type="button" onclick="document.getElementById('clear-gemini').submit()"
+                        class="px-3 py-2 bg-red-900/50 hover:bg-red-800 text-red-300 rounded-md text-sm transition"
+                        title="Remove key">
+                    <i class="fas fa-trash"></i>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Anthropic Key -->
+        <div>
+            <label for="anthropic_api_key" class="block text-sm font-medium text-gray-300 mb-2">
+                Anthropic API Key
+                {% if keys_status.anthropic_api_key %}
+                <span class="text-green-400 text-xs ml-2">(configured: {{ keys_status.anthropic_api_key }})</span>
+                {% endif %}
+            </label>
+            <div class="flex gap-2">
+                <input type="password" id="anthropic_api_key" name="anthropic_api_key"
+                       placeholder="Leave blank to keep current"
+                       class="flex-grow px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                {% if keys_status.anthropic_api_key %}
+                <button type="button" onclick="document.getElementById('clear-anthropic').submit()"
+                        class="px-3 py-2 bg-red-900/50 hover:bg-red-800 text-red-300 rounded-md text-sm transition"
+                        title="Remove key">
+                    <i class="fas fa-trash"></i>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="pt-2">
+            <button type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 px-4 rounded-md transition">
+                <i class="fas fa-save mr-2"></i> Save Settings
+            </button>
+        </div>
+
+        <p class="text-xs text-gray-500">
+            <i class="fas fa-info-circle mr-1"></i>
+            Keys are encrypted at rest. If no key is saved here, the system falls back to the .env file configuration.
+        </p>
+    </form>
+</div>
+
+<!-- Hidden forms for clearing keys -->
+<form id="clear-openai" method="POST" action="{{ url_for('admin.clear_key', key_name='openai_api_key') }}" class="hidden"></form>
+<form id="clear-gemini" method="POST" action="{{ url_for('admin.clear_key', key_name='gemini_api_key') }}" class="hidden"></form>
+<form id="clear-anthropic" method="POST" action="{{ url_for('admin.clear_key', key_name='anthropic_api_key') }}" class="hidden"></form>
+{% endblock %}

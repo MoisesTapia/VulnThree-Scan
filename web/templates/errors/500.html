@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}500 Server Error — VulnThree{% endblock %}
+{% block content %}
+<div class="min-h-[50vh] flex items-center justify-center">
+    <div class="text-center">
+        <h1 class="text-6xl font-bold text-gray-600">500</h1>
+        <p class="text-xl text-gray-400 mt-4">Internal Server Error</p>
+        <p class="text-gray-500 mt-2">Something went wrong. The error has been logged for investigation.</p>
+        <a href="{{ url_for('dashboard.index') }}" class="inline-block mt-6 text-blue-400 hover:text-blue-300">
+            <i class="fas fa-arrow-left mr-1"></i> Back to Dashboard
+        </a>
+    </div>
+</div>
+{% endblock %}

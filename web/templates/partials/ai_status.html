@@ -1,0 +1,19 @@
+<!-- HTMX partial: AI availability status badge on scan detail page -->
+{% if available %}
+<div class="bg-gray-800 rounded-lg border border-gray-700 p-4 flex items-center justify-between">
+    <div class="flex items-center space-x-3">
+        <i class="fas fa-brain text-purple-400"></i>
+        <span class="text-sm text-gray-300">AI Analysis available</span>
+    </div>
+    <button
+        hx-post="{{ url_for('ai.analyze_report') }}"
+        hx-headers='{"Content-Type": "application/json"}'
+        hx-vals='{"scan_id": {{ scan_id }}}'
+        hx-target="#ai-full-report"
+        hx-swap="innerHTML"
+        class="text-sm bg-purple-600 hover:bg-purple-700 text-white px-4 py-1.5 rounded-md transition">
+        <i class="fas fa-magic mr-1"></i> Analyze Full Report
+    </button>
+</div>
+<div id="ai-full-report"></div>
+{% endif %}

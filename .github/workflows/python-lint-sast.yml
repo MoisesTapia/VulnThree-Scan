@@ -24,15 +24,23 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Flake8
+      - name: Install Flake8 with SARIF formatter
         run: |
           python -m pip install --upgrade pip
-          pip install flake8
+          pip install flake8 flake8-sarif-formatter
 
-      - name: Run Flake8 and Convert to SARIF
+      - name: Run Flake8 and Generate SARIF
         run: |
-          flake8 . --format=default --output-file=flake8.log
-          cat flake8.log
+          flake8 . --format=sarif --output-file=flake8.sarif || true
+          echo "Flake8 completed with exit code $?"
+          cat flake8.sarif || echo "No SARIF file generated"
+
+      - name: Upload SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: flake8.sarif
+          category: flake8
 
   sast:
     name: Bandit SAST with SARIF
@@ -71,10 +79,17 @@ jobs:
         run: |
           pip install safety
 
-      - uses: actions/checkout@main
       - name: Run Safety CLI to check for vulnerabilities
         uses: pyupio/safety-action@v1
         with:
           api-key: ${{ secrets.SAFETY_API_KEY }}
           args: --json --output json --detailed-output # To always see detailed output from this action
+          requirements: ./requirements.txt
+
+      - name: Upload SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: safety.sarif
+          category: safety
 

@@ -1,0 +1,36 @@
+<!-- HTMX partial: AI analysis result displayed inline -->
+{% if error %}
+<div class="bg-red-900/30 border border-red-800 text-red-300 rounded-lg px-4 py-3 my-3 text-sm">
+    <i class="fas fa-exclamation-triangle mr-2"></i> {{ error }}
+</div>
+{% else %}
+<div class="bg-purple-900/20 border border-purple-800 rounded-lg p-4 my-3 text-sm space-y-3">
+    <div class="flex items-center justify-between">
+        <span class="text-purple-300 font-medium">
+            <i class="fas fa-brain mr-1"></i> AI Analysis
+            {% if provider %}<span class="text-purple-400 text-xs ml-2">({{ provider }}{% if model %} / {{ model }}{% endif %})</span>{% endif %}
+        </span>
+    </div>
+
+    {% if risk_assessment %}
+    <div>
+        <h4 class="text-xs uppercase text-gray-400 mb-1">Risk Assessment</h4>
+        <p class="text-gray-300">{{ risk_assessment }}</p>
+    </div>
+    {% endif %}
+
+    {% if impact_explanation %}
+    <div>
+        <h4 class="text-xs uppercase text-gray-400 mb-1">Impact</h4>
+        <p class="text-gray-300">{{ impact_explanation }}</p>
+    </div>
+    {% endif %}
+
+    {% if remediation_steps %}
+    <div>
+        <h4 class="text-xs uppercase text-gray-400 mb-1">Remediation Steps</h4>
+        <p class="text-gray-300 whitespace-pre-line">{{ remediation_steps }}</p>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
