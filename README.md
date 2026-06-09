@@ -1,4 +1,4 @@
-![VulnThree-Scan Logo](web/static/images/VulnThreeScan.png)
+![VulnThree-Scan Logo](web/static/images/vulnthree_main.png)
 
 # 🔍 vulnthree
 

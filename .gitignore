@@ -66,3 +66,6 @@ htmlcov/
 # db
 users.db
 instance/
+# Large
+ image assets (use CDN or LFS)
+web/static/images/*.png
