@@ -1,0 +1,140 @@
+"""VulnThree Web Portal — Flask application factory."""
+
+import os
+
+from flask import Flask
+
+from web.config import config_by_name
+from web.extensions import db, migrate, login_manager, limiter, bcrypt
+
+
+def create_app(config_name: str | None = None) -> Flask:
+    """Create and configure the Flask application.
+
+    Args:
+        config_name: One of 'development', 'production', 'testing'.
+                     Defaults to FLASK_ENV env var or 'development'.
+    """
+    if config_name is None:
+        config_name = os.environ.get("FLASK_ENV", "development")
+
+    app = Flask(
+        __name__,
+        static_folder="static",
+        template_folder="templates",
+    )
+    app.config.from_object(config_by_name[config_name])
+
+    # Initialize extensions
+    db.init_app(app)
+    migrate.init_app(app, db)
+    login_manager.init_app(app)
+    limiter.init_app(app)
+    bcrypt.init_app(app)
+
+    # Security middleware (OWASP A06:2025)
+    from web.security import register_security_headers, register_request_limits, register_error_handlers
+    register_security_headers(app)
+    register_request_limits(app)
+    register_error_handlers(app)
+
+    # Import models so Alembic can detect them
+    with app.app_context():
+        import web.models  # noqa: F401
+
+    # User loader for Flask-Login
+    @login_manager.user_loader
+    def load_user(user_id):
+        from web.models.user import User
+        return User.query.get(int(user_id))
+
+    # Register blueprints
+    _register_blueprints(app)
+
+    # Register Swagger UI (requires login)
+    _register_swagger(app)
+
+    # Register CLI commands
+    _register_cli(app)
+
+    # Root redirect to dashboard
+    @app.route("/")
+    def root():
+        from flask import redirect, url_for
+        return redirect(url_for("dashboard.index"))
+
+    return app
+
+
+def _register_cli(app: Flask) -> None:
+    """Register custom CLI commands."""
+    import click
+
+    @app.cli.command("seed-admin")
+    def seed_admin():
+        """Create a default admin user if one does not exist."""
+        from web.models.user import User
+
+        username = os.environ.get("ADMIN_USERNAME", "admin")
+        password = os.environ.get("ADMIN_PASSWORD", "Admin123!@#secure")
+        email = os.environ.get("ADMIN_EMAIL", "admin@vulnthree.local")
+
+        existing = User.query.filter_by(username=username).first()
+        if existing:
+            click.echo(f"Admin user '{username}' already exists, skipping.")
+            return
+
+        user = User(username=username, email=email, role="admin")
+        user.set_password(password)
+        db.session.add(user)
+        db.session.commit()
+        click.echo(f"Admin user '{username}' created successfully.")
+
+
+def _register_blueprints(app: Flask) -> None:
+    """Register all application blueprints."""
+    from web.auth import auth_bp
+    from web.dashboard import dashboard_bp
+    from web.scans import scans_bp
+    from web.reports import reports_bp
+    from web.ai import ai_bp
+    from web.api import api_bp
+    from web.admin import admin_bp
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(scans_bp)
+    app.register_blueprint(reports_bp)
+    app.register_blueprint(ai_bp)
+    app.register_blueprint(api_bp, url_prefix="/api/v1")
+    app.register_blueprint(admin_bp)
+
+
+def _register_swagger(app: Flask) -> None:
+    """Register Swagger UI with login-required access."""
+    from flask_swagger_ui import get_swaggerui_blueprint
+    from flask_login import login_required
+    from flask import send_from_directory
+
+    SWAGGER_URL = "/api/docs"
+    API_SPEC_URL = "/api/spec"
+
+    swagger_bp = get_swaggerui_blueprint(
+        SWAGGER_URL,
+        API_SPEC_URL,
+        config={"app_name": "VulnThree API", "docExpansion": "list"},
+    )
+
+    # Protect the swagger UI with login
+    @swagger_bp.before_request
+    @login_required
+    def _require_login():
+        pass
+
+    app.register_blueprint(swagger_bp, url_prefix=SWAGGER_URL)
+
+    # Serve the spec through a protected route (not /static/)
+    @app.route("/api/spec")
+    @login_required
+    def api_spec():
+        return send_from_directory(app.static_folder, "swagger.json")

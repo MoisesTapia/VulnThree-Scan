@@ -8,6 +8,7 @@ import pkginfo
 import sys
 import time
 from functools import lru_cache
+from typing import Any, Dict, List, Optional
 import nvdlib
 from bs4 import BeautifulSoup
 
@@ -161,8 +162,12 @@ snyk_cache = SimpleCache('snyk', max_size=1000, persist=True)
 from .utils import sanitize_input, sanitize_package_name, sanitize_version, sanitize_file_path
 
 
-def get_installed_libraries():
-    output = subprocess.check_output(["pip", "freeze"]).decode()
+def get_installed_libraries() -> List[str]:
+    try:
+        output = subprocess.check_output(["pip", "freeze"], timeout=300).decode()
+    except subprocess.TimeoutExpired:
+        print("❌ Command 'pip freeze' timed out after 300 seconds.")
+        return []
     libraries = [line.strip() for line in output.splitlines() if "==" in line]
     # Sanitizar los nombres de las librerías
     sanitized_libs = []
@@ -173,7 +178,7 @@ def get_installed_libraries():
             sanitized_libs.append(sanitized_name)
     return sanitized_libs
 
-def scan_specific_libs(lib_list):
+def scan_specific_libs(lib_list: List[str]) -> Dict[str, Dict[str, Any]]:
     """Escanea una lista de librerías en formato nombre==version con validación robusta."""
     results = {}
 
@@ -192,7 +197,7 @@ def scan_specific_libs(lib_list):
 
     return results
 
-def scan_from_requirements(file_path):
+def scan_from_requirements(file_path: str) -> Dict[str, Dict[str, Any]]:
     # Validar la ruta del archivo sin destruir caracteres validos
     file_path = sanitize_file_path(file_path)
 
@@ -255,7 +260,7 @@ def scan_from_requirements(file_path):
     print(f"\n📊 Scan completed: {total_valid} libraries valid ✅ / {total_skipped} lines skipped ⚠️\n")
     return results
 
-def get_installed_version(package_name):
+def get_installed_version(package_name: str) -> str:
     # Sanitize package name
     package_name = sanitize_input(package_name)
     
@@ -263,15 +268,18 @@ def get_installed_version(package_name):
         # Validate that package name is safe
         if not package_name:
             return "unknown"
-        output = subprocess.check_output(["pip", "show", package_name]).decode()
+        output = subprocess.check_output(["pip", "show", package_name], timeout=300).decode()
         for line in output.splitlines():
             if line.startswith("Version:"):
                 return line.split(":", 1)[1].strip()
+    except subprocess.TimeoutExpired:
+        print(f"❌ Command 'pip show {package_name}' timed out after 300 seconds.")
+        return "unknown"
     except subprocess.CalledProcessError:
         return "unknown"
     return "unknown"
 
-def osv_vuln_check(lib, version):
+def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
     """Consult real vulnerabilities in OSV.dev for a library with cache."""
     # Create cache key
     cache_key = f"{lib}:{version}"
@@ -371,7 +379,7 @@ def osv_vuln_check(lib, version):
         }
 
 
-def nvd_vuln_check(lib, version, api_key=None):
+def nvd_vuln_check(lib: str, version: str, api_key: Optional[str] = None) -> Dict[str, Any]:
     """Consult real vulnerabilities in NVD for a library with cache."""
     # Create cache key
     cache_key = f"{lib}:{version}"
@@ -501,7 +509,7 @@ def nvd_vuln_check(lib, version, api_key=None):
         return result
 
 
-def snyk_vuln_check(lib, version, api_token=None):
+def snyk_vuln_check(lib: str, version: str, api_token: Optional[str] = None) -> Dict[str, Any]:
     """Consult real vulnerabilities in Snyk for a library with cache."""
     # Create cache key
     cache_key = f"{lib}:{version}"
@@ -587,7 +595,7 @@ def snyk_vuln_check(lib, version, api_token=None):
         # If no API key is provided, try to consult the public Snyk database
         return snyk_public_vuln_check(lib, version)
 
-def snyk_public_vuln_check(lib, version):
+def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
     """Consult real vulnerabilities in the public Snyk database using web scraping."""
     # Create cache key
     cache_key = f"{lib}:{version}:public"
@@ -833,7 +841,7 @@ def snyk_public_vuln_check(lib, version):
         return result
 
 
-def extract_severity(vuln_data):
+def extract_severity(vuln_data: Dict[str, Any]) -> str:
     """Extract the severity level if available."""
     severities = vuln_data.get("severity", [])
     if severities:
@@ -841,7 +849,7 @@ def extract_severity(vuln_data):
     return "UNKNOWN"
 
 
-def resolve_package_version(lib, version):
+def resolve_package_version(lib: str, version: str) -> str:
     """Resolves the version of a package using the same logic as vulnerability scanning."""
     # First try with OSV
     osv_result = osv_vuln_check(lib, version)
@@ -908,7 +916,7 @@ def resolve_package_version(lib, version):
     print(f"❌ Could not resolve the version for {lib}=={version}")
     return version
 
-def get_dependency_tree(lib_with_version):
+def get_dependency_tree(lib_with_version: str) -> List[str]:
     """Download the package and extract its dependencies (without installing it)."""
     if "==" not in lib_with_version:
         print("⚠️  The format must be name==version (e.g: django==3.0)")
@@ -939,7 +947,8 @@ def get_dependency_tree(lib_with_version):
             result = subprocess.run(
                 ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
                 capture_output=True,
-                text=True
+                text=True,
+                timeout=300
             )
             
             # If download fails, try to get dependencies from the latest version
@@ -952,7 +961,8 @@ def get_dependency_tree(lib_with_version):
                 latest_result = subprocess.run(
                     ["pip", "download", lib, "--no-deps", "-d", tmpdir],
                     capture_output=True,
-                    text=True
+                    text=True,
+                    timeout=300
                 )
                 
                 if latest_result.returncode != 0:
@@ -1016,7 +1026,7 @@ def get_dependency_tree(lib_with_version):
             print(f"❌ Error downloading the package: {e.stderr.decode()}")
             return []
 
-def get_resolved_dependency_tree(lib_with_version):
+def get_resolved_dependency_tree(lib_with_version: str) -> Dict[str, Dict[str, Any]]:
     """Gets the resolved dependency tree for a given package.
     
     This function uses the unified version resolution logic
@@ -1047,7 +1057,7 @@ def get_resolved_dependency_tree(lib_with_version):
         venv_path = os.path.join(tmpdir, "venv")
         report_path = os.path.join(tmpdir, "resolved.json")
 
-        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True)
+        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True, timeout=300)
         # Compatibilidad multiplataforma para la ruta de pip
         if os.name == "nt":  # Windows
             pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
@@ -1063,8 +1073,12 @@ def get_resolved_dependency_tree(lib_with_version):
             subprocess.run(
                 [pip_path, "install", package_spec, "--dry-run", "--report", report_path],
                 check=True,
-                capture_output=True
+                capture_output=True,
+                timeout=300
             )
+        except subprocess.TimeoutExpired:
+            print("❌ pip install --dry-run timed out after 300 seconds.")
+            return {}
         except subprocess.CalledProcessError as e:
             print("❌ pip error:", e.stderr.decode())
             return {}
@@ -1094,7 +1108,7 @@ def get_resolved_dependency_tree(lib_with_version):
 
         return resolved_deps
 
-def scan_vulns_from_resolved_tree(lib_with_version):
+def scan_vulns_from_resolved_tree(lib_with_version: str) -> Dict[str, Dict[str, Any]]:
     """Scans vulnerabilities in the resolved dependency tree for a given package.
     
     This function uses the unified version resolution logic
@@ -1125,7 +1139,7 @@ def scan_vulns_from_resolved_tree(lib_with_version):
         venv_path = os.path.join(tmpdir, "venv")
         report_path = os.path.join(tmpdir, "resolved.json")
 
-        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True)
+        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True, timeout=300)
         # Multiplatform pip path compatibility
         if os.name == "nt":  # Windows
             pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
@@ -1141,8 +1155,12 @@ def scan_vulns_from_resolved_tree(lib_with_version):
             subprocess.run(
                 [pip_path, "install", package_spec, "--dry-run", "--report", report_path],
                 check=True,
-                capture_output=True
+                capture_output=True,
+                timeout=300
             )
+        except subprocess.TimeoutExpired:
+            print("❌ pip install --dry-run timed out after 300 seconds.")
+            return {}
         except subprocess.CalledProcessError as e:
             print("❌ pip error:", e.stderr.decode())
             return {}
@@ -1181,7 +1199,7 @@ def scan_vulns_from_resolved_tree(lib_with_version):
     return {}
     # The resolved.json file is automatically deleted when exiting the with tempfile.TemporaryDirectory() block
 
-def extract_dependency_list(lib_with_version):
+def extract_dependency_list(lib_with_version: str) -> List[str]:
     """
     Returns the list of declared dependencies (unresolved) for a library.
     Uses the same reliable method as get_dependency_tree.
@@ -1212,7 +1230,8 @@ def extract_dependency_list(lib_with_version):
             result = subprocess.run(
                 ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
                 capture_output=True,
-                text=True
+                text=True,
+                timeout=300
             )
             
             if result.returncode != 0:

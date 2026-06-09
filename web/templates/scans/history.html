@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Scan History — VulnThree{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+        <h1 class="text-2xl font-bold text-white">Scan History</h1>
+    </div>
+
+    <!-- New Scan Form (analyst+ only) -->
+    {% if current_user.role in ('admin', 'analyst') %}
+    <div id="new-scan" class="bg-gray-800 rounded-lg border border-gray-700 p-6" x-data="{ scanType: 'single' }">
+        <h2 class="text-lg font-semibold text-white mb-4">
+            <i class="fas fa-plus-circle text-blue-400 mr-2"></i> New Scan
+        </h2>
+
+        <!-- Tab buttons -->
+        <div class="flex space-x-2 mb-4">
+            <button @click="scanType = 'single'"
+                    :class="scanType === 'single' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'"
+                    class="px-4 py-2 rounded-md text-sm font-medium transition">
+                Single Package
+            </button>
+            <button @click="scanType = 'requirements'"
+                    :class="scanType === 'requirements' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'"
+                    class="px-4 py-2 rounded-md text-sm font-medium transition">
+                Requirements File
+            </button>
+            <button @click="scanType = 'lambda'"
+                    :class="scanType === 'lambda' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'"
+                    class="px-4 py-2 rounded-md text-sm font-medium transition">
+                <i class="fab fa-aws mr-1"></i> Lambda Layer
+            </button>
+        </div>
+
+        <!-- Single package form -->
+        <form x-show="scanType === 'single'" x-cloak
+              hx-post="{{ url_for('scans.scan_single') }}"
+              hx-target="#scan-results"
+              hx-swap="innerHTML"
+              hx-headers='{"Content-Type": "application/json", "Accept": "application/json"}'
+              hx-ext="json-enc"
+              class="flex flex-col sm:flex-row gap-3">
+            <input type="text" name="package" placeholder="Package name (e.g. django)"
+                   class="flex-grow px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                   required>
+            <input type="text" name="version" placeholder="Version (optional)"
+                   class="sm:w-40 px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button type="submit"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md font-medium transition whitespace-nowrap">
+                <i class="fas fa-search mr-2"></i> Scan
+            </button>
+        </form>
+
+        <!-- Requirements form -->
+        <form x-show="scanType === 'requirements'" x-cloak
+              hx-post="{{ url_for('scans.scan_requirements') }}"
+              hx-target="#scan-results"
+              hx-swap="innerHTML"
+              hx-headers='{"Content-Type": "application/json", "Accept": "application/json"}'
+              hx-ext="json-enc"
+              class="space-y-3">
+            <textarea name="requirements" rows="5" placeholder="Paste your requirements.txt content here..."
+                      class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
+                      required></textarea>
+            <button type="submit"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md font-medium transition">
+                <i class="fas fa-search mr-2"></i> Scan Requirements
+            </button>
+        </form>
+
+        <!-- Lambda Layer upload form -->
+        <form x-show="scanType === 'lambda'" x-cloak
+              hx-post="{{ url_for('scans.scan_lambda_layer') }}"
+              hx-target="#scan-results"
+              hx-swap="innerHTML"
+              hx-encoding="multipart/form-data"
+              class="space-y-3">
+            <div class="border-2 border-dashed border-gray-600 rounded-lg p-6 text-center hover:border-blue-500 transition">
+                <i class="fab fa-aws text-3xl text-orange-400 mb-2"></i>
+                <p class="text-gray-300 text-sm mb-2">Upload a Lambda Layer ZIP file</p>
+                <p class="text-gray-500 text-xs mb-3">Packages will be extracted from python/lib/pythonX.X/site-packages/</p>
+                <input type="file" name="file" accept=".zip"
+                       class="w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-blue-600 file:text-white hover:file:bg-blue-700 file:cursor-pointer"
+                       required>
+            </div>
+            <button type="submit"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md font-medium transition">
+                <i class="fas fa-cloud-upload-alt mr-2"></i> Upload & Scan
+            </button>
+        </form>
+
+        <!-- Scan results area -->
+        <div id="scan-results" class="mt-4"></div>
+    </div>
+    {% endif %}
+
+    <!-- Scan History Table -->
+    <div class="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-700">
+            <h2 class="text-lg font-semibold text-white">All Scans</h2>
+            <p class="text-sm text-gray-400 mt-1">{{ pagination.total }} total scans</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="text-xs text-gray-400 uppercase bg-gray-900/50">
+                    <tr>
+                        <th class="px-5 py-3">ID</th>
+                        <th class="px-5 py-3">Type</th>
+                        <th class="px-5 py-3">Source</th>
+                        <th class="px-5 py-3">Status</th>
+                        <th class="px-5 py-3">Packages</th>
+                        <th class="px-5 py-3">Critical</th>
+                        <th class="px-5 py-3">High</th>
+                        <th class="px-5 py-3">Medium</th>
+                        <th class="px-5 py-3">Low</th>
+                        <th class="px-5 py-3">Total</th>
+                        <th class="px-5 py-3">Date</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-700">
+                    {% for scan in scans %}
+                    <tr class="hover:bg-gray-700/50 cursor-pointer" onclick="window.location='{{ url_for('scans.scan_detail', scan_id=scan.id) }}'">
+                        <td class="px-5 py-3 font-mono text-gray-300">#{{ scan.id }}</td>
+                        <td class="px-5 py-3">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
+                                {% if scan.scan_type == 'single' %}bg-blue-900/50 text-blue-300
+                                {% elif scan.scan_type == 'requirements' %}bg-purple-900/50 text-purple-300
+                                {% else %}bg-gray-700 text-gray-300{% endif %}">
+                                {{ scan.scan_type }}
+                            </span>
+                        </td>
+                        <td class="px-5 py-3 text-gray-400">{{ scan.source or '—' }}</td>
+                        <td class="px-5 py-3">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
+                                {% if scan.status == 'completed' %}bg-green-900/50 text-green-300
+                                {% elif scan.status == 'failed' %}bg-red-900/50 text-red-300
+                                {% elif scan.status == 'running' %}bg-yellow-900/50 text-yellow-300
+                                {% else %}bg-gray-700 text-gray-300{% endif %}">
+                                {{ scan.status }}
+                            </span>
+                        </td>
+                        <td class="px-5 py-3 text-gray-300">{{ scan.total_packages or 0 }}</td>
+                        <td class="px-5 py-3 text-red-400">{{ scan.critical_count or 0 }}</td>
+                        <td class="px-5 py-3 text-orange-400">{{ scan.high_count or 0 }}</td>
+                        <td class="px-5 py-3 text-yellow-400">{{ scan.medium_count or 0 }}</td>
+                        <td class="px-5 py-3 text-blue-400">{{ scan.low_count or 0 }}</td>
+                        <td class="px-5 py-3 font-semibold {% if scan.total_vulnerabilities %}text-red-400{% else %}text-green-400{% endif %}">
+                            {{ scan.total_vulnerabilities or 0 }}
+                        </td>
+                        <td class="px-5 py-3 text-gray-400 whitespace-nowrap">
+                            {{ scan.created_at.strftime('%Y-%m-%d %H:%M') if scan.created_at else '—' }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="11" class="px-5 py-8 text-center text-gray-500">
+                            No scans found. Start by running a scan above.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if pagination.pages > 1 %}
+        <div class="px-5 py-4 border-t border-gray-700 flex items-center justify-between">
+            <div class="text-sm text-gray-400">
+                Page {{ pagination.page }} of {{ pagination.pages }}
+            </div>
+            <div class="flex space-x-2">
+                {% if pagination.has_prev %}
+                <a href="{{ url_for('scans.scan_history', page=pagination.page - 1) }}"
+                   class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-md text-sm transition">
+                    <i class="fas fa-chevron-left mr-1"></i> Previous
+                </a>
+                {% endif %}
+                {% if pagination.has_next %}
+                <a href="{{ url_for('scans.scan_history', page=pagination.page + 1) }}"
+                   class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-md text-sm transition">
+                    Next <i class="fas fa-chevron-right ml-1"></i>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

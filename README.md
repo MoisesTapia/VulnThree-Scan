@@ -2,377 +2,199 @@
 
 # 🔍 vulnthree
 
-`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID. Additionally, it now includes a web interface with user authentication for easier access to vulnerability scanning.
+`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID. It also includes a web interface with user authentication.
 
 ## 🚀 Installation
 
-### Option 1: Local Installation
+### Local Installation
 
-Clone the repository and make sure you are using Python 3.8+:
+Clone the repository and use Python 3.8+:
 
 ```bash
 git clone https://github.com/MoisesTapia/VulnThree-Scan.git
 cd VulnThree-Scan
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Web Interface Setup
-
-To use the web interface, you'll need to initialize the database:
+### Docker
 
 ```bash
-python web/init_db.py
-```
-
-This will create a `users.db` SQLite database file with the necessary tables for user authentication.
-
-### Option 2: Using Docker
-
-Build the Docker image:
-
-```bash
-docker build -t vulnthree-scan .
-```
-
-Or pull the latest version from GitHub Container Registry (if available):
-
-```bash
-docker pull ghcr.io/moisestapia/vulnthree-scan:latest
-```
-
-## 🐳 Using with Docker
-
-### 🔒 Security Considerations
-
-The Docker image follows security best practices:
-- Runs as non-root user by default
-- Uses a minimal distroless base image
-- Implements strict file permissions
-- No shell or unnecessary tools in the runtime environment
-
-### Web Interface
-
-The Docker image also includes the web interface with authentication. To access it, you need to expose port 5000:
-
-```bash
-docker run --rm -p 5000:5000 vulnthree-scan-web
-```
-
-Then visit `http://localhost:5000` in your browser to access the web interface.
-
-### 🔄 Getting the Image
-
-```bash
-# Build CLI locally (from the project directory)
+# CLI
 docker build -t vulnthree-scan .
 
-# Build Web Interface locally (from the project directory)
+# Web interface
 docker build -f Dockerfile.web -t vulnthree-scan-web .
-
-# Or pull the latest version from GitHub Container Registry (if available)
-docker pull ghcr.io/moisestapia/vulnthree-scan:latest
 ```
 
-### 📋 Basic Usage Examples
+## ⚡ Quick Start
 
-#### Scan a Single Library
 ```bash
-docker run --rm \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl flask==2.0.0
+# Activate virtualenv
+source .venv/bin/activate
+
+# Scan a library
+python cli/main.py -sl flask==2.0.0
+
+# Scan from requirements.txt
+python cli/main.py -sr requirements.txt
+
+# Show help
+python cli/main.py -h
 ```
 
-#### Scan a requirements.txt File
-```bash
-# Make sure requirements.txt is in the current directory
-docker run --rm \
-  -v $(pwd):/app \
-  vulnthree-scan -sr requirements.txt
-```
+## 🔐 API Keys (Optional)
 
-#### Specify Custom Output Directory
-```bash
-mkdir -p ./results
-docker run --rm \
-  -v $(pwd)/results:/app/reports \
-  vulnthree-scan -sl django==3.2 -o json
-```
-
-#### Access Web Interface
-```bash
-docker run --rm -p 5000:5000 vulnthree-scan-web
-```
-Then visit `http://localhost:5000` in your browser.
-
-### 🔑 Using Environment Variables
-
-#### Configure API Keys
-```bash
-docker run --rm \
-  -e NVD_API_KEY=your_nvd_key \
-  -e SNYK_API_KEY=your_snyk_key \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl requests==2.28.0
-```
-
-#### Use a .env File
-```bash
-echo "NVD_API_KEY=your_nvd_key" > .env
-echo "SNYK_API_KEY=your_snyk_key" >> .env
-
-docker run --rm \
-  --env-file .env \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl requests==2.28.0
-```
-
-### 🏷️ Available Tags
-
-- `latest` - Latest stable version (default)
-- `slim` - Smaller image with minimal dependencies
-- `dev` - Development version with additional tools
-
-### 🛠️ Advanced Usage
-
-#### Generate Dependency Diagram
-```bash
-docker run --rm \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl django==3.2 -d
-```
-
-#### Scan with Multiple Output Formats
-```bash
-docker run --rm \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl flask==2.0.0 -o json -o html
-```
-
-#### Use a Corporate Proxy
-```bash
-docker run --rm \
-  -e http_proxy=http://proxy.corp.com:8080 \
-  -e https_proxy=http://proxy.corp.com:8080 \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl requests==2.28.0
-```
-
-### 🔍 Troubleshooting
-
-#### Check Installed Version
-```bash
-docker run --rm vulnthree-scan --version
-```
-
-#### Check Dependencies
-```bash
-docker run --rm vulnthree-scan -dt django==3.2
-```
-
-#### Run in Debug Mode
-```bash
-docker run --rm -e DEBUG=1 vulnthree-scan -sl flask==2.0.0 -v
-```
-
-## 🧪 Complete Command Reference
-
-### 🔍 Scanning Commands
-
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-sl SCAN_LIB`, `--scan-lib SCAN_LIB` | Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sl flask==2.0 django==3.0` |
-| `-sr SCAN_REQ`, `--scan-req SCAN_REQ` | Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sr requirements.txt` |
-| `--scan` | Scan vulnerabilities in resolved dependencies (to be used with --resolved-tree) | `python3 vulnthree.py -rt flask==2.0 --scan` |
-
-### 🔐 API Integration
-
-VulnThree-Scan now integrates with multiple vulnerability databases:
-
-1. **OSV.dev** (default) - Open Source Vulnerabilities database
-2. **NVD** (National Vulnerability Database) - Requires API key in `.env` file
-3. **Snyk** - Requires API key in `.env` file
-
-To use NVD and Snyk integrations, add your API keys to the `.env` file:
+Create a `.env` file in the project root:
 
 ```bash
 NVD_API_KEY=your_nvd_api_key_here
 SNYK_API_KEY=your_snyk_api_key_here
+OPENAI_API_KEY=your_openai_api_key_here
 ```
 
-When API keys are provided, VulnThree-Scan will automatically query all three databases for comprehensive vulnerability coverage.
+- OSV.dev works without API key (default, always active)
+- NVD works without key but with rate limiting (6s delay vs 0.6s with key)
+- Snyk public database works without key; full API requires key
 
-### 📚 Dependency Analysis Commands
+## 🧪 CLI Command Reference
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-dt DEPENDENCY_TREE`, `--dependency-tree DEPENDENCY_TREE` | Displays declared dependencies of multiple libraries | `python3 vulnthree.py -dt flask==2.0 urllib3==1.23` |
-| `-rt RESOLVED_TREE`, `--resolved-tree RESOLVED_TREE` | Resolves and prints final dependencies of multiple libraries | `python3 vulnthree.py -rt flask==2.0 urllib3==1.23` |
+All commands are executed as `python cli/main.py [options]`.
 
-### 📋 License Analysis Commands
+### Scanning
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `--check-licenses` | Analyalyze software licenses of dependencies for compliance | `python3 vulnthree.py --check-licenses -sl flask==2.0` |
-| `--check-licenses-file CHECK_LICENSES_FILE` | Analyze software licenses from a requirements file | `python3 vulnthree.py --check-licenses-file requirements.txt` |
-| `--check-licenses-pk CHECK_LICENSES_PK` | Analyze software licenses by fetching directly from PyPI (supports version specification) | `python3 vulnthree.py --check-licenses-pk flask==2.0.0` |
+| Flag | Description |
+|------|-------------|
+| `-sl`, `--scan-lib` | Scan one or more libraries (format: `name==version`) |
+| `-sr`, `--scan-req` | Scan a requirements.txt file |
+| `--scan` | Scan vulnerabilities in resolved dependencies (use with `-rt`) |
 
-### 📊 Visualization Commands
+### Dependency Analysis
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-d`, `--diagram-three` | Generate a diagram with library and dependencies using multiple vulnerability databases | `python3 vulnthree.py -sl flask==2.0 -d` |
-| `-dv`, `--diagram-vuln-three` | Generate a diagram with library, dependencies and its vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -dv` |
+| Flag | Description |
+|------|-------------|
+| `-dt`, `--dependency-tree` | Show declared dependencies of libraries |
+| `-rt`, `--resolved-tree` | Resolve and show final pinned dependencies |
 
-### 📄 Report Generation Commands
+### Visualization
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-o`, `--output` | Enables report generation in JSON format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -o` |
-| `-cdx`, `--cyclonedx` | Generates report in CycloneDX format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -cdx` |
-| `-spdx`, `--spdx` | Generates report in SPDX format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -spdx` |
-| `-swid`, `--swid` | Generates report in SWID format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -swid` |
-| `-oa`, `--output-all` | Generates all output formats | `python3 vulnthree.py -sl flask==2.0 -oa` |
+| Flag | Description |
+|------|-------------|
+| `-d`, `--diagram-three` | Generate PNG dependency diagram (requires graphviz) |
+| `-dv`, `--diagram-vuln-three` | Generate interactive HTML diagram with vulnerabilities |
 
-### 🤖 AI Analysis Commands
+### Report Formats
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-gpt`, `--check-gpt` | Analyze the results with ChatGPT | `python3 vulnthree.py -sl flask==2.0 --check-gpt` |
-| `-token GPT_TOKEN`, `--gpt-token GPT_TOKEN` | OpenAI API Token | `python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>` |
+| Flag | Description |
+|------|-------------|
+| `-o`, `--output` | Generate JSON report |
+| `-cdx`, `--cyclonedx` | Generate CycloneDX report |
+| `-spdx`, `--spdx` | Generate SPDX report |
+| `-swid`, `--swid` | Generate SWID XML report |
+| `-oa`, `--output-all` | Generate all formats at once |
 
-### 🆘 Help Command
+### License Analysis
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-h`, `--help` | Show help message and exit | `python3 vulnthree.py -h` |
+| Flag | Description |
+|------|-------------|
+| `--check-licenses` | Analyze licenses of installed packages |
+| `--check-licenses-file FILE` | Analyze licenses from a requirements file |
+| `--check-licenses-pk PKG [PKG ...]` | Analyze licenses fetching directly from PyPI |
+
+### AI Analysis
+
+| Flag | Description |
+|------|-------------|
+| `-gpt`, `--check-gpt` | Analyze results with ChatGPT |
+| `-token`, `--gpt-token` | Provide OpenAI API token (or use `.env`) |
 
 ## 📋 Usage Examples
 
-### Basic library scanning
+See [docs/examples.md](docs/examples.md) for a complete list of command combinations.
+
+### Basic scan
 ```bash
-python3 vulnthree.py -sl flask==2.0 django==3.0
+python cli/main.py -sl flask==2.0.0 django==3.2.0
 ```
 
-### Scan from requirements file
+### Scan + all report formats
 ```bash
-python3 vulnthree.py -sr requirements.txt
+python cli/main.py -sl flask==2.0.0 requests==2.25.0 -oa
 ```
 
-### Resolve dependencies and scan for vulnerabilities
+### Resolve dependency tree + scan vulnerabilities
 ```bash
-python3 vulnthree.py -rt flask==2.0 urllib3==1.23 --scan
+python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan
 ```
 
-### Generate all report formats
+### Resolve tree + scan + export all formats
 ```bash
-python3 vulnthree.py -sl flask==2.0 -oa
+python cli/main.py -rt flask==2.0.0 --scan -oa
 ```
 
-### Generate vulnerability diagram
+### Generate interactive vulnerability diagram
 ```bash
-python3 vulnthree.py -sl flask==2.0 -dv
+python cli/main.py -sl flask==2.0.0 django==3.2.0 -dv
 ```
 
-### Analyze vulnerabilities with ChatGPT
+### Generate dependency diagram (PNG)
 ```bash
-python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>
+python cli/main.py -sl flask==2.0.0 -d
 ```
 
-### Check software licenses for compliance
+### Check licenses from PyPI
 ```bash
-python3 vulnthree.py --check-licenses -sl flask==2.0
+python cli/main.py --check-licenses-pk flask==2.0.0 requests
 ```
 
-### Check licenses from requirements file
+### Scan from requirements + vulnerability diagram
 ```bash
-python3 vulnthree.py --check-licenses-file requirements.txt
+python cli/main.py -sr requirements.txt -dv
 ```
 
-### Check licenses directly from PyPI
+### AI analysis with ChatGPT
 ```bash
-# Check latest version
-python3 vulnthree.py --check-licenses-pk flask
-
-# Check specific version
-python3 vulnthree.py --check-licenses-pk flask==2.0.0
-```
-
-### Use environment variable for API token
-Create a `.env` file with:
-```
-OPENAI_API_KEY=your_openai_token
-```
-
-Then run:
-```bash
-python3 vulnthree.py -sl flask==2.0 --check-gpt
+python cli/main.py -sl flask==2.0.0 -gpt
 ```
 
 ## 🌐 Web Interface
 
-VulnThree-Scan now includes a comprehensive web interface with user authentication for easier access to vulnerability scanning and license analysis.
-
-### Starting the Web Server
-
-To start the web interface locally:
-
 ```bash
+# Initialize user database
+python web/init_db.py
+
+# Start the web server
 python web/app.py
 ```
 
-Then visit `http://localhost:5000` in your browser.
+Visit `http://localhost:5000`. Features:
+- User authentication (register/login)
+- Package scanning with multi-database results
+- Requirements.txt scanning
+- Responsive UI with Bootstrap 5
 
-### User Authentication
+See [docs/web-interface.md](docs/web-interface.md) for details.
 
-The web interface requires user authentication:
+## 🐳 Docker Usage
 
-1. **Register**: Create a new account at `http://localhost:5000/register`
-2. **Login**: Sign in at `http://localhost:5000/login`
-3. **Scan**: After logging in, you can scan packages or requirements.txt files
-4. **Logout**: End your session at any time using the logout button
+See [docs/docker.md](docs/docker.md) for Docker-specific instructions and examples.
 
-### Web Interface Features
+## 📖 Documentation
 
-- **User Authentication**: Secure login and registration system with password hashing
-- **Package Scanning**: Scan individual packages with optional version specification
-- **Requirements.txt Scanning**: Scan all dependencies from a requirements.txt file
-- **License Analysis**: Analyze software licenses of dependencies for compliance (CLI parity feature coming soon to web interface)
-- **Results Display**: Clear visualization of vulnerabilities with severity levels
-- **Multiple Database Integration**: Results from OSV, NVD, and Snyk (when configured)
-- **Responsive Design**: Works on desktop and mobile devices
-- **Modern UI**: Professional interface with Bootstrap 5 and custom styling
-- **Visual Branding**: Project logo displayed prominently in the interface
+| Document | Description |
+|----------|-------------|
+| [docs/examples.md](docs/examples.md) | All CLI command combinations |
+| [docs/docker.md](docs/docker.md) | Docker usage and deployment |
+| [docs/web-interface.md](docs/web-interface.md) | Web interface setup and API |
+| [docs/vulnerability-databases.md](docs/vulnerability-databases.md) | Database integrations (OSV, NVD, Snyk) |
 
-### Web API Endpoints
+## ⚠️ Troubleshooting
 
-- `GET /` - Home page (requires authentication)
-- `GET /login` - Login page
-- `POST /login` - Authenticate user
-- `GET /register` - Registration page
-- `POST /register` - Create new user
-- `GET /logout` - Logout user
-- `POST /api/scan` - Scan a single package
-- `POST /api/scan-requirements` - Scan from requirements.txt content
-
-## ⚠️ Common errors
-
-- **Quota exceeded**:
-  ```
-  ⚠️ Your OpenAI quota is exceeded or inactive. Check: https://platform.openai.com/account/usage
-  ```
-
-- **Rate limit exceeded**:
-  ```
-  ⚠️ Rate limit reached. Try again later or upgrade your plan.
-  ```
-
-> Visit [platform.openai.com/account/usage](https://platform.openai.com/account/usage) to check your API usage or billing limits.
-
-### Web Interface Issues
-
-- **Database not initialized**: Run `python web/init_db.py` to create the user database
-- **Port already in use**: Change the port in `web/app.py` or stop the process using port 5000
-- **Authentication errors**: Clear browser cookies and try logging in again
+- `ModuleNotFoundError: No module named 'core'` → Make sure you run from the project root: `python cli/main.py`
+- `OpenAI quota exceeded` → Check [platform.openai.com/account/usage](https://platform.openai.com/account/usage)
+- `Database not initialized` → Run `python web/init_db.py`
+- Graphviz not found for `-d` → Install with `brew install graphviz` (macOS) or `apt install graphviz` (Linux)
 
 ## 👨‍💻 Author
 

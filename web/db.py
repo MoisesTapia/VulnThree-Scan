@@ -20,11 +20,6 @@ class Database:
                 )
             ''')
             conn.commit()
-            
-            # Create default admin user if no users exist
-            cursor.execute('SELECT COUNT(*) FROM users')
-            if cursor.fetchone()[0] == 0:
-                self.create_user('admin', 'admin123')
     
     def hash_password(self, password):
         """Hash a password for storing"""

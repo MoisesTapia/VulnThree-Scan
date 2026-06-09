@@ -1,14 +1,265 @@
 import sys
 import os
 import argparse
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 from core import scanner, formatter, analyzer, diagram
-from core.utils import get_resolved_dependencies_list
+from core.utils import get_resolved_dependencies_list, generate_html_from_diagram_data, generate_dependency_diagram
 from core.vulnerability_scanner import scan_multiple_libraries
 from core.multi_db_formatter import mostrar_resumen_breve, mostrar_resultados_detallados
 from dotenv import load_dotenv
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+def _detect_ci_environment():
+    """Detect CI environment and return metadata dict, or None if not in CI."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        return {
+            "ci": "github_actions",
+            "branch": os.environ.get("GITHUB_REF_NAME", ""),
+            "commit": os.environ.get("GITHUB_SHA", ""),
+            "repository": os.environ.get("GITHUB_REPOSITORY", ""),
+            "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+        }
+    if os.environ.get("CODEBUILD_BUILD_ID"):
+        return {
+            "ci": "codebuild",
+            "build_id": os.environ.get("CODEBUILD_BUILD_ID", ""),
+            "branch": os.environ.get("CODEBUILD_WEBHOOK_HEAD_REF", ""),
+            "commit": os.environ.get("CODEBUILD_RESOLVED_SOURCE_VERSION", ""),
+        }
+    if os.environ.get("GITLAB_CI"):
+        return {
+            "ci": "gitlab",
+            "branch": os.environ.get("CI_COMMIT_BRANCH", ""),
+            "commit": os.environ.get("CI_COMMIT_SHA", ""),
+            "pipeline_id": os.environ.get("CI_PIPELINE_ID", ""),
+            "project": os.environ.get("CI_PROJECT_PATH", ""),
+        }
+    if os.environ.get("CI"):
+        return {"ci": "generic"}
+    return None
+
+
+def _results_to_push_payload(results):
+    """Convert multi-source scan results to the flat list format expected by the push API."""
+    payload_results = []
+    packages_input_parts = []
+
+    for lib_name, lib_data in results.items():
+        version = lib_data.get("version", "unknown")
+        packages_input_parts.append(
+            f"{lib_name}=={version}" if version != "unknown" else lib_name
+        )
+        sources = lib_data.get("sources", {})
+        for source_name, source_data in sources.items():
+            if "error" in source_data:
+                continue
+            vulns = source_data.get("vulnerabilities", [])
+            for vuln in vulns:
+                severity_raw = vuln.get("severity")
+                # Normalize severity to string
+                severity = _normalize_severity_cli(severity_raw)
+                cvss = _extract_cvss_cli(severity_raw)
+
+                payload_results.append({
+                    "package_name": lib_name,
+                    "package_version": version,
+                    "source": source_name,
+                    "vuln_id": vuln.get("id") or vuln.get("title", "unknown"),
+                    "severity": severity,
+                    "cvss_score": cvss,
+                    "summary": vuln.get("summary") or vuln.get("description", ""),
+                    "details": vuln,
+                })
+
+    return payload_results, "\n".join(packages_input_parts)
+
+
+def _normalize_severity_cli(severity_value):
+    """Normalize severity to standard string for CLI push."""
+    if severity_value is None:
+        return "unknown"
+    if isinstance(severity_value, dict):
+        score = severity_value.get("score")
+        if isinstance(score, str):
+            s = score.lower()
+            if s in ("critical", "high", "medium", "low"):
+                return s
+            try:
+                score = float(score)
+            except (ValueError, TypeError):
+                return s if s else "unknown"
+        if isinstance(score, (int, float)):
+            if score >= 9.0:
+                return "critical"
+            elif score >= 7.0:
+                return "high"
+            elif score >= 4.0:
+                return "medium"
+            elif score > 0:
+                return "low"
+        return "unknown"
+    if isinstance(severity_value, list):
+        for item in severity_value:
+            if isinstance(item, dict):
+                return _normalize_severity_cli(item)
+        return "unknown"
+    if isinstance(severity_value, str):
+        s = severity_value.lower()
+        if s in ("critical", "high", "medium", "low"):
+            return s
+        try:
+            return _normalize_severity_cli({"score": float(s)})
+        except (ValueError, TypeError):
+            return "unknown"
+    return "unknown"
+
+
+def _extract_cvss_cli(severity_value):
+    """Extract numeric CVSS score from severity data."""
+    if isinstance(severity_value, dict):
+        score = severity_value.get("score")
+        if isinstance(score, (int, float)):
+            return float(score)
+        if isinstance(score, str):
+            try:
+                return float(score)
+            except (ValueError, TypeError):
+                return None
+    if isinstance(severity_value, list):
+        for item in severity_value:
+            if isinstance(item, dict):
+                result = _extract_cvss_cli(item)
+                if result is not None:
+                    return result
+    return None
+
+
+def _generate_ci_reports(args, results):
+    """Generate JUnit XML and/or SARIF reports if flags are set."""
+    if not results:
+        return
+
+    # Build scan_data in the format expected by report generators
+    scan_data = _build_scan_data_for_reports(results)
+
+    if args.junit_xml:
+        try:
+            sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+            from web.reports.junit_generator import generate_junit_report
+            content = generate_junit_report(scan_data)
+            with open(args.junit_xml, "w") as f:
+                f.write(content)
+            print(f"JUnit XML report written to: {args.junit_xml}")
+        except Exception as e:
+            print(f"Error generating JUnit XML report: {e}", file=sys.stderr)
+
+    if args.sarif:
+        try:
+            sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+            from web.reports.sarif_generator import generate_sarif_report
+            content = generate_sarif_report(scan_data)
+            with open(args.sarif, "w") as f:
+                f.write(content)
+            print(f"SARIF report written to: {args.sarif}")
+        except Exception as e:
+            print(f"Error generating SARIF report: {e}", file=sys.stderr)
+
+
+def _build_scan_data_for_reports(results):
+    """Convert multi-source scan results to the flat scan_data format used by generators."""
+    flat_results = []
+    for lib_name, lib_data in results.items():
+        version = lib_data.get("version", "unknown")
+        sources = lib_data.get("sources", {})
+        for source_name, source_data in sources.items():
+            if "error" in source_data:
+                continue
+            vulns = source_data.get("vulnerabilities", [])
+            for vuln in vulns:
+                severity_raw = vuln.get("severity")
+                severity = _normalize_severity_cli(severity_raw)
+                cvss = _extract_cvss_cli(severity_raw)
+                flat_results.append({
+                    "package_name": lib_name,
+                    "package_version": version,
+                    "source": source_name,
+                    "vuln_id": vuln.get("id") or vuln.get("title", "unknown"),
+                    "severity": severity,
+                    "cvss_score": cvss,
+                    "summary": vuln.get("summary") or vuln.get("description", ""),
+                    "details": vuln,
+                })
+
+    return {
+        "scan_id": 0,
+        "scan_type": "cli",
+        "status": "completed",
+        "total_packages": len(results),
+        "total_vulnerabilities": len(flat_results),
+        "results": flat_results,
+    }
+
+
+def _push_to_portal(args, results):
+    """Push scan results to the VulnThree portal if --push is specified."""
+    if not args.push:
+        return
+
+    import json
+    try:
+        import urllib.request
+        import urllib.error
+    except ImportError:
+        print("Error: urllib not available.", file=sys.stderr)
+        sys.exit(1)
+
+    api_token = args.api_token or os.environ.get("VULNTHREE_API_TOKEN")
+    if not api_token:
+        print(
+            "Error: API token required for push. Use --api-token or set VULNTHREE_API_TOKEN env var.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    portal_url = args.push.rstrip("/")
+    push_url = f"{portal_url}/api/v1/scans/push"
+
+    payload_results, packages_input = _results_to_push_payload(results)
+    ci_metadata = _detect_ci_environment()
+
+    body = {
+        "packages_input": packages_input,
+        "results": payload_results,
+    }
+    if ci_metadata:
+        body["ci_metadata"] = ci_metadata
+
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        push_url,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_token}",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req) as response:
+            resp_data = json.loads(response.read().decode("utf-8"))
+            scan_id = resp_data.get("id")
+            scan_url = f"{portal_url}/scans/{scan_id}" if scan_id else portal_url
+            print(f"Scan results pushed successfully. View at: {scan_url}")
+    except urllib.error.HTTPError as e:
+        error_body = e.read().decode("utf-8") if e.fp else ""
+        print(f"Error pushing to portal (HTTP {e.code}): {error_body}", file=sys.stderr)
+        sys.exit(1)
+    except urllib.error.URLError as e:
+        print(f"Error connecting to portal: {e.reason}", file=sys.stderr)
+        sys.exit(1)
 
 def main():
     load_dotenv()
@@ -44,6 +295,12 @@ def main():
     parser.add_argument("-spdx", "--spdx", action="store_true", help="Generates report in SPDX format.")
     parser.add_argument("-swid", "--swid", action="store_true", help="Generates report in SWID format.")
     parser.add_argument("-oa", "--output-all", action="store_true", help="Generates all output formats.")
+
+    # Portal push / CI integration
+    parser.add_argument("--push", metavar="URL", help="Push scan results to VulnThree portal (e.g. http://localhost:5000).")
+    parser.add_argument("--api-token", help="API token for portal authentication (also reads VULNTHREE_API_TOKEN env).")
+    parser.add_argument("--junit-xml", metavar="FILE", help="Generate JUnit XML report at the given path.")
+    parser.add_argument("--sarif", metavar="FILE", help="Generate SARIF v2.1.0 report at the given path.")
 
     # ChatGPT Analysis
     parser.add_argument("-gpt", "--check-gpt", action="store_true", help="Analyze the results with ChatGPT.")
@@ -165,7 +422,7 @@ def main():
         if args.diagram_three:
             for lib in args.dependency_tree:
                 print(f"Generating diagram for {lib}...")
-                utils.generate_dependency_diagram(lib)
+                generate_dependency_diagram(lib)
         return
     
     # Resolved tree
@@ -263,11 +520,15 @@ def main():
         # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
             print("Generating interactive vulnerability diagram in HTML...")
-            utils.generate_html_from_diagram_data(results)
+            generate_html_from_diagram_data(results)
             return
         
         # Show detailed results in table
         mostrar_resultados_detallados(results)
+
+        # CI report generation and portal push
+        _generate_ci_reports(args, results)
+        _push_to_portal(args, results)
         return
 
     # Scan requirements.txt file
@@ -278,7 +539,7 @@ def main():
         # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
             print("Generating interactive vulnerability diagram in HTML...")
-            utils.generate_html_from_diagram_data(results)
+            generate_html_from_diagram_data(results)
             return
 
     else:
@@ -307,6 +568,10 @@ def main():
             print("OpenAI token not provided.")
             return
         analyzer.analyze_with_gpt(results, token)
+
+    # CI report generation and portal push
+    _generate_ci_reports(args, results)
+    _push_to_portal(args, results)
 
 
 if __name__ == "__main__":

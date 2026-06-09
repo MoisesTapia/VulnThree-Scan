@@ -1,102 +1,64 @@
-# Dockerfile.web - Multistage Dockerfile for VulnThree-Scan Web Interface
+# ============================================================
+# VulnThree Web Portal - Multi-stage Dockerfile
+# ============================================================
 
-# Stage 1: Build the application
-FROM --platform=linux/amd64 python:3.11-slim@sha256:2e0f8f5c9a2c3c8c8e9c8c1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f as builder
+# Stage 1: Install dependencies
+FROM python:3.11-slim AS builder
 
-# Add security updates and required build tools
 RUN apt-get update && \
-    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends gcc python3-dev libpq-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+COPY requirements.txt .
+
+RUN python -m venv /app/venv && \
+    /app/venv/bin/pip install --no-cache-dir --upgrade pip && \
+    /app/venv/bin/pip install --no-cache-dir -r requirements.txt && \
+    /app/venv/bin/pip install --no-cache-dir gunicorn
+
+# Stage 2: Runtime image
+FROM python:3.11-slim AS runtime
+
+RUN rm -rf /var/lib/apt/lists/* && \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
-    gcc \
-    python3-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && apt-get clean
+        graphviz \
+        libpq5 \
+        libpango-1.0-0 \
+        libpangocairo-1.0-0 \
+        libgdk-pixbuf-2.0-0 \
+        libffi-dev \
+        shared-mime-info && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd -r vulnuser && \
+    useradd -r -g vulnuser -d /app -s /sbin/nologin vulnuser
 
-WORKDIR /app
-
-# Set up a dedicated user for building
-RUN groupadd -r builder && \
-    useradd -r -g builder -d /app builder && \
-    chown -R builder:builder /app
-
-# Switch to non-root user for build
-USER builder
-
-# Copy only the necessary files for installing dependencies
-COPY --chown=builder:builder requirements*.txt ./
-
-# Install dependencies in a virtual environment
-RUN python -m venv /home/builder/venv
-ENV PATH="/home/builder/venv/bin:$PATH"
-
-# Install Python dependencies with security best practices
-RUN pip install --no-cache-dir \
-    --disable-pip-version-check \
-    --no-warn-script-location \
-    -r requirements.txt && \
-    # Clean pip cache
-    find /home/builder/.cache/pip -type f -a \( -name '*.pyc' -o -name '*.pyo' \) -delete
-
-# Copy the rest of the application
-COPY --chown=builder:builder . .
-
-# Stage 2: Create the runtime image
-FROM --platform=linux/amd64 gcr.io/distroless/python311-debian12@sha256:2e0f8f5c9a2c3c8c8e9c8c1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1
-
-# Set security-related environment variables
-ENV \
-    # Python settings
-    PYTHONDONTWRITEBYTECODE=1 \
+ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONFAULTHANDLER=1 \
-    # Pip settings
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    # Security
-    DEBIAN_FRONTEND=noninteractive \
-    # Path
-    PATH="/home/vulnuser/.local/bin:$PATH" \
-    # Flask settings
-    FLASK_APP=web/app.py \
+    PATH="/app/venv/bin:$PATH" \
+    FLASK_APP="web:create_app()" \
     FLASK_ENV=production
 
-# Create a non-root user with a fixed UID/GID for better security
-RUN ["busybox", "sh", "-c", "\
-    addgroup --system --gid 10001 vulngroup && \
-    adduser --system --uid 10000 --ingroup vulngroup --no-create-home vulnuser && \
-    mkdir -p /app/reports && \
-    mkdir -p /app/web && \
-    chown -R vulnuser:vulngroup /app/reports && \
-    chown -R vulnuser:vulngroup /app/web"
-
-# Copy only the necessary files from builder
-COPY --from=builder --chown=vulnuser:vulngroup /home/builder/venv /home/vulnuser/venv
-COPY --from=builder --chown=vulnuser:vulngroup /app /app
-
-# Set secure directory permissions
-RUN ["busybox", "sh", "-c", "\
-    chmod -R 750 /app && \
-    chmod -R 750 /home/vulnuser/venv && \
-    find /app -type d -exec chmod 550 {} \; && \
-    find /app -type f -exec chmod 440 {} \; && \
-    chmod 550 /app/web/app.py" ]
-
-# Drop all capabilities except those needed
-RUN ["busybox", "setpriv", "--init-groups", "--reset-env", "--reuid", "10000", "--regid", "10001", ":", "busybox", "true"]
-
-# Set the working directory and switch to non-root user
 WORKDIR /app
-USER vulnuser:vulngroup
 
-# Expose the port for the web interface
-EXPOSE 5000
+# Copy virtualenv from builder (created at /app/venv so shebangs match)
+COPY --from=builder /app/venv /app/venv
 
-# Set the entrypoint and default command for the web interface
-ENTRYPOINT ["python", "-B", "web/app.py"]
+# Copy application code
+COPY --chown=vulnuser:vulnuser core/ ./core/
+COPY --chown=vulnuser:vulnuser cli/ ./cli/
+COPY --chown=vulnuser:vulnuser web/ ./web/
+COPY --chown=vulnuser:vulnuser migrations/ ./migrations/
+COPY --chown=vulnuser:vulnuser entrypoint.sh ./entrypoint.sh
 
-# Default command (can be overridden)
-CMD ["--host=0.0.0.0"]
+RUN chmod +x /app/entrypoint.sh && \
+    mkdir -p /app/reports && \
+    chown -R vulnuser:vulnuser /app
 
-# Security scan (trivy, etc.) can be added in CI/CD
-# HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-#   CMD ["python", "-c", "import requests; requests.get('http://localhost:5000/health')"]
+USER vulnuser
+
+EXPOSE 8080
+
+ENTRYPOINT ["./entrypoint.sh"]

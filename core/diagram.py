@@ -2,22 +2,7 @@ from graphviz import Digraph
 import os
 import re
 
-def generate_consistent_filename(base_name, extension, output_dir="reports"):
-    """Generates a consistent filename for all reports."""
-    # Sanitizar el nombre base
-    safe_base_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', base_name)[:50]
-    # Remover dobles guiones bajos
-    safe_base_name = re.sub(r'_+', '_', safe_base_name)
-    # Remover guiones bajos al inicio o final
-    safe_base_name = safe_base_name.strip('_')
-    
-    # Si el nombre queda vacío, usar un nombre por defecto
-    if not safe_base_name:
-        safe_base_name = "vulnthree_diagram"
-    
-    # Generar el nombre de archivo completo
-    filename = f"{safe_base_name}.{extension}"
-    return os.path.join(output_dir, filename)
+from core.formatter import generate_consistent_filename
 
 def generar_diagrama_dependencias(lib, dependencies, output_dir="reports"):
     # Verificar si el directorio de salida existe, si no, crearlo
