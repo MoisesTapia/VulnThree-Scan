@@ -205,7 +205,12 @@ def login():
         _reset_failed_attempts(user)
         login_user(user)
         audit_log("login", f"username={username}")
-        next_page = request.args.get("next")
+
+        # Open redirect prevention: only allow relative URLs
+        next_page = request.args.get("next", "")
+        if next_page and (not next_page.startswith("/") or next_page.startswith("//")):
+            next_page = None
+
         return redirect(next_page or url_for("dashboard.index"))
 
     return render_template("login.html")

@@ -224,6 +224,17 @@ def _push_to_portal(args, results):
         sys.exit(1)
 
     portal_url = args.push.rstrip("/")
+
+    # SSRF prevention: only allow http/https schemes
+    from urllib.parse import urlparse
+    parsed = urlparse(portal_url)
+    if parsed.scheme not in ("http", "https"):
+        print("Error: Portal URL must use http:// or https:// scheme.", file=sys.stderr)
+        sys.exit(1)
+    if not parsed.hostname:
+        print("Error: Invalid portal URL.", file=sys.stderr)
+        sys.exit(1)
+
     push_url = f"{portal_url}/api/v1/scans/push"
 
     payload_results, packages_input = _results_to_push_payload(results)

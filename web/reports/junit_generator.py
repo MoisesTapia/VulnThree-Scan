@@ -6,8 +6,7 @@ test case failure, grouped into test suites by severity level.
 
 from collections import defaultdict
 from datetime import datetime
-from xml.etree.ElementTree import Element, SubElement, tostring
-from xml.dom.minidom import parseString
+from xml.etree.ElementTree import Element, SubElement, tostring, indent
 
 
 def generate_junit_report(scan_data: dict) -> str:
@@ -75,7 +74,7 @@ def generate_junit_report(scan_data: dict) -> str:
             ]
             failure.text = "\n".join(detail_lines)
 
-    # Pretty-print XML
-    raw_xml = tostring(testsuites, encoding="unicode", xml_declaration=False)
-    dom = parseString(f'<?xml version="1.0" encoding="UTF-8"?>\n{raw_xml}')
-    return dom.toprettyxml(indent="  ", encoding=None)
+    # Pretty-print XML using ElementTree's built-in indent (safe, no external parsing)
+    indent(testsuites, space="  ")
+    xml_str = tostring(testsuites, encoding="unicode", xml_declaration=True)
+    return xml_str
