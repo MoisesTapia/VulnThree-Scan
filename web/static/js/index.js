@@ -101,7 +101,7 @@ function renderRequirementsResult(data) {
         content.innerHTML = `
             <div class="alert alert-danger" role="alert">
                 <h4 class="alert-heading">Error</h4>
-                <p>${data.error}</p>
+                <p>${escapeHtml(data.error)}</p>
             </div>
         `;
         return;
@@ -121,8 +121,8 @@ function renderRequirementsResult(data) {
         
         allResultsHtml += `
             <div class="result-section">
-                <h5>Results for <span class="package-name">${packageName}</span></h5>
-                <p class="text-muted">Version: ${packageData.version || 'unknown'}</p>
+                <h5>Results for <span class="package-name">${escapeHtml(packageName)}</span></h5>
+                <p class="text-muted">Version: ${escapeHtml(packageData.version || 'unknown')}</p>
                 <p class="vulnerability-count">${vulnerabilities.length} vulnerabilities found</p>
                 ${vulnerabilitiesHtml}
             </div>
@@ -140,7 +140,7 @@ function renderSingleLicenseResult(data) {
         content.innerHTML = `
             <div class="alert alert-danger" role="alert">
                 <h4 class="alert-heading">Error</h4>
-                <p>${data.error}</p>
+                <p>${escapeHtml(data.error)}</p>
             </div>
         `;
         return;
@@ -153,15 +153,15 @@ function renderSingleLicenseResult(data) {
     
     content.innerHTML = `
         <div class="result-section">
-            <h4>License Analysis for <span class="package-name">${data.package}</span></h4>
+            <h4>License Analysis for <span class="package-name">${escapeHtml(data.package)}</span></h4>
             <div class="alert ${licenseClass}" role="alert">
-                <h5 class="alert-heading">${licenseText}</h5>
+                <h5 class="alert-heading">${escapeHtml(licenseText)}</h5>
                 <hr>
-                <p><strong>License:</strong> ${data.license || 'N/A'}</p>
-                <p><strong>Classification:</strong> ${data.license_classification || 'N/A'}</p>
-                <p><strong>Author:</strong> ${data.author || 'N/A'}</p>
-                <p><strong>Home Page:</strong> <a href="${data.home_page}" target="_blank">${data.home_page || 'N/A'}</a></p>
-                <p><strong>License Source:</strong> ${data.license_source || 'N/A'}</p>
+                <p><strong>License:</strong> ${escapeHtml(data.license || 'N/A')}</p>
+                <p><strong>Classification:</strong> ${escapeHtml(data.license_classification || 'N/A')}</p>
+                <p><strong>Author:</strong> ${escapeHtml(data.author || 'N/A')}</p>
+                <p><strong>Home Page:</strong> <a href="${escapeHtml(data.home_page || '#')}" target="_blank" rel="noopener noreferrer">${escapeHtml(data.home_page || 'N/A')}</a></p>
+                <p><strong>License Source:</strong> ${escapeHtml(data.license_source || 'N/A')}</p>
             </div>
         </div>
     `;
@@ -175,7 +175,7 @@ function renderRequirementsLicenseResult(data) {
         content.innerHTML = `
             <div class="alert alert-danger" role="alert">
                 <h4 class="alert-heading">Error</h4>
-                <p>${data.error}</p>
+                <p>${escapeHtml(data.error)}</p>
             </div>
         `;
         return;
@@ -185,7 +185,7 @@ function renderRequirementsLicenseResult(data) {
     let summaryHtml = '<h5>License Summary</h5>';
     summaryHtml += '<ul>';
     for (const [classification, count] of Object.entries(data.summary || {})) {
-        summaryHtml += `<li>${classification}: ${count}</li>`;
+        summaryHtml += `<li>${escapeHtml(classification)}: ${parseInt(count, 10)}</li>`;
     }
     summaryHtml += '</ul>';
     
@@ -198,12 +198,12 @@ function renderRequirementsLicenseResult(data) {
         
         resultsHtml += `
             <div class="alert ${licenseClass}" role="alert">
-                <h6 class="alert-heading">${result.name} ${result.version ? `(${result.version})` : ''}</h6>
-                <p><strong>License:</strong> ${result.license || 'N/A'}</p>
-                <p><strong>Classification:</strong> ${result.license_classification || 'N/A'}</p>
-                <p><strong>Author:</strong> ${result.author || 'N/A'}</p>
-                <p><strong>Home Page:</strong> <a href="${result.home_page}" target="_blank">${result.home_page || 'N/A'}</a></p>
-                <p><strong>License Source:</strong> ${result.license_source || 'N/A'}</p>
+                <h6 class="alert-heading">${escapeHtml(result.name)} ${result.version ? `(${escapeHtml(result.version)})` : ''}</h6>
+                <p><strong>License:</strong> ${escapeHtml(result.license || 'N/A')}</p>
+                <p><strong>Classification:</strong> ${escapeHtml(result.license_classification || 'N/A')}</p>
+                <p><strong>Author:</strong> ${escapeHtml(result.author || 'N/A')}</p>
+                <p><strong>Home Page:</strong> <a href="${escapeHtml(result.home_page || '#')}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.home_page || 'N/A')}</a></p>
+                <p><strong>License Source:</strong> ${escapeHtml(result.license_source || 'N/A')}</p>
             </div>
         `;
     });
@@ -212,7 +212,7 @@ function renderRequirementsLicenseResult(data) {
         <div class="result-section">
             <h4>License Analysis of Requirements.txt</h4>
             ${summaryHtml}
-            ${data.problematic_count > 0 ? `<div class="alert alert-warning"><strong>Problematic Licenses Found:</strong> ${data.problematic_count}</div>` : ''}
+            ${data.problematic_count > 0 ? `<div class="alert alert-warning"><strong>Problematic Licenses Found:</strong> ${parseInt(data.problematic_count, 10)}</div>` : ''}
             ${resultsHtml}
         </div>
     `;

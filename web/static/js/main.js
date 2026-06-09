@@ -1,3 +1,15 @@
+// HTML escape utility to prevent DOM-based XSS
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    const s = String(str);
+    const div = document.createElement('div');
+    div.appendChild(document.createTextNode(s));
+    return div.innerHTML;
+}
+
+// Make it globally available
+window.escapeHtml = escapeHtml;
+
 // Function to clear results
 function clearResults() {
     console.log('Clearing results...');
