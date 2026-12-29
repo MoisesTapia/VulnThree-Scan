@@ -1,50 +1,108 @@
-import requests
-import json
+"""Conservative NVD CPE lookup and candidate-version evidence."""
+
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
+
+from .http_client import request
+
+
+NVD_API = "https://services.nvd.nist.gov/rest/json"
+
+
+def _parts(cpe):
+    if not isinstance(cpe, str) or "\\" in cpe:
+        return None
+    fields = cpe.split(":")
+    if len(fields) != 13 or fields[:2] != ["cpe", "2.3"]:
+        return None
+    return fields
+
 
 def map_package_to_cpe(package_name):
-    """Mapea un nombre de paquete Python a CPE usando la API de NVD."""
-    try:
-        # URL de la API de NVD para buscar CPE
-        url = f"https://services.nvd.nist.gov/rest/json/cpes/2.0?keywordSearch={package_name}"
-        
-        # Hacer la solicitud a la API
-        response = requests.get(url)
-        
-        # Verificar si la solicitud fue exitosa
-        if response.status_code == 200:
-            data = response.json()
-            
-            # Buscar CPEs relacionados con el paquete
-            if "products" in data and data["products"]:
-                # Tomar el primer CPE encontrado como ejemplo
-                # En una implementación más completa, se debería hacer una selección más inteligente
-                cpe = data["products"][0]["cpe"]
-                return cpe.get("cpeName", None)
-        
+    """Return a unique matching product CPE, without claiming PyPI identity."""
+    response = request("get", f"{NVD_API}/cpes/2.0", params={
+        "keywordSearch": package_name, "resultsPerPage": 2000,
+    })
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, dict) or not isinstance(data.get("products"), list):
+        raise ValueError("NVD returned an unrecognized CPE response.")
+    if not isinstance(data.get("totalResults"), int) or data["totalResults"] > len(data["products"]):
         return None
-    except Exception as e:
-        print(f"Error mapeando {package_name} a CPE: {str(e)}")
+    products = set()
+    for item in data["products"]:
+        cpe = item.get("cpe", {}) if isinstance(item, dict) else {}
+        fields = _parts(cpe.get("cpeName")) if isinstance(cpe, dict) else None
+        if fields and fields[2] == "a" and canonicalize_name(fields[4]) == canonicalize_name(package_name):
+            products.add((fields[2], fields[3], fields[4]))
+    if len(products) != 1:
         return None
+    part, vendor, product = products.pop()
+    return f"cpe:2.3:{part}:{vendor}:{product}:*:*:*:*:*:*:*:*"
+
 
 def search_cve_by_cpe(cpe_name, api_key=None):
-    """Busca CVEs usando un nombre CPE."""
+    headers = {"apiKey": api_key} if api_key else {}
+    response = request("get", f"{NVD_API}/cves/2.0", headers=headers, params={
+        "cpeName": cpe_name, "resultsPerPage": 100,
+    })
+    response.raise_for_status()
+    return response.json()
+
+
+def version_range_evidence(cve, cpe_name, version):
+    """Report leaf range matches, not overall applicability of an NVD expression."""
+    selected = _parts(cpe_name)
+    if not selected:
+        return []
     try:
-        # Construir la URL de búsqueda
-        url = f"https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName={cpe_name}"
-        
-        # Agregar clave API si se proporciona
-        headers = {}
-        if api_key:
-            headers["apiKey"] = api_key
-        
-        # Hacer la solicitud a la API
-        response = requests.get(url, headers=headers)
-        
-        # Verificar si la solicitud fue exitosa
-        if response.status_code == 200:
-            return response.json()
-        
-        return None
-    except Exception as e:
-        print(f"Error searching for CVE for {cpe_name}: {str(e)}")
-        return None
+        requested = Version(version)
+    except InvalidVersion:
+        return []
+    evidence = []
+
+    def visit(node):
+        if not isinstance(node, dict):
+            return
+        matches = node.get("cpeMatch")
+        for match in matches if isinstance(matches, list) else []:
+            if not isinstance(match, dict) or match.get("vulnerable") is not True:
+                continue
+            criteria = _parts(match.get("criteria"))
+            if not criteria or criteria[2:5] != selected[2:5]:
+                continue
+            outcome = None
+            try:
+                specified = criteria[5]
+                outcome = None if specified == "-" else specified == "*" or Version(specified) == requested
+                for field, operator in (
+                    ("versionStartIncluding", lambda x: requested >= x),
+                    ("versionStartExcluding", lambda x: requested > x),
+                    ("versionEndIncluding", lambda x: requested <= x),
+                    ("versionEndExcluding", lambda x: requested < x),
+                ):
+                    if field in match and outcome is not None:
+                        outcome = outcome and operator(Version(match[field]))
+            except (InvalidVersion, TypeError):
+                outcome = None
+            evidence.append({
+                "criteria": match["criteria"],
+                "range_match": outcome,
+                "bounds": {key: match[key] for key in (
+                    "versionStartIncluding", "versionStartExcluding",
+                    "versionEndIncluding", "versionEndExcluding",
+                ) if key in match},
+            })
+        children = node.get("children")
+        for child in children if isinstance(children, list) else []:
+            visit(child)
+
+    configurations = cve.get("configurations")
+    if not isinstance(configurations, list):
+        return evidence
+    for configuration in configurations:
+        if isinstance(configuration, dict):
+            nodes = configuration.get("nodes")
+            for node in nodes if isinstance(nodes, list) else []:
+                visit(node)
+    return evidence

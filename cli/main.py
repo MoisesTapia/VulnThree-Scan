@@ -8,6 +8,7 @@ from core import scanner, formatter, analyzer, diagram
 from core.utils import get_resolved_dependencies_list, generate_html_from_diagram_data, generate_dependency_diagram
 from core.vulnerability_scanner import scan_multiple_libraries
 from core.multi_db_formatter import mostrar_resumen_breve, mostrar_resultados_detallados
+from core.scan_contract import coverage_status, flatten_results, result_coverage
 from dotenv import load_dotenv
 
 
@@ -43,7 +44,7 @@ def _detect_ci_environment():
 
 def _results_to_push_payload(results):
     """Convert multi-source scan results to the flat list format expected by the push API."""
-    payload_results = []
+    payload_results = _build_scan_data_for_reports(results)["results"]
     packages_input_parts = []
 
     for lib_name, lib_data in results.items():
@@ -51,27 +52,6 @@ def _results_to_push_payload(results):
         packages_input_parts.append(
             f"{lib_name}=={version}" if version != "unknown" else lib_name
         )
-        sources = lib_data.get("sources", {})
-        for source_name, source_data in sources.items():
-            if "error" in source_data:
-                continue
-            vulns = source_data.get("vulnerabilities", [])
-            for vuln in vulns:
-                severity_raw = vuln.get("severity")
-                # Normalize severity to string
-                severity = _normalize_severity_cli(severity_raw)
-                cvss = _extract_cvss_cli(severity_raw)
-
-                payload_results.append({
-                    "package_name": lib_name,
-                    "package_version": version,
-                    "source": source_name,
-                    "vuln_id": vuln.get("id") or vuln.get("title", "unknown"),
-                    "severity": severity,
-                    "cvss_score": cvss,
-                    "summary": vuln.get("summary") or vuln.get("description", ""),
-                    "details": vuln,
-                })
 
     return payload_results, "\n".join(packages_input_parts)
 
@@ -138,64 +118,54 @@ def _extract_cvss_cli(severity_value):
 
 def _generate_ci_reports(args, results):
     """Generate JUnit XML and/or SARIF reports if flags are set."""
-    if not results:
-        return
-
     # Build scan_data in the format expected by report generators
     scan_data = _build_scan_data_for_reports(results)
 
     if args.junit_xml:
         try:
-            sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-            from web.reports.junit_generator import generate_junit_report
+            from core.junit_generator import generate_junit_report
             content = generate_junit_report(scan_data)
             with open(args.junit_xml, "w") as f:
                 f.write(content)
             print(f"JUnit XML report written to: {args.junit_xml}")
-        except Exception as e:
-            print(f"Error generating JUnit XML report: {e}", file=sys.stderr)
+        except (OSError, TypeError, ValueError) as e:
+            raise RuntimeError(f"Error generating JUnit XML report: {e}") from e
 
     if args.sarif:
         try:
-            sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-            from web.reports.sarif_generator import generate_sarif_report
+            from core.sarif_generator import generate_sarif_report
             content = generate_sarif_report(scan_data)
             with open(args.sarif, "w") as f:
                 f.write(content)
             print(f"SARIF report written to: {args.sarif}")
-        except Exception as e:
-            print(f"Error generating SARIF report: {e}", file=sys.stderr)
+        except (OSError, TypeError, ValueError) as e:
+            raise RuntimeError(f"Error generating SARIF report: {e}") from e
 
 
 def _build_scan_data_for_reports(results):
-    """Convert multi-source scan results to the flat scan_data format used by generators."""
+    """Convert scanner results to the flat scan_data format used by generators."""
     flat_results = []
-    for lib_name, lib_data in results.items():
+    coverage = result_coverage(results)
+    for lib_name, lib_data in flatten_results(results).items():
         version = lib_data.get("version", "unknown")
-        sources = lib_data.get("sources", {})
-        for source_name, source_data in sources.items():
-            if "error" in source_data:
-                continue
-            vulns = source_data.get("vulnerabilities", [])
-            for vuln in vulns:
-                severity_raw = vuln.get("severity")
-                severity = _normalize_severity_cli(severity_raw)
-                cvss = _extract_cvss_cli(severity_raw)
-                flat_results.append({
-                    "package_name": lib_name,
-                    "package_version": version,
-                    "source": source_name,
-                    "vuln_id": vuln.get("id") or vuln.get("title", "unknown"),
-                    "severity": severity,
-                    "cvss_score": cvss,
-                    "summary": vuln.get("summary") or vuln.get("description", ""),
-                    "details": vuln,
-                })
+        for vuln in lib_data["vulnerabilities"]:
+            severity_raw = vuln.get("severity")
+            flat_results.append({
+                "package_name": lib_name,
+                "package_version": version,
+                "source": vuln["source"],
+                "vuln_id": vuln.get("id") or vuln.get("title", "unknown"),
+                "severity": _normalize_severity_cli(severity_raw),
+                "cvss_score": _extract_cvss_cli(severity_raw),
+                "summary": vuln.get("summary") or vuln.get("description", ""),
+                "details": vuln,
+            })
 
     return {
         "scan_id": 0,
         "scan_type": "cli",
-        "status": "completed",
+        "status": coverage_status(coverage),
+        "coverage": coverage,
         "total_packages": len(results),
         "total_vulnerabilities": len(flat_results),
         "results": flat_results,
@@ -243,6 +213,7 @@ def _push_to_portal(args, results):
     body = {
         "packages_input": packages_input,
         "results": payload_results,
+        "coverage": result_coverage(results),
     }
     if ci_metadata:
         body["ci_metadata"] = ci_metadata
@@ -259,7 +230,7 @@ def _push_to_portal(args, results):
     )
 
     try:
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=20) as response:
             resp_data = json.loads(response.read().decode("utf-8"))
             scan_id = resp_data.get("id")
             scan_url = f"{portal_url}/scans/{scan_id}" if scan_id else portal_url
@@ -271,8 +242,142 @@ def _push_to_portal(args, results):
     except urllib.error.URLError as e:
         print(f"Error connecting to portal: {e.reason}", file=sys.stderr)
         sys.exit(1)
+    except TimeoutError:
+        print("Error connecting to portal: request timed out; delivery is unknown.", file=sys.stderr)
+        sys.exit(1)
+
+
+def _finish_scan(args, results, always_show=False):
+    """Display, export and push results without hiding incomplete coverage."""
+    formatted = flatten_results(results)
+    if always_show or not any([args.output, args.output_all, args.cyclonedx,
+                               args.spdx, args.swid, args.check_gpt]):
+        mostrar_resultados_detallados(results)
+
+    if any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid]):
+        if args.output_all or args.cyclonedx:
+            cdx_data = {
+                name: {**data, "vulnerabilities": [
+                    {**vuln, "raw_severity": vuln.get("severity"),
+                     "severity": _normalize_severity_cli(vuln.get("severity"))}
+                    for vuln in data["vulnerabilities"]
+                ]}
+                for name, data in formatted.items()
+            }
+            formatter.to_cyclonedx(cdx_data)
+        if args.output_all or args.spdx:
+            formatter.to_spdx(formatted)
+        if args.output_all or args.swid:
+            formatter.to_swid(formatted)
+        if args.output_all or args.output:
+            formatter.to_json(formatted)
+
+    if args.check_gpt:
+        token = args.gpt_token or os.getenv("OPENAI_API_KEY")
+        if not token:
+            print("OpenAI token not provided.", file=sys.stderr)
+            raise SystemExit(2)
+        analyzer.analyze_with_gpt(formatted, token)
+
+    _generate_ci_reports(args, results)
+    _push_to_portal(args, results)
+    if coverage_status(result_coverage(results)) != "completed":
+        print("Scan incomplete: one or more sources failed or no packages were analyzed.", file=sys.stderr)
+        raise SystemExit(2)
+    if args.fail_on != "none":
+        severity_order = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+        threshold = severity_order.get(args.fail_on, 0)
+        if any(
+            args.fail_on == "all" or severity_order.get(_normalize_severity_cli(vuln.get("severity")), 0) >= threshold
+            for package in formatted.values() for vuln in package["vulnerabilities"]
+        ):
+            print(f"Scan findings meet the --fail-on {args.fail_on} policy.", file=sys.stderr)
+            raise SystemExit(1)
+
+
+def _compare_via_portal(url, token, payload):
+    import json
+    from urllib.parse import urlsplit
+
+    import requests
+
+    parsed = urlsplit(url)
+    if (parsed.scheme not in ("http", "https") or not parsed.hostname
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        raise ValueError("Portal URL must be an HTTP(S) URL without credentials, query, or fragment.")
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError("HTTPS is required for remote portal connections.")
+    if not token:
+        raise ValueError("A write-capable API token is required for portal comparison.")
+    try:
+        with requests.post(
+            url.rstrip("/") + "/api/v1/versions/compare",
+            headers={"Authorization": f"Bearer {token}"},
+            json=payload, timeout=(5, 115), stream=True, allow_redirects=False,
+        ) as response:
+            if response.status_code != 200:
+                raise RuntimeError(f"Portal comparison failed (HTTP {response.status_code}).")
+            chunks = []
+            size = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                size += len(chunk)
+                if size > 20 * 1024 * 1024:
+                    raise ValueError("Portal comparison response exceeds the 20MB limit.")
+                chunks.append(chunk)
+            return json.loads(b"".join(chunks))
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Portal request failed ({type(exc).__name__}).") from exc
+
+
+def _compare_versions(args):
+    import json
+    from contextlib import redirect_stdout
+
+    from core.requirements import parse_pinned_requirements
+    from core.version_comparison import compare_versions, latest_pypi_versions
+
+    if "\n" in args.compare_versions or "\r" in args.compare_versions:
+        raise ValueError("Provide exactly one package in name==version format.")
+    packages = parse_pinned_requirements(args.compare_versions)
+    if len(packages) != 1:
+        raise ValueError("Provide exactly one package in name==version format.")
+    package, current = packages[0]
+    payload = {"package": package, "current_version": current}
+    if args.recommend_versions:
+        payload["recommend"] = True
+    else:
+        payload["target_versions"] = args.target_versions
+
+    if args.portal:
+        token = args.api_token or os.getenv("VULNTHREE_API_TOKEN")
+        result = _compare_via_portal(args.portal, token, payload)
+    else:
+        with redirect_stdout(sys.stderr):
+            targets = latest_pypi_versions(package, current) if args.recommend_versions else args.target_versions
+            if not targets:
+                raise ValueError("No newer stable PyPI versions found.")
+            result = compare_versions(package, current, targets)
+
+    if (not isinstance(result, dict) or not isinstance(result.get("complete"), bool)
+            or not isinstance(result.get("current"), dict)
+            or not isinstance(result.get("candidates"), list)
+            or not isinstance(result.get("package"), str)):
+        raise ValueError("Comparison returned an invalid response.")
+    print(json.dumps(result, indent=2))
+    if not result["complete"]:
+        print("Comparison incomplete; differences may be indeterminate.", file=sys.stderr)
+        raise SystemExit(2)
+
 
 def main():
+    try:
+        return _main()
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
+
+
+def _main():
     load_dotenv()
 
     parser = argparse.ArgumentParser(
@@ -281,7 +386,15 @@ def main():
 
     # Scan options
     parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk).")
-    parser.add_argument("-sr", "--scan-req", help="Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk).")
+    parser.add_argument("-sr", "--scan-req", help="Scan pinned requirements using OSV.")
+    parser.add_argument("--compare-versions", metavar="PACKAGE==VERSION",
+                        help="Compare package versions using OSV.")
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--target-versions", nargs="+", metavar="VERSION",
+                          help="Compare with one to five exact target versions.")
+    versions.add_argument("--recommend-versions", action="store_true",
+                          help="Compare up to five recent stable releases from PyPI.")
+    parser.add_argument("--portal", metavar="URL", help="Request the comparison via the portal API.")
 
     # Dependency tree
     parser.add_argument("-dt", "--dependency-tree", nargs='+',
@@ -312,6 +425,8 @@ def main():
     parser.add_argument("--api-token", help="API token for portal authentication (also reads VULNTHREE_API_TOKEN env).")
     parser.add_argument("--junit-xml", metavar="FILE", help="Generate JUnit XML report at the given path.")
     parser.add_argument("--sarif", metavar="FILE", help="Generate SARIF v2.1.0 report at the given path.")
+    parser.add_argument("--fail-on", choices=("none", "all", "low", "medium", "high", "critical"),
+                        default="none", help="Exit 1 if findings meet this severity policy (default: none).")
 
     # ChatGPT Analysis
     parser.add_argument("-gpt", "--check-gpt", action="store_true", help="Analyze the results with ChatGPT.")
@@ -323,6 +438,19 @@ def main():
     parser.add_argument("--check-licenses-pk", nargs='+', help="Analyze software licenses by fetching directly from PyPI (format: package==version or package).")
 
     args = parser.parse_args()
+
+    if args.compare_versions:
+        if not (args.target_versions or args.recommend_versions):
+            parser.error("--compare-versions requires --target-versions or --recommend-versions")
+        if any((args.scan_lib, args.scan_req, args.dependency_tree, args.resolved_tree,
+                args.scan, args.diagram_three, args.diagram_vuln_three, args.output, args.output_all,
+                args.cyclonedx, args.spdx, args.swid, args.check_gpt, args.check_licenses is not None,
+                args.check_licenses_file, args.check_licenses_pk, args.push, args.junit_xml, args.sarif,
+                args.fail_on != "none")):
+            parser.error("Version comparison cannot be combined with scan, export, or AI options")
+        return _compare_versions(args)
+    if args.target_versions or args.recommend_versions or args.portal:
+        parser.error("--target-versions, --recommend-versions, and --portal require --compare-versions")
 
     results = {}
 
@@ -446,7 +574,8 @@ def main():
 
             if not resolved:
                 print(f"No dependencies were found for {lib}.")
-                # Continue with the next library instead of stopping
+                if lib not in all_deps:
+                    all_deps.append(lib)
                 continue
 
             # Verify if resolved is a dictionary or a list
@@ -483,35 +612,8 @@ def main():
         if args.scan:
             print("\nScanning vulnerabilities for all resolved dependencies...\n")
             results = scanner.scan_specific_libs(all_deps)
-
-            if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
-                mostrar_resultados_detallados(results)
-
-            if args.output or args.output_all:
-                if args.output_all or args.cyclonedx:
-                    formatter.to_cyclonedx(results)
-                if args.output_all or args.spdx:
-                    formatter.to_spdx(results)
-                if args.output_all or args.swid:
-                    formatter.to_swid(results)
-
-            if args.check_gpt:
-                token = os.getenv("OPENAI_API_KEY")
-                if not token:
-                    print("No OpenAI API key found. Set the OPENAI_API_KEY environment variable.")
-                    return
-
-                # Generate temporary report
-                temp_report = "temp_report.json"
-                formatter.to_json(results, temp_report)
-                analyzer.analyze_report_with_gpt(temp_report, token)
-                # Delete temporary report
-                if os.path.exists(temp_report):
-                    os.remove(temp_report)
-            return
-        else:
-            # If no scanning was requested, simply terminate
-            return
+            _finish_scan(args, results)
+        return
 
     # Scan specific libraries
     if args.scan_lib:
@@ -526,20 +628,13 @@ def main():
                 lib_name = lib.split('==')[0] if '==' in lib else lib
                 deps = scanner.extract_dependency_list(lib)
                 diagram.generate_dependency_diagram(lib, deps)  # Pass lib complete to maintain version in the name
-            return
         
         # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
             print("Generating interactive vulnerability diagram in HTML...")
             generate_html_from_diagram_data(results)
-            return
         
-        # Show detailed results in table
-        mostrar_resultados_detallados(results)
-
-        # CI report generation and portal push
-        _generate_ci_reports(args, results)
-        _push_to_portal(args, results)
+        _finish_scan(args, results, always_show=True)
         return
 
     # Scan requirements.txt file
@@ -550,39 +645,14 @@ def main():
         # Generate vulnerability diagram if requested
         if args.diagram_vuln_three:
             print("Generating interactive vulnerability diagram in HTML...")
-            generate_html_from_diagram_data(results)
-            return
+            from core.scan_contract import normalize_results
+            generate_html_from_diagram_data(normalize_results(results))
 
     else:
         parser.print_help()
         return
 
-    # Show table if no output or GPT analysis was requested
-    if not any([args.output, args.output_all, args.cyclonedx, args.spdx, args.swid, args.check_gpt]):
-        mostrar_resultados_detallados(results)
-
-    # Generate reports
-    if args.output or args.output_all:
-        if args.output_all or args.cyclonedx:
-            formatter.to_cyclonedx(results)
-        if args.output_all or args.spdx:
-            formatter.to_spdx(results)
-        if args.output_all or args.swid:
-            formatter.to_swid(results)
-        if args.output_all or args.output:
-            formatter.to_json(results)
-
-    # GPT analysis
-    if args.check_gpt:
-        token = args.gpt_token or os.getenv("OPENAI_API_KEY")
-        if not token:
-            print("OpenAI token not provided.")
-            return
-        analyzer.analyze_with_gpt(results, token)
-
-    # CI report generation and portal push
-    _generate_ci_reports(args, results)
-    _push_to_portal(args, results)
+    _finish_scan(args, results)
 
 
 if __name__ == "__main__":
@@ -590,4 +660,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("\nExecution interrupted by user (Ctrl+C). Exiting gracefully...")
-        sys.exit(0)
+        sys.exit(130)

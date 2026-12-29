@@ -5,7 +5,7 @@ import os
 from flask import Flask
 
 from web.config import config_by_name
-from web.extensions import db, migrate, login_manager, limiter, bcrypt
+from web.extensions import db, migrate, login_manager, limiter, bcrypt, csrf
 
 
 def create_app(config_name: str | None = None) -> Flask:
@@ -25,12 +25,21 @@ def create_app(config_name: str | None = None) -> Flask:
     )
     app.config.from_object(config_by_name[config_name])
 
+    if config_name == "production":
+        secret = app.config.get("SECRET_KEY")
+        if (not isinstance(secret, str) or len(secret.encode("utf-8")) < 32
+                or secret.startswith(("change-me", "change-this"))):
+            raise RuntimeError("Production SECRET_KEY must be a unique, non-default value of at least 32 bytes.")
+        if app.permanent_session_lifetime.total_seconds() <= 0:
+            raise RuntimeError("SESSION_LIFETIME_HOURS must be greater than zero.")
+
     # Initialize extensions
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
     limiter.init_app(app)
     bcrypt.init_app(app)
+    csrf.init_app(app)
 
     # Security middleware (OWASP A06:2025)
     from web.security import register_security_headers, register_request_limits, register_error_handlers
@@ -69,26 +78,70 @@ def create_app(config_name: str | None = None) -> Flask:
 def _register_cli(app: Flask) -> None:
     """Register custom CLI commands."""
     import click
+    import re
+
+    from web.auth.routes import validate_password
+
+    known_default_passwords = ("Admin123!@#secure", "ChangeMe!Str0ng#Pass")
+
+    def check_admin_password(password: str) -> None:
+        if password in known_default_passwords:
+            raise click.ClickException("The password is a known default and must not be used.")
+        errors = validate_password(password)
+        if len(password.encode("utf-8")) > 72:
+            errors.append("Password must not exceed 72 UTF-8 bytes.")
+        if errors:
+            raise click.ClickException(" ".join(errors))
 
     @app.cli.command("seed-admin")
     def seed_admin():
-        """Create a default admin user if one does not exist."""
+        """Create the initial admin if no admin exists."""
         from web.models.user import User
 
-        username = os.environ.get("ADMIN_USERNAME", "admin")
-        password = os.environ.get("ADMIN_PASSWORD", "Admin123!@#secure")
-        email = os.environ.get("ADMIN_EMAIL", "admin@vulnthree.local")
-
-        existing = User.query.filter_by(username=username).first()
-        if existing:
-            click.echo(f"Admin user '{username}' already exists, skipping.")
+        admins = User.query.filter_by(role="admin").all()
+        if admins:
+            for admin in admins:
+                if any(admin.check_password(password) for password in known_default_passwords):
+                    raise click.ClickException(
+                        f"Admin user '{admin.username}' has a known default password. "
+                        "Rotate it with reset-admin-password before starting."
+                    )
+            click.echo("An admin user already exists; skipping bootstrap.")
             return
+
+        username = os.environ.get("ADMIN_USERNAME", "").strip()
+        password = os.environ.get("ADMIN_PASSWORD", "")
+        email = os.environ.get("ADMIN_EMAIL", "").strip() or None
+        if not username or not password:
+            raise click.ClickException(
+                "ADMIN_USERNAME and ADMIN_PASSWORD are required to create the initial admin."
+            )
+        if len(username) > 80 or not re.fullmatch(r"[a-zA-Z0-9_.-]+", username):
+            raise click.ClickException("ADMIN_USERNAME must use 1-80 letters, numbers, dots, underscores or hyphens.")
+        check_admin_password(password)
+        if User.query.filter_by(username=username).first():
+            raise click.ClickException("ADMIN_USERNAME is already in use by a non-admin user.")
 
         user = User(username=username, email=email, role="admin")
         user.set_password(password)
         db.session.add(user)
         db.session.commit()
         click.echo(f"Admin user '{username}' created successfully.")
+
+    @app.cli.command("reset-admin-password")
+    @click.option("--username", required=True, help="Admin username.")
+    def reset_admin_password(username: str):
+        """Rotate an existing admin password using an interactive prompt."""
+        from web.models.user import User
+
+        user = User.query.filter_by(username=username, role="admin").first()
+        if user is None:
+            raise click.ClickException("Admin user not found.")
+        password = click.prompt("New password", hide_input=True, confirmation_prompt=True)
+        check_admin_password(password)
+        user.set_password(password)
+        db.session.commit()
+        click.echo("Admin password updated successfully.")
 
 
 def _register_blueprints(app: Flask) -> None:
@@ -100,8 +153,11 @@ def _register_blueprints(app: Flask) -> None:
     from web.ai import ai_bp
     from web.api import api_bp
     from web.admin import admin_bp
+    from web.inspector import inspector_bp
 
+    csrf.exempt(api_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(inspector_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(scans_bp)
     app.register_blueprint(reports_bp)

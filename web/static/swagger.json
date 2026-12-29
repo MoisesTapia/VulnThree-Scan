@@ -49,6 +49,30 @@
           "summary": { "type": "string", "example": "Denial of service via crafted request" }
         }
       },
+      "SourceCoverage": {
+        "type": "object",
+        "required": ["package_name", "package_version", "source", "status", "recorded_at"],
+        "properties": {
+          "package_name": { "type": "string", "nullable": true, "description": "Null for a scan-wide execution error." },
+          "package_version": { "type": "string", "nullable": true, "description": "Null for a scan-wide execution error." },
+          "source": { "type": "string" },
+          "status": { "type": "string", "enum": ["success", "partial", "failed", "skipped"] },
+          "error": { "type": "string", "nullable": true },
+          "recorded_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PushSourceCoverage": {
+        "type": "object",
+        "required": ["package_name", "package_version", "source", "status", "recorded_at"],
+        "properties": {
+          "package_name": { "type": "string" },
+          "package_version": { "type": "string" },
+          "source": { "type": "string" },
+          "status": { "type": "string", "enum": ["success", "partial", "failed", "skipped"] },
+          "error": { "type": "string", "nullable": true },
+          "recorded_at": { "type": "string", "format": "date-time" }
+        }
+      },
       "ScanSummary": {
         "type": "object",
         "properties": {
@@ -60,7 +84,7 @@
           "high_count": { "type": "integer", "example": 1 },
           "medium_count": { "type": "integer", "example": 1 },
           "low_count": { "type": "integer", "example": 0 },
-          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed"] },
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "partial", "failed", "cancelled", "unverified"] },
           "source": { "type": "string", "enum": ["web", "api", "cli"] },
           "created_at": { "type": "string", "format": "date-time" }
         }
@@ -74,6 +98,10 @@
               "user_id": { "type": "integer" },
               "packages_input": { "type": "string" },
               "ci_metadata": { "type": "object", "nullable": true },
+              "coverage": {
+                "type": "array", "nullable": true,
+                "items": { "$ref": "#/components/schemas/SourceCoverage" }
+              },
               "started_at": { "type": "string", "format": "date-time", "nullable": true },
               "completed_at": { "type": "string", "format": "date-time", "nullable": true },
               "results": {
@@ -93,6 +121,48 @@
           "total": { "type": "integer", "example": 120 },
           "has_next": { "type": "boolean" },
           "has_prev": { "type": "boolean" }
+        }
+      },
+      "VersionResult": {
+        "type": "object",
+        "required": ["version", "status", "findings", "count"],
+        "properties": {
+          "version": { "type": "string" },
+          "status": { "type": "string", "enum": ["success", "partial", "failed", "skipped"] },
+          "error": { "type": "string", "nullable": true },
+          "findings": { "type": "object", "additionalProperties": { "type": "object" } },
+          "count": { "type": "integer" },
+          "shared": { "type": "array", "items": { "type": "string" } },
+          "new": { "type": "array", "nullable": true, "items": { "type": "string" } },
+          "absent": { "type": "array", "nullable": true, "items": { "type": "string" } }
+        }
+      },
+      "VersionComparison": {
+        "type": "object",
+        "required": ["package", "current", "candidates", "complete", "source", "checked_at"],
+        "properties": {
+          "package": { "type": "string" },
+          "current": { "$ref": "#/components/schemas/VersionResult" },
+          "candidates": { "type": "array", "items": { "$ref": "#/components/schemas/VersionResult" } },
+          "recommended": { "type": "string", "nullable": true },
+          "complete": { "type": "boolean" },
+          "source": { "type": "string" },
+          "checked_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "InspectorSync": {
+        "type": "object",
+        "required": ["id", "account_id", "region", "status", "created_at"],
+        "properties": {
+          "id": { "type": "integer" },
+          "account_id": { "type": "string" },
+          "region": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "partial", "failed"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "completed_at": { "type": "string", "format": "date-time", "nullable": true },
+          "errors": { "type": "array", "nullable": true, "items": { "type": "string" } },
+          "findings": { "type": "array", "nullable": true, "items": { "type": "object" } },
+          "coverage": { "type": "array", "nullable": true, "items": { "type": "object" } }
         }
       }
     }
@@ -121,11 +191,85 @@
         }
       }
     },
+    "/versions/compare": {
+      "post": {
+        "tags": ["Versions"],
+        "summary": "Compare package versions",
+        "description": "Analyst/admin with write token. Queries OSV and optionally PyPI; partial results have indeterminate differences.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["package", "current_version"],
+            "properties": {
+              "package": { "type": "string", "example": "django" },
+              "current_version": { "type": "string", "example": "3.2" },
+              "target_versions": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "type": "string" } },
+              "recommend": { "type": "boolean", "default": false, "description": "Use up to five recent stable releases instead of target_versions." }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "Comparison; inspect complete and per-version status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VersionComparison" } } } },
+          "400": { "description": "Invalid input" },
+          "403": { "description": "Insufficient permission" },
+          "404": { "description": "No newer candidates" },
+          "502": { "description": "Provider unavailable" }
+        }
+      }
+    },
+    "/inspector/syncs": {
+      "get": {
+        "tags": ["AWS Inspector"],
+        "summary": "List Inspector synchronizations",
+        "description": "Analyst/admin with read token; scoped to the configured account and region. Snapshots require a separate request.",
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Synchronizations", "content": { "application/json": { "schema": {
+            "type": "object", "properties": {
+              "syncs": { "type": "array", "items": { "$ref": "#/components/schemas/InspectorSync" } },
+              "page": { "type": "integer" }, "per_page": { "type": "integer" },
+              "total": { "type": "integer" }, "pages": { "type": "integer" }
+            }
+          } } } },
+          "400": { "description": "Invalid pagination" },
+          "403": { "description": "Analyst role required" },
+          "503": { "description": "Inspector scope is not configured" }
+        }
+      },
+      "post": {
+        "tags": ["AWS Inspector"],
+        "summary": "Queue an Inspector synchronization",
+        "description": "Analyst/admin with write token. The optional AWS worker must be running; does not activate or modify AWS resources.",
+        "responses": {
+          "202": { "description": "Queued or already pending; Location identifies the synchronization", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InspectorSync" } } } },
+          "403": { "description": "Insufficient permission" },
+          "503": { "description": "Inspector scope is not configured" }
+        }
+      }
+    },
+    "/inspector/syncs/{sync_id}": {
+      "get": {
+        "tags": ["AWS Inspector"],
+        "summary": "Get an Inspector snapshot",
+        "description": "Analyst/admin with read token. Empty findings do not establish complete resource coverage.",
+        "parameters": [{ "name": "sync_id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Snapshot with findings, coverage and errors", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InspectorSync" } } } },
+          "403": { "description": "Analyst role required" },
+          "404": { "description": "Synchronization not found in configured scope" },
+          "503": { "description": "Inspector scope is not configured" }
+        }
+      }
+    },
     "/scans": {
       "post": {
         "tags": ["Scans"],
         "summary": "Create and execute a vulnerability scan",
-        "description": "Creates a new scan from a list of packages or requirements.txt content. The scan is executed synchronously and results are returned immediately.",
+        "description": "Scans exact pinned packages using OSV. Unsupported requirements reject the whole request. A 201 response can have partial or failed scan status.",
         "requestBody": {
           "required": true,
           "content": {
@@ -136,14 +280,15 @@
                   "packages": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "List of packages to scan (format: name==version or name)",
+                    "description": "List of packages to scan (format: name==version)",
                     "example": ["flask==2.2.5", "requests==2.31.0"]
                   },
                   "requirements": {
                     "type": "string",
                     "description": "Requirements.txt content (alternative to packages)",
                     "example": "flask==2.2.5\nrequests==2.31.0\ndjango==4.2"
-                  }
+                  },
+                  "async": { "type": "boolean", "default": false, "description": "Queue the scan instead of waiting; requires the scan worker." }
                 }
               }
             }
@@ -151,13 +296,18 @@
         },
         "responses": {
           "201": {
-            "description": "Scan completed successfully",
+            "description": "Scan created; inspect status and coverage for completeness",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/ScanFull" }
               }
             }
           },
+          "202": {
+            "description": "Queued; Location points to the scan status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScanFull" } } }
+          },
+          "503": { "description": "Queue full or unavailable" },
           "400": {
             "description": "Invalid request",
             "content": {
@@ -187,7 +337,7 @@
       "get": {
         "tags": ["Scans"],
         "summary": "List scans (paginated)",
-        "description": "Returns a paginated list of all scans, sorted by creation date descending.",
+        "description": "Returns scans visible to the token owner, sorted by creation date descending; administrators can see all scans.",
         "parameters": [
           {
             "name": "page",
@@ -226,7 +376,7 @@
       "post": {
         "tags": ["Scans"],
         "summary": "Push pre-computed scan results",
-        "description": "Accept scan results computed externally (e.g., by the CLI tool) and store them in the system. Useful for CI/CD pipelines.",
+        "description": "Store externally computed results. Coverage is asserted by the client, not verified by the server; omission marks the scan partial.",
         "requestBody": {
           "required": true,
           "content": {
@@ -254,6 +404,11 @@
                         "summary": { "type": "string", "example": "DoS vulnerability" }
                       }
                     }
+                  },
+                  "coverage": {
+                    "type": "array",
+                    "items": { "$ref": "#/components/schemas/PushSourceCoverage" },
+                    "description": "Per-package/source coverage asserted by the client."
                   },
                   "ci_metadata": {
                     "type": "object",
@@ -314,7 +469,8 @@
                     "type": "string",
                     "format": "binary",
                     "description": "Lambda Layer ZIP file"
-                  }
+                  },
+                  "async": { "type": "boolean", "default": false, "description": "Queue the scan instead of waiting." }
                 }
               }
             }
@@ -329,6 +485,11 @@
               }
             }
           },
+          "202": {
+            "description": "Queued; Location points to the scan status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScanFull" } } }
+          },
+          "503": { "description": "Queue full or unavailable" },
           "400": {
             "description": "Invalid file or no packages found",
             "content": {
@@ -395,6 +556,21 @@
               }
             }
           }
+        }
+      }
+    },
+    "/scans/{scan_id}/cancel": {
+      "post": {
+        "tags": ["Scans"],
+        "summary": "Cancel an active asynchronous scan",
+        "parameters": [
+          { "name": "scan_id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Pending job cancelled" },
+          "202": { "description": "Cancellation requested for a running job" },
+          "404": { "description": "Scan not found" },
+          "409": { "description": "Scan is not an active asynchronous job" }
         }
       }
     },

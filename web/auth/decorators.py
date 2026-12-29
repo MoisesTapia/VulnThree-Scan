@@ -18,6 +18,12 @@ ROLE_HIERARCHY = {
     "viewer": 1,
 }
 
+TOKEN_PERMISSIONS = {
+    "read": 1,
+    "write": 2,
+    "admin": 3,
+}
+
 
 def role_required(minimum_role: str):
     """Decorator that enforces a minimum role level.
@@ -56,16 +62,18 @@ def _compute_token_fingerprint(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode()).hexdigest()[:8]
 
 
-def api_token_required(f):
-    """Decorator that authenticates requests using a Bearer API token.
+def api_token_required(required_permission: str):
+    """Require a Bearer token and an owner role sufficient for the operation."""
+    if required_permission not in TOKEN_PERMISSIONS:
+        raise ValueError(f"Unknown API permission: {required_permission}")
 
-    Looks for the token in the Authorization header: `Bearer <token>`.
-    Sets `g.api_token` and `g.api_user` on success.
-    Returns 401 JSON response if token is missing or invalid.
+    def decorator(f):
+        return _authorize_api_token(f, required_permission)
 
-    Uses SHA-256 fingerprint for fast pre-filtering to avoid timing attacks
-    from iterating all tokens with bcrypt.
-    """
+    return decorator
+
+
+def _authorize_api_token(f, required_permission: str):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         from web.models.user import APIToken, User
@@ -110,14 +118,17 @@ def api_token_required(f):
         if matched_token.expires_at and matched_token.expires_at < datetime.utcnow():
             return jsonify({"error": "Invalid or expired token."}), 401
 
-        # Update last_used_at
-        matched_token.last_used_at = datetime.utcnow()
-        db.session.commit()
-
-        # Load associated user
         user = User.query.get(matched_token.user_id)
         if user is None:
             return jsonify({"error": "Token owner not found."}), 401
+
+        required_level = TOKEN_PERMISSIONS[required_permission]
+        if (TOKEN_PERMISSIONS.get(matched_token.permissions, 0) < required_level
+                or ROLE_HIERARCHY.get(user.role, 0) < required_level):
+            return jsonify({"error": "Insufficient token permissions or owner role."}), 403
+
+        matched_token.last_used_at = datetime.utcnow()
+        db.session.commit()
 
         g.api_token = matched_token
         g.api_user = user

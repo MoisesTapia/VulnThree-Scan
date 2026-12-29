@@ -55,30 +55,7 @@ def mostrar_resumen_breve(results):
 
 def mostrar_resultados_detallados(results):
     """Displays detailed results of the scan with multiple databases in table format."""
+    from .scan_contract import flatten_results
     from .utils import mostrar_tabla_resultados
-    
-    # Crear un diccionario compatible con la función existente
-    formatted_results = {}
-    
-    for lib, data in results.items():
-        version = data.get("version", "unknown")
-        sources = data.get("sources", {})
-        
-        # Combinar vulnerabilidades de todas las fuentes
-        all_vulns = []
-        for source, source_data in sources.items():
-            if "error" not in source_data:
-                vulns = source_data.get('vulnerabilities', [])
-                # Añadir información de la fuente a cada vulnerabilidad
-                for vuln in vulns:
-                    vuln_copy = vuln.copy()
-                    vuln_copy['source'] = source.upper()
-                    all_vulns.append(vuln_copy)
-        
-        formatted_results[lib] = {
-            "version": version,
-            "vulnerabilities": all_vulns
-        }
-    
-    # Mostrar resultados usando la función existente
-    mostrar_tabla_resultados(formatted_results)
+
+    mostrar_tabla_resultados(flatten_results(results))

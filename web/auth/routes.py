@@ -4,7 +4,7 @@ import re
 import secrets
 from datetime import datetime, timedelta
 
-from flask import render_template, redirect, url_for, request, flash, jsonify
+from flask import render_template, redirect, url_for, request, flash, jsonify, session
 from flask_login import login_user, logout_user, login_required, current_user
 
 from web.auth import auth_bp
@@ -204,6 +204,7 @@ def login():
         # Successful login
         _reset_failed_attempts(user)
         login_user(user)
+        session.permanent = True
         audit_log("login", f"username={username}")
 
         # Open redirect prevention: only allow relative URLs
@@ -216,7 +217,7 @@ def login():
     return render_template("login.html")
 
 
-@auth_bp.route("/logout")
+@auth_bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
     """Log out the current user."""

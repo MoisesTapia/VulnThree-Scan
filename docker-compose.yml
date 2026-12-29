@@ -38,14 +38,55 @@ services:
       DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123!@#secure}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vulnthree.local}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      SCAN_ASYNC_WEB_ENABLED: ${SCAN_ASYNC_WEB_ENABLED:-false}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  scan-worker:
+    profiles: ["scans"]
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    entrypoint: ["/app/venv/bin/python", "-m", "web.scans.worker"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
+      REDIS_URL: redis://redis:6379/0
+      FLASK_ENV: ${FLASK_ENV:-production}
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+  aws-worker:
+    profiles: ["aws"]
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    entrypoint: ["/app/venv/bin/python", "-m", "web.inspector.scheduler"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
+      REDIS_URL: redis://redis:6379/0
+      FLASK_ENV: ${FLASK_ENV:-production}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      web:
+        condition: service_started
 
 volumes:
   pgdata:

@@ -4,8 +4,7 @@ version = "0.1.0"
 description = "🔍 A CLI tool to scan Python package vulnerabilities and dependency trees using OSV.dev"
 readme = "README.md"
 requires-python = ">=3.8"
-license = "MIT"
-license-files = ["LICENSE"]
+license = {file = "LICENSE"}
 authors = [
   {name = "cl0wnr3v", email = "cl0wnr3v@pm.me"}
 ]
@@ -15,10 +14,16 @@ dependencies = [
   "requests>=2.32.3,<3.0.0",
   "tabulate>=0.9.0,<1.0.0",
   "python-dotenv>=1.0.1,<2.0.0",
-  "openai>=1.60.0,<1.68.2",
+  "packaging>=24.2,<27",
+  "cvss>=3.6,<4",
+  "openai>=1.60.0,<=1.68.2",
+  "beautifulsoup4>=4.12.3,<5",
   "graphviz>=0.20.3",
-  "matplotlib~=3.8.3",
-  "networkx~=3.2.1"
+  "matplotlib>=3.7,<3.8; python_version < '3.9'",
+  "matplotlib~=3.8.3; python_version >= '3.9' and python_version < '3.13'",
+  "matplotlib>=3.11.2,<3.12; python_version >= '3.13'",
+  "networkx>=3.1,<3.2; python_version < '3.9'",
+  "networkx~=3.2.1; python_version >= '3.9'"
 ]
 
 [project.scripts]

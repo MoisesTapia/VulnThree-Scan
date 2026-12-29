@@ -5,17 +5,26 @@ from flask_login import login_required, current_user
 
 from web.ai import ai_bp
 from web.ai.providers import get_ai_provider
-from web.extensions import db
+from web.auth.decorators import role_required
+from web.extensions import db, limiter
 from web.models.ai_analysis import AIAnalysis
 from web.models.scan import Scan, ScanResult
+from web.models.settings import AppSetting
+from web.security import audit_log
+
+
+_analysis_limit = limiter.shared_limit(
+    "10/hour", scope="ai-analysis", key_func=lambda: str(current_user.get_id()),
+)
 
 
 @ai_bp.route("/status", methods=["GET"])
 @login_required
 def status():
     """Check if AI analysis is available (provider configured)."""
-    provider_name = current_app.config.get("AI_PROVIDER")
-    available = bool(provider_name)
+    provider_name = AppSetting.get("ai_provider") or current_app.config.get("AI_PROVIDER")
+    available = bool(current_app.config.get("AI_EXTERNAL_ANALYSIS_ENABLED")
+                     and provider_name and current_user.role in ("analyst", "admin"))
 
     # Return HTML partial for HTMX requests
     if request.headers.get("HX-Request"):
@@ -27,6 +36,8 @@ def status():
 
 @ai_bp.route("/analyze/library", methods=["POST"])
 @login_required
+@role_required("analyst")
+@_analysis_limit
 def analyze_library():
     """Trigger AI analysis for a specific library within a scan.
 
@@ -35,6 +46,10 @@ def analyze_library():
         package_name: str - The package to analyze
     """
     is_htmx = bool(request.headers.get("HX-Request"))
+    if not current_app.config.get("AI_EXTERNAL_ANALYSIS_ENABLED"):
+        if is_htmx:
+            return render_template("partials/ai_analysis.html", error="External AI analysis is disabled"), 503
+        return jsonify({"error": "External AI analysis is disabled"}), 503
     provider = get_ai_provider()
     if not provider:
         if is_htmx:
@@ -56,7 +71,7 @@ def analyze_library():
         return jsonify({"error": "scan_id and package_name are required"}), 400
 
     # Check scan exists
-    scan = db.session.get(Scan, scan_id)
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first()
     if not scan:
         if is_htmx:
             return render_template("partials/ai_analysis.html", error="Scan not found")
@@ -91,13 +106,14 @@ def analyze_library():
         {
             "vuln_id": r.vuln_id,
             "severity": r.severity,
-            "cvss_score": str(r.cvss_score) if r.cvss_score else None,
+            "cvss_score": str(r.cvss_score) if r.cvss_score is not None else None,
             "summary": r.summary,
         }
         for r in results
     ]
 
     try:
+        audit_log("ai_analysis_requested", f"scan_id={scan_id} kind=library provider={type(provider).__name__}")
         result = provider.analyze_library(package_name, vulnerabilities)
     except Exception as e:
         current_app.logger.error(f"AI analysis failed: {e}")
@@ -136,6 +152,8 @@ def analyze_library():
 
 @ai_bp.route("/analyze/report", methods=["POST"])
 @login_required
+@role_required("analyst")
+@_analysis_limit
 def analyze_report():
     """Trigger AI analysis for an entire scan report.
 
@@ -143,6 +161,10 @@ def analyze_report():
         scan_id: int - The scan to analyze
     """
     is_htmx = bool(request.headers.get("HX-Request"))
+    if not current_app.config.get("AI_EXTERNAL_ANALYSIS_ENABLED"):
+        if is_htmx:
+            return render_template("partials/ai_analysis.html", error="External AI analysis is disabled"), 503
+        return jsonify({"error": "External AI analysis is disabled"}), 503
     provider = get_ai_provider()
     if not provider:
         if is_htmx:
@@ -161,7 +183,7 @@ def analyze_report():
             return render_template("partials/ai_analysis.html", error="scan_id is required")
         return jsonify({"error": "scan_id is required"}), 400
 
-    scan = db.session.get(Scan, scan_id)
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first()
     if not scan:
         if is_htmx:
             return render_template("partials/ai_analysis.html", error="Scan not found")
@@ -209,6 +231,7 @@ def analyze_report():
     }
 
     try:
+        audit_log("ai_analysis_requested", f"scan_id={scan_id} kind=report provider={type(provider).__name__}")
         result = provider.analyze_report(scan_data)
     except Exception as e:
         current_app.logger.error(f"AI report analysis failed: {e}")

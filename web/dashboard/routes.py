@@ -1,7 +1,7 @@
 """Dashboard routes — metrics and trend analysis."""
 
 from flask import jsonify, render_template, request
-from flask_login import login_required
+from flask_login import login_required, current_user
 from sqlalchemy import desc, func
 
 from web.dashboard import dashboard_bp
@@ -12,8 +12,14 @@ from web.auth.decorators import role_required
 
 def _get_dashboard_data() -> dict:
     """Compute dashboard metrics."""
+    recent_scans = (
+        Scan.visible_to(current_user)
+        .order_by(desc(Scan.created_at))
+        .limit(10)
+        .all()
+    )
     latest_scan = (
-        Scan.query
+        Scan.visible_to(current_user)
         .filter(Scan.status == "completed")
         .order_by(desc(Scan.created_at))
         .first()
@@ -25,7 +31,7 @@ def _get_dashboard_data() -> dict:
             "libraries": {"total_scanned": 0, "with_vulnerabilities": 0},
             "trend": None,
             "latest_scan": None,
-            "recent_scans": [],
+            "recent_scans": recent_scans,
         }
 
     severity_breakdown = {
@@ -43,50 +49,15 @@ def _get_dashboard_data() -> dict:
         .scalar()
     ) or 0
 
-    previous_scan = (
-        Scan.query
-        .filter(Scan.status == "completed", Scan.id != latest_scan.id)
-        .order_by(desc(Scan.created_at))
-        .first()
-    )
-
-    trend = None
-    if previous_scan is not None:
-        current_total = latest_scan.total_vulnerabilities or 0
-        previous_total = previous_scan.total_vulnerabilities or 0
-        delta = current_total - previous_total
-
-        if delta > 0:
-            direction = "increased"
-        elif delta < 0:
-            direction = "decreased"
-        else:
-            direction = "unchanged"
-
-        trend = {
-            "direction": direction,
-            "delta": delta,
-            "current_total": current_total,
-            "previous_total": previous_total,
-            "previous_scan_id": previous_scan.id,
-        }
-
-    # Recent scans for the dashboard table
-    recent_scans = (
-        Scan.query
-        .order_by(desc(Scan.created_at))
-        .limit(10)
-        .all()
-    )
-
     return {
         "severity_breakdown": severity_breakdown,
         "libraries": {"total_scanned": total_scanned, "with_vulnerabilities": with_vulns},
-        "trend": trend,
+        "trend": None,
         "latest_scan": {
             "id": latest_scan.id,
             "created_at": latest_scan.created_at.isoformat() if latest_scan.created_at else None,
             "scan_type": latest_scan.scan_type,
+            "status": latest_scan.effective_status,
         },
         "recent_scans": recent_scans,
     }

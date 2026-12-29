@@ -5,30 +5,48 @@ VulnThree incluye un portal web completo con autenticación, RBAC, escaneo de vu
 ## Inicio Rápido con Docker Compose
 
 ```bash
-# Copiar y configurar variables de entorno
-cp .env.example .env  # o editar .env directamente
+# Crear la configuración solo si aún no existe
+cp -n .env.example .env
+# Configurar SECRET_KEY y PostgreSQL; revisar FLASK_ENV antes de arrancar.
+# Proporcionar ADMIN_USERNAME y ADMIN_PASSWORD mediante un canal seguro.
 
 # Levantar todos los servicios
 docker compose up -d
 
-# Acceder al portal
-open http://localhost:8080
 ```
 
-### Credenciales por defecto
+En producción, acceder mediante HTTPS detrás de un proxy configurado para ello:
+las cookies de sesión de producción requieren HTTPS. Para desarrollo local
+sin HTTPS se puede usar `FLASK_ENV=development`; no exponer ese modo a redes
+no confiables.
 
-| Campo | Valor |
-|-------|-------|
-| Usuario | `admin` |
-| Contraseña | `Admin123!@#secure` |
+### Administrador inicial y rotación
 
-Se crean automáticamente en el primer arranque. Configurables via `.env`:
+No existen credenciales administrativas predeterminadas. Si no hay ningún
+administrador, `ADMIN_USERNAME` y `ADMIN_PASSWORD` son obligatorios durante
+el primer arranque; `ADMIN_EMAIL` es opcional. Elegir una contraseña única de
+12 o más caracteres, con mayúscula, número y carácter especial, de hasta
+72 bytes UTF-8. Las contraseñas de ejemplo y predeterminadas antiguas se
+rechazan.
 
-```env
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=Admin123!@#secure
-ADMIN_EMAIL=admin@vulnthree.local
+El archivo `.env` está rastreado en este repositorio: no guardar ni confirmar
+secretos en él. Inyectar los valores sensibles mediante el mecanismo seguro
+del entorno. Los reinicios con un administrador existente no crean otro ni
+cambian su contraseña, aunque cambien o se retiren esas variables.
+
+Si un administrador existente conserva una contraseña predeterminada antigua,
+el arranque se detiene. Para cambiarla, o para una rotación posterior, ejecutar
+en una terminal interactiva:
+
+```bash
+docker compose run --rm --entrypoint flask web reset-admin-password --username NOMBRE_ADMIN
+docker compose up -d web
 ```
+
+La contraseña se solicita dos veces sin mostrarla. Esta operación no revoca
+automáticamente sesiones ni tokens existentes; gestionar su revocación por
+separado. La aplicación antigua `web/app.py` está deshabilitada; la base SQLite
+antigua no se migra automáticamente al portal actual.
 
 ## Arquitectura
 
@@ -56,12 +74,21 @@ ADMIN_EMAIL=admin@vulnthree.local
 | `analyst` | Todo viewer + ejecutar escaneos |
 | `admin` | Todo analyst + gestionar tokens, settings, usuarios |
 
+Los escaneos, su historial, reportes y análisis de IA son privados para su
+propietario. Los administradores pueden consultar todos, incluidos registros
+antiguos sin propietario; estos últimos no son visibles para otros usuarios.
+Los tokens de API heredan el ámbito de visibilidad de su usuario propietario.
+También se limitan por sus permisos y el rol del propietario: lectura para
+`viewer` y lectura/escritura para `analyst` y `admin`, según el permiso del token.
+Las solicitudes a escaneos inexistentes o fuera de ese ámbito devuelven 404.
+
 ### Seguridad
 
 - Contraseñas: bcrypt hash, mínimo 12 chars con mayúscula, número y especial
 - Bloqueo de cuenta: 5 intentos fallidos → lockout 15 minutos
 - Rate limiting: 200 req/hora por defecto
 - Sesiones: 8 horas de duración
+- CSRF: formularios y solicitudes con sesión requieren un token; el cierre de sesión usa POST.
 
 ## Funcionalidades
 
@@ -76,9 +103,41 @@ ADMIN_EMAIL=admin@vulnthree.local
 
 Tres modos de escaneo disponibles:
 
-1. **Single Package** — Escanea un paquete individual con versión opcional
+1. **Single Package** — Requiere versión exacta: `django==3.0.0` en el primer campo o `django` y `3.0.0` por separado.
 2. **Requirements File** — Pega contenido de requirements.txt
 3. **Lambda Layer** — Sube un ZIP de AWS Lambda Layer
+
+Requirements, Lambda Layers y la API de creación consultan OSV; el escaneo
+individual consulta OSV, NVD y Snyk. Se rechazan archivos con líneas no
+admitidas antes de iniciar el escaneo. Las fuentes fallidas producen estado
+`partial` o `failed`, nunca un resultado limpio; los registros históricos sin
+cobertura aparecen como `unverified`. Después de actualizar, aplica las
+migraciones con `flask --app 'web:create_app()' db upgrade`.
+Los resultados de NVD no comprueban todavía si la versión está afectada y la
+cobertura del HTML público de Snyk no es verificable: los escaneos individuales
+quedan `partial` por estas limitaciones, incluso si ambas fuentes responden.
+
+### Comparación de versiones
+
+Analistas y administradores pueden comparar dos versiones exactas o analizar
+hasta cinco versiones estables recientes de PyPI desde **Compare versions**.
+También se puede abrir el comparador desde un paquete con hallazgos. La
+comparación consulta OSV para ambas versiones y señala los identificadores
+compartidos, nuevos y no reportados; no deduplica aliases entre avisos.
+Si alguna consulta es incompleta, las diferencias son indeterminadas y no se
+recomienda una candidata. Los resultados pueden provenir de la caché de 24
+horas; una recomendación solo minimiza los hallazgos OSV entre las versiones
+muestreadas y no garantiza seguridad, compatibilidad ni cobertura transitiva.
+La búsqueda de candidatas consulta PyPI y envía el nombre del paquete.
+
+### AWS Inspector
+
+Analistas y administradores pueden consultar los últimos hallazgos activos y
+la cobertura de la cuenta y región configuradas. El botón de sincronización
+encola una ejecución; un worker independiente también ejecuta una cada 24
+horas. Los datos se comparten entre analistas de esa instalación. La ausencia
+de hallazgos no confirma que todos los recursos estén cubiertos por Inspector.
+Consulta [la configuración de AWS y sus permisos](docker.md#aws-inspector-opcional).
 
 #### Escaneo de Lambda Layers
 
@@ -158,7 +217,7 @@ curl -X POST http://localhost:8080/api/v1/scans \
 | `GET /` | Redirect → `/dashboard/` | — |
 | `GET /auth/login` | Login | — |
 | `GET /auth/register` | Registro | — |
-| `GET /auth/logout` | Logout | auth |
+| `POST /auth/logout` | Logout con token CSRF | auth |
 | `GET /dashboard/` | Dashboard | viewer |
 | `GET /scans/` | Historial + nuevo escaneo | viewer |
 | `GET /scans/<id>` | Detalle de escaneo | viewer |
@@ -178,8 +237,8 @@ curl -X POST http://localhost:8080/api/v1/scans \
 | Ruta | Descripción | Rol |
 |------|-------------|-----|
 | `GET /ai/status` | Check si AI está disponible | auth |
-| `POST /ai/analyze/library` | Análisis AI de un paquete | auth |
-| `POST /ai/analyze/report` | Análisis AI del reporte completo | auth |
+| `POST /ai/analyze/library` | Análisis AI de un paquete | analyst/admin, autorización externa explícita |
+| `POST /ai/analyze/report` | Análisis AI del reporte completo | analyst/admin, autorización externa explícita |
 
 ## Variables de Entorno
 
@@ -197,15 +256,16 @@ POSTGRES_PASSWORD=vulnthree
 REDIS_URL=redis://redis:6379/0
 
 # AI Provider (openai | gemini | claude)
+AI_EXTERNAL_ANALYSIS_ENABLED=false
 AI_PROVIDER=
 OPENAI_API_KEY=
 GEMINI_API_KEY=
 ANTHROPIC_API_KEY=
 
-# Admin seed
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=Admin123!@#secure
-ADMIN_EMAIL=admin@vulnthree.local
+# Admin seed: proporcionar valores únicos de forma segura en el primer arranque
+ADMIN_USERNAME=
+ADMIN_PASSWORD=
+ADMIN_EMAIL=
 
 # Gunicorn
 GUNICORN_WORKERS=2
@@ -219,6 +279,6 @@ GUNICORN_TIMEOUT=120
 | Puerto 8080 en uso | Cambiar `WEB_PORT` en `.env` |
 | Worker timeout | Aumentar `GUNICORN_TIMEOUT` en `.env` |
 | `flask: not found` en container | Rebuild con `docker compose build --no-cache web` |
-| AI no disponible | Configurar `AI_PROVIDER` + API key en `.env` o en `/admin/settings` |
+| AI no disponible | El administrador debe habilitar `AI_EXTERNAL_ANALYSIS_ENABLED=true` y configurar proveedor y credenciales. |
 | Account locked | Esperar 15 min o reiniciar el container (se limpia con migration) |
 | Lambda Layer sin paquetes | Verificar que el ZIP contiene `python/lib/python3.x/site-packages/` |

@@ -9,7 +9,6 @@ import sys
 import time
 from functools import lru_cache
 from typing import Any, Dict, List, Optional
-import nvdlib
 from bs4 import BeautifulSoup
 
 # Importar la configuración
@@ -21,12 +20,12 @@ except ImportError:
 
 # Importar el mapeador de CPE si existe
 try:
-    from .cpe_mapper import map_package_to_cpe, search_cve_by_cpe
+    from .cpe_mapper import map_package_to_cpe, search_cve_by_cpe, version_range_evidence
     CPE_MAPPER_AVAILABLE = True
 except ImportError:
     try:
         # Fallback for when running from outside the package
-        from cpe_mapper import map_package_to_cpe, search_cve_by_cpe
+        from cpe_mapper import map_package_to_cpe, search_cve_by_cpe, version_range_evidence
         CPE_MAPPER_AVAILABLE = True
     except ImportError:
         CPE_MAPPER_AVAILABLE = False
@@ -35,119 +34,8 @@ except ImportError:
 OSV_API_URL = "https://api.osv.dev/v1/query"
 
 
-class SimpleCache:
-    """An enhanced cache class with persistence to store vulnerability query results."""
-    def __init__(self, name, max_size=1000, persist=True):
-        self.name = name
-        self.cache = {}
-        self.max_size = max_size
-        self.persist = persist
-        self.access_times = {}  # For LRU
-        self.access_count = {}  # For LFU
-        
-        # Load cache from file if persistence is enabled
-        if self.persist:
-            self._load_cache()
-    
-    def get(self, key):
-        """Gets a value from the cache if it exists, updating access statistics."""
-        if key in self.cache:
-            # Update statistics for LRU
-            self.access_times[key] = time.time()
-            # Update statistics for LFU
-            self.access_count[key] = self.access_count.get(key, 0) + 1
-            return self.cache[key]
-        return None
-    
-    def set(self, key, value):
-        """Stores a value in the cache using the LRU algorithm and saves to disk if persistence is enabled."""
-        import time
-        
-        # Update access statistics
-        self.access_times[key] = time.time()
-        self.access_count[key] = self.access_count.get(key, 0) + 1
-        
-        # If the cache is full, remove the least recently used entry (LRU)
-        if len(self.cache) >= self.max_size:
-            # Find the key with the oldest access time
-            lru_key = min(self.access_times, key=self.access_times.get)
-            del self.cache[lru_key]
-            del self.access_times[lru_key]
-            if lru_key in self.access_count:
-                del self.access_count[lru_key]
-        
-        self.cache[key] = value
-        
-        # Save cache to file if persistence is enabled
-        if self.persist:
-            self._save_cache()
-    
-    def _get_cache_file_path(self):
-        """Gets the cache file path."""
-        import os
-        cache_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), '.cache')
-        if not os.path.exists(cache_dir):
-            os.makedirs(cache_dir)
-        return os.path.join(cache_dir, f'{self.name}_cache.json')
-    
-    def _load_cache(self):
-        """Loads the cache from a file."""
-        import os
-        import json
-        try:
-            cache_file = self._get_cache_file_path()
-            if os.path.exists(cache_file):
-                with open(cache_file, 'r') as f:
-                    data = json.load(f)
-                    self.cache = data.get('cache', {})
-                    self.access_times = data.get('access_times', {})
-                    self.access_count = data.get('access_count', {})
-                    # Convert time keys to float if they are strings
-                    self.access_times = {k: float(v) if isinstance(v, str) else v 
-                                       for k, v in self.access_times.items()}
-        except Exception as e:
-            print(f"⚠️  Error loading cache {self.name}: {e}")
-            self.cache = {}
-            self.access_times = {}
-            self.access_count = {}
-    
-    def _save_cache(self):
-        """Saves the cache to a file."""
-        import json
-        try:
-            cache_file = self._get_cache_file_path()
-            data = {
-                'cache': self.cache,
-                'access_times': self.access_times,
-                'access_count': self.access_count
-            }
-            with open(cache_file, 'w') as f:
-                json.dump(data, f, indent=2)
-        except Exception as e:
-            print(f"⚠️  Error saving cache {self.name}: {e}")
-    
-    def clear(self):
-        """Clears the cache and removes the persistence file."""
-        import os
-        self.cache.clear()
-        self.access_times.clear()
-        self.access_count.clear()
-        if self.persist:
-            try:
-                cache_file = self._get_cache_file_path()
-                if os.path.exists(cache_file):
-                    os.remove(cache_file)
-            except Exception as e:
-                print(f"⚠️  Error clearing cache {self.name}: {e}")
-    
-    def stats(self):
-        """Returns cache statistics."""
-        return {
-            'size': len(self.cache),
-            'max_size': self.max_size,
-            'hit_rate': 0.0,  # Implement if desired
-            'access_count': sum(self.access_count.values())
-        }
+from .cache import SimpleCache
+from .http_client import request as provider_request
 
 
 # Instancia global de caché para OSV
@@ -180,20 +68,11 @@ def get_installed_libraries() -> List[str]:
 
 def scan_specific_libs(lib_list: List[str]) -> Dict[str, Dict[str, Any]]:
     """Escanea una lista de librerías en formato nombre==version con validación robusta."""
+    from core.requirements import parse_pinned_requirements
+
     results = {}
-
-    for entry in lib_list:
-        if "==" not in entry:
-            print(f"⚠️  No version was specified for '{entry}'. Use the format name==version (e.g.: flask==2.2.5)")
-            continue
-
-        parts = entry.split("==")
-        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-            print(f"⚠️  Invalid entry '{entry}'. Make sure to use the format name==version (e.g.: flask==2.2.5)")
-            continue
-
-        lib, version = parts
-        results[lib] = osv_vuln_check(lib.strip(), version.strip())
+    for lib, version in parse_pinned_requirements("\n".join(lib_list)):
+        results[lib] = osv_vuln_check(lib, version)
 
     return results
 
@@ -214,50 +93,18 @@ def scan_from_requirements(file_path: str) -> Dict[str, Dict[str, Any]]:
     if not os.access(file_path, os.R_OK):
         raise PermissionError(f"❌ No read permissions for the file '{file_path}'.")
 
-    results = {}
-    total_valid = 0
-    total_skipped = 0
-    line_number = 0
-
     with open(file_path, "r", encoding='utf-8') as f:
-        for line in f:
-            line_number += 1
-            line = line.strip()
-            
-            # Skip empty lines and comments
-            if not line or line.startswith("#"):
-                continue
-            
-            # Protection against excessively long lines
-            if len(line) > 1000:
-                print(f"⚠️  Line {line_number} too long, skipping: {line[:50]}...")
-                total_skipped += 1
-                continue
+        return scan_requirements_content(f.read())
 
-            # Improved validation with more strict regular expression
-            match = re.match(r"^([a-zA-Z0-9][a-zA-Z0-9_.-]*[a-zA-Z0-9]|[a-zA-Z0-9])==([0-9]+(?:\.[0-9]+)*(?:[a-zA-Z0-9.-]*))$", line)
-            if match:
-                lib, version = match.groups()
-                
-                # Additional validations
-                if len(lib) > 100 or len(version) > 50:
-                    print(f"⚠️  Line {line_number}: Name or version too long, skipping: {line}")
-                    total_skipped += 1
-                    continue
-                
-                # Sanitize inputs
-                lib = sanitize_input(lib)
-                version = sanitize_input(version)
-                
-                print(f"📦 Scanning: {lib}=={version}")
-                results[lib] = osv_vuln_check(lib, version)
-                total_valid += 1
-            else:
-                print(f"⚠️  Line {line_number} invalid, skipping: {line}")
-                total_skipped += 1
 
-    # 🧮 Summary
-    print(f"\n📊 Scan completed: {total_valid} libraries valid ✅ / {total_skipped} lines skipped ⚠️\n")
+def scan_requirements_content(content: str) -> Dict[str, Dict[str, Any]]:
+    from core.requirements import parse_pinned_requirements
+
+    packages = parse_pinned_requirements(content)
+    results = {}
+    for lib, version in packages:
+        print(f"📦 Scanning: {lib}=={version}")
+        results[lib] = osv_vuln_check(lib, version)
     return results
 
 def get_installed_version(package_name: str) -> str:
@@ -298,7 +145,7 @@ def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
             },
             "version": version
         }
-        response = requests.post(OSV_API_URL, json=payload)
+        response = provider_request("post", OSV_API_URL, json=payload)
         
         # Specific handling of different HTTP error codes
         if response.status_code == 400:
@@ -329,15 +176,13 @@ def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
         response.raise_for_status()
         data = response.json()
 
+        if not isinstance(data, dict) or ("vulns" not in data and data and "next_page_token" not in data):
+            return {"version": version, "error": "OSV returned an unrecognized response."}
         vulns = data.get("vulns", [])
-        if not vulns:
-            result = {
-                "version": version,
-                "vulnerabilities": []
-            }
-            # Store result in cache
-            osv_cache.set(cache_key, result)
-            return result
+        if not isinstance(vulns, list):
+            return {"version": version, "error": "OSV returned an invalid vulnerability list."}
+
+        valid_vulns = [v for v in vulns if isinstance(v, dict) and isinstance(v.get("id"), str) and v["id"]]
 
         result = {
             "version": version,
@@ -347,12 +192,21 @@ def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
                     "summary": v.get("summary"),
                     "details": v.get("details"),
                     "severity": extract_severity(v),
+                    "raw_severity": v.get("severity", []),
                     "references": v.get("references", []),
                     "aliases": v.get("aliases", [])
                 }
-                for v in vulns
+                for v in valid_vulns
             ]
         }
+        issues = []
+        if len(valid_vulns) != len(vulns):
+            issues.append("OSV returned invalid findings.")
+        if data.get("next_page_token"):
+            issues.append("OSV results are paginated; additional pages were not retrieved.")
+        if issues:
+            result["coverage_status"] = "partial" if valid_vulns else "failed"
+            result["coverage_error"] = " ".join(issues)
 
         # Store result in cache
         osv_cache.set(cache_key, result)
@@ -380,220 +234,144 @@ def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
 
 
 def nvd_vuln_check(lib: str, version: str, api_key: Optional[str] = None) -> Dict[str, Any]:
-    """Consult real vulnerabilities in NVD for a library with cache."""
-    # Create cache key
-    cache_key = f"{lib}:{version}"
-    
-    # Verify if we have a result in cache
-    cached_result = nvd_cache.get(cache_key)
-    if cached_result is not None:
-        print(f"  🔄 Using cached result for {lib}=={version}")
-        return cached_result
-    
-    # Use the API key from the configuration if not provided
+    """Return NVD candidates and range evidence, not verified applicability."""
     if api_key is None:
         api_key = config.get_nvd_api_key()
-    
     try:
-        # Try to map the package name to CPE if the mapper is available
-        cpe_name = None
-        if CPE_MAPPER_AVAILABLE:
-            cpe_name = map_package_to_cpe(lib)
-        
-        # If we have a CPE, use it to search for CVEs
+        cpe_name = map_package_to_cpe(lib) if CPE_MAPPER_AVAILABLE else None
         if cpe_name:
-            print(f"  🎯 Using CPE {cpe_name} to search for vulnerabilities")
             cve_data = search_cve_by_cpe(cpe_name, api_key)
-            
-            if cve_data and "vulnerabilities" in cve_data:
-                # Process the found vulnerabilities
-                vulnerabilities = []
-                for vuln in cve_data["vulnerabilities"]:
-                    cve = vuln.get("cve", {})
-                    vuln_data = {
-                        "id": cve.get("id", "N/A"),
-                        "summary": cve.get("descriptions", [{}])[0].get("value", "No description available"),
-                        "details": cve.get("descriptions", [{}])[0].get("value", "No details available"),
-                        "severity": {},
-                        "references": [],
-                        "aliases": []
-                    }
-                    
-                    # Extract severity if available
-                    if "metrics" in cve:
-                        metrics = cve["metrics"]
-                        if "cvssMetricV31" in metrics and metrics["cvssMetricV31"]:
-                            cvss = metrics["cvssMetricV31"][0]["cvssData"]
-                            vuln_data["severity"] = {
-                                "score": cvss.get("baseScore", "N/A"),
-                                "type": "CVSS v3.1"
-                            }
-                        elif "cvssMetricV2" in metrics and metrics["cvssMetricV2"]:
-                            cvss = metrics["cvssMetricV2"][0]["cvssData"]
-                            vuln_data["severity"] = {
-                                "score": cvss.get("baseScore", "N/A"),
-                                "type": "CVSS v2"
-                            }
-                    
-                    # Extract references if available
-                    if "references" in cve:
-                        vuln_data["references"] = [{"url": ref["url"]} for ref in cve["references"]]
-                    
-                    # Extract aliases (CVE IDs) if available
-                    if "cveTags" in cve:
-                        vuln_data["aliases"] = [tag.get("cveId", "N/A") for tag in cve["cveTags"]]
-                    
-                    vulnerabilities.append(vuln_data)
-                
-                result = {
-                    "version": version,
-                    "vulnerabilities": vulnerabilities
-                }
-                
-                # Store result in cache
-                nvd_cache.set(cache_key, result)
-                return result
-        
-        # Fallback: Search vulnerabilities using nvdlib with keyword search
-        print(f"  🔍 Using keyword search for {lib} {version}")
-        cves = nvdlib.searchCVE(keywordSearch=f"{lib} {version}",
-                               noRejected=True,
-                               limit=100,
-                               key=api_key,
-                               delay=6 if not api_key else 0.6)  # Greater delay without API key
-        
-        if not cves:
-            result = {
-                "version": version,
-                "vulnerabilities": []
-            }
-            # Store result in cache
-            nvd_cache.set(cache_key, result)
-            return result
-        
-        # Process the found vulnerabilities
+        else:
+            response = provider_request(
+                "get", "https://services.nvd.nist.gov/rest/json/cves/2.0",
+                params={"keywordSearch": lib, "resultsPerPage": 100, "noRejected": ""},
+                headers={"apiKey": api_key} if api_key else {},
+            )
+            response.raise_for_status()
+            cve_data = response.json()
+        if (not isinstance(cve_data, dict) or not isinstance(cve_data.get("vulnerabilities"), list)
+            or not isinstance(cve_data.get("totalResults"), int)):
+            return {"version": version, "error": "NVD returned an unrecognized response."}
         vulnerabilities = []
-        for cve in cves:
-            # Verify if this vulnerability affects the specific version
-            # This is a simplification, in a more complete implementation
-            # it should do a more precise mapping of CPE
-            if cve.v31score or cve.v2score:
-                vuln = {
-                    "id": cve.id,
-                    "summary": cve.descriptions[0].value if cve.descriptions else "No description available",
-                    "details": cve.descriptions[0].value if cve.descriptions else "No details available",
-                    "severity": {
-                        "score": cve.v31score or cve.v2score,
-                        "type": "CVSS v3.1" if cve.v31score else "CVSS v2"
-                    },
-                    "references": [{"url": ref.url} for ref in cve.references] if cve.references else [],
-                    "aliases": []
-                }
-                vulnerabilities.append(vuln)
-        
+        malformed = False
+        for item in cve_data["vulnerabilities"]:
+            cve = item.get("cve") if isinstance(item, dict) else None
+            if not isinstance(cve, dict) or not isinstance(cve.get("id"), str) or not cve["id"]:
+                malformed = True
+                continue
+            descriptions = cve.get("descriptions")
+            description = next(
+                (entry.get("value") for entry in descriptions or []
+                 if isinstance(entry, dict) and entry.get("lang") == "en" and isinstance(entry.get("value"), str)),
+                "No description available",
+            ) if isinstance(descriptions, list) else "No description available"
+            severity = {}
+            metrics = cve.get("metrics")
+            if isinstance(metrics, dict):
+                for key, label in (("cvssMetricV40", "CVSS v4"), ("cvssMetricV31", "CVSS v3.1"),
+                                   ("cvssMetricV30", "CVSS v3.0"), ("cvssMetricV2", "CVSS v2")):
+                    values = metrics.get(key)
+                    if isinstance(values, list) and values and isinstance(values[0], dict):
+                        cvss_data = values[0].get("cvssData")
+                        if isinstance(cvss_data, dict):
+                            severity = {"score": cvss_data.get("baseScore"), "type": label}
+                            break
+            references = cve.get("references")
+            vulnerabilities.append({
+                "id": cve["id"], "summary": description, "details": description,
+                "severity": severity, "references": [
+                    {"url": ref["url"]} for ref in references
+                    if isinstance(ref, dict) and isinstance(ref.get("url"), str)
+                ] if isinstance(references, list) else [],
+                "aliases": [], "applicability": "unverified",
+                "version_evidence": version_range_evidence(cve, cpe_name, version) if cpe_name else [],
+            })
         result = {
             "version": version,
-            "vulnerabilities": vulnerabilities
+            "vulnerabilities": vulnerabilities,
+            "coverage_status": "partial",
+            "coverage_error": "NVD product identity and full applicability are unverified."
+                              + (" Results are truncated." if cve_data["totalResults"] > len(cve_data["vulnerabilities"]) else "")
+                              + (" Some findings were malformed." if malformed else ""),
         }
-        
-        # Store result in cache
-        nvd_cache.set(cache_key, result)
         return result
-    
-    except Exception as e:
-        result = {
+    except (requests.RequestException, ValueError, TypeError) as e:
+        return {
             "version": version,
-            "error": f"❌ Error consulting NVD: {str(e)}"
-        }
-        nvd_cache.set(cache_key, result)
-        return result
+            "error": f"Error consulting NVD: {e}",
+            }
 
 
 def snyk_vuln_check(lib: str, version: str, api_token: Optional[str] = None) -> Dict[str, Any]:
-    """Consult real vulnerabilities in Snyk for a library with cache."""
-    # Create cache key
-    cache_key = f"{lib}:{version}"
-    
-    # Verify if we have a result in cache
-    cached_result = snyk_cache.get(cache_key)
-    if cached_result is not None:
-        print(f"  🔄 Using cached result for {lib}=={version}")
-        return cached_result
-    
-    # Use the API key from the configuration if not provided
+    """Query Snyk's documented v1 pip test endpoint, or its public page."""
+    from packaging.utils import canonicalize_name
+    from packaging.version import InvalidVersion, Version
+    from urllib.parse import quote
+
     if api_token is None:
         api_token = config.get_snyk_api_key()
-    
-    # If an API key is provided, use the Snyk API
     if api_token:
         try:
-            # Headers for the request to the Snyk API
-            headers = {
-                "Authorization": f"token {api_token}",
-                "Content-Type": "application/json"
-            }
-            
-            # Build the URL of the Snyk API
-            # This is an example URL, the real one may vary
-            url = f"https://snyk.io/api/v1/test/python/{lib}/{version}"
-            
-            # Make the request to the Snyk API
-            response = requests.get(url, headers=headers)
-            
-            # Verify if the request was successful
+            headers = {"Authorization": f"token {api_token}", "Accept": "application/json"}
+            url = f"https://api.snyk.io/v1/test/pip/{quote(lib, safe='')}/{quote(version, safe='')}"
+            response = provider_request("get", url, headers=headers, allow_redirects=False)
             if response.status_code == 200:
                 data = response.json()
-                
-                # Process the found vulnerabilities
+                if (not isinstance(data, dict) or not isinstance(data.get("ok"), bool)
+                    or data.get("packageManager") != "pip"
+                    or not isinstance(data.get("issues"), dict)
+                    or not isinstance(data["issues"].get("vulnerabilities"), list)
+                    or not isinstance(data.get("org"), dict)
+                    or not isinstance(data["org"].get("id"), str)):
+                    return {"version": version, "error": "Snyk API returned an unrecognized response."}
                 vulnerabilities = []
-                if "vulnerabilities" in data:
-                    for vuln in data["vulnerabilities"]:
-                        vuln_data = {
-                            "id": vuln.get("id", "N/A"),
-                            "title": vuln.get("title", "No title"),
-                            "severity": {
-                                "score": vuln.get("cvssScore", "N/A"),
-                                "type": "CVSS"
-                            },
-                            "description": vuln.get("description", "No description"),
-                            "references": [{"url": ref} for ref in vuln.get("references", [])],
-                            "aliases": vuln.get("identifiers", {}).get("CVE", [])
-                        }
-                        vulnerabilities.append(vuln_data)
-                
-                result = {
-                    "version": version,
-                    "vulnerabilities": vulnerabilities
-                }
-                
-                # Store result in cache
-                snyk_cache.set(cache_key, result)
+                incomplete = False
+                for vuln in data["issues"]["vulnerabilities"]:
+                    if not isinstance(vuln, dict) or not isinstance(vuln.get("id"), str) or not vuln["id"]:
+                        incomplete = True
+                        continue
+                    try:
+                        same_package = (
+                            isinstance(vuln.get("package"), str)
+                            and isinstance(vuln.get("version"), str)
+                            and canonicalize_name(vuln["package"]) == canonicalize_name(lib)
+                            and Version(vuln["version"]) == Version(version)
+                        )
+                    except InvalidVersion:
+                        same_package = False
+                    if not same_package:
+                        incomplete = True
+                        continue
+                    identifiers = vuln.get("identifiers")
+                    aliases = identifiers.get("CVE", []) if isinstance(identifiers, dict) else []
+                    score = vuln.get("cvssScore")
+                    label = vuln.get("severity")
+                    severity = (
+                        {"score": score, "type": "CVSS"}
+                        if isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= score <= 10
+                        else label.lower() if isinstance(label, str) and label.lower() in ("critical", "high", "medium", "low")
+                        else "UNKNOWN"
+                    )
+                    vulnerabilities.append({
+                        "id": vuln["id"],
+                        "title": vuln.get("title"),
+                        "severity": severity,
+                        "description": vuln.get("description"),
+                        "references": [{"url": vuln["url"]}] if isinstance(vuln.get("url"), str) else [],
+                        "aliases": aliases if isinstance(aliases, list) else [],
+                        "raw_severity": {"label": label, "cvssScore": score, "CVSSv3": vuln.get("CVSSv3")},
+                    })
+                result = {"version": version, "vulnerabilities": vulnerabilities}
+                if incomplete:
+                    result["coverage_status"] = "partial"
+                    result["coverage_error"] = "Some Snyk findings could not be attributed to this package version."
                 return result
-            else:
-                result = {
-                    "version": version,
-                    "error": f"❌ Error consulting Snyk API: {response.status_code} - {response.text}"
-                }
-                snyk_cache.set(cache_key, result)
-                return result
-        
+            return {"version": version, "error": f"Error consulting Snyk API: HTTP {response.status_code}"}
         except requests.RequestException as e:
-            result = {
-                "version": version,
-                "error": f"❌ Network error consulting Snyk API: {str(e)}"
-            }
-            snyk_cache.set(cache_key, result)
-            return result
-        except Exception as e:
-            result = {
-                "version": version,
-                "error": f"❌ Unexpected error consulting Snyk API: {str(e)}"
-            }
-            snyk_cache.set(cache_key, result)
-            return result
-    else:
-        # If no API key is provided, try to consult the public Snyk database
-        return snyk_public_vuln_check(lib, version)
+            return {"version": version, "error": f"Network error consulting Snyk API: {e}"}
+        except ValueError:
+            return {"version": version, "error": "Snyk API returned invalid JSON."}
+    return snyk_public_vuln_check(lib, version)
 
 def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
     """Consult real vulnerabilities in the public Snyk database using web scraping."""
@@ -604,7 +382,13 @@ def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
     cached_result = snyk_cache.get(cache_key)
     if cached_result is not None:
         print(f"  🔄 Using cached result for {lib}=={version} (Snyk public)")
-        return cached_result
+        if "error" in cached_result:
+            return cached_result
+        return {
+            **cached_result,
+            "coverage_status": "partial",
+            "coverage_error": "Snyk public HTML coverage cannot be verified.",
+        }
     
     try:
         # Build the URL of the public Snyk database
@@ -614,7 +398,7 @@ def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
-        response = requests.get(url, headers=headers)
+        response = provider_request("get", url, headers=headers)
         
         # Verify if the request was successful
         if response.status_code == 200:
@@ -801,19 +585,18 @@ def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
             result = {
                 "version": version,
                 "vulnerabilities": vulnerabilities,
-                "source": "Snyk Public Database"
+                "source": "Snyk Public Database",
+                "coverage_status": "partial",
+                "coverage_error": "Snyk public HTML coverage cannot be verified.",
             }
             
             # Store result in cache
             snyk_cache.set(cache_key, result)
             return result
         elif response.status_code == 404:
-            # No vulnerabilities found for this library/version
             result = {
                 "version": version,
-                "vulnerabilities": [],
-                "source": "Snyk Public Database",
-                "message": "✅ No vulnerabilities found for this library/version"
+                "error": "Snyk public page not found; vulnerability coverage cannot be verified.",
             }
             snyk_cache.set(cache_key, result)
             return result
@@ -841,80 +624,48 @@ def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
         return result
 
 
-def extract_severity(vuln_data: Dict[str, Any]) -> str:
-    """Extract the severity level if available."""
+def extract_severity(vuln_data: Dict[str, Any]):
+    """Derive a base score from supported CVSS vectors without discarding them."""
+    from cvss import CVSS2, CVSS3, CVSS4, CVSSError
+
     severities = vuln_data.get("severity", [])
-    if severities:
-        return ", ".join(f"{s.get('type')}: {s.get('score')}" for s in severities)
+    parsed = []
+    if isinstance(severities, list):
+        for item in severities:
+            if not isinstance(item, dict) or not isinstance(item.get("score"), str):
+                continue
+            vector = item["score"]
+            kind = item.get("type")
+            try:
+                if kind == "CVSS_V4" and vector.startswith("CVSS:4.0/"):
+                    score = CVSS4(vector).scores()[0]
+                elif kind == "CVSS_V3" and vector.startswith(("CVSS:3.0/", "CVSS:3.1/")):
+                    score = CVSS3(vector).scores()[0]
+                elif kind == "CVSS_V2" and not vector.startswith("CVSS:"):
+                    score = CVSS2(vector).scores()[0]
+                else:
+                    continue
+            except CVSSError:
+                continue
+            parsed.append({"type": kind, "score": float(score), "vector": vector})
+    if parsed:
+        return max(parsed, key=lambda item: item["score"])
+    database_specific = vuln_data.get("database_specific")
+    if isinstance(database_specific, dict):
+        severity = database_specific.get("severity")
+        if isinstance(severity, str) and severity.lower() in ("critical", "high", "medium", "low"):
+            return severity.lower()
     return "UNKNOWN"
 
 
 def resolve_package_version(lib: str, version: str) -> str:
-    """Resolves the version of a package using the same logic as vulnerability scanning."""
-    # First try with OSV
-    osv_result = osv_vuln_check(lib, version)
-    if "error" not in osv_result:
-        return version
-    
-    # If OSV fails, try with NVD
-    nvd_result = nvd_vuln_check(lib, version)
-    if "error" not in nvd_result:
-        return version
-    
-    # If NVD fails, try with Snyk
-    snyk_result = snyk_vuln_check(lib, version)
-    if "error" not in snyk_result:
-        return version
-    
-    # If all databases fail, try to get the latest version
-    print(f"⚠️  Version {version} for {lib} could not be found in the vulnerability databases")
-    print(f"🔍 Trying to get the latest version of {lib} from PyPI...")
-    
-    try:
-        # Try to get the latest version
-        result = subprocess.run(
-            ["pip", "index", "versions", lib],
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        if result.returncode == 0:
-            # Extract the latest version from the output
-            output = result.stdout
-            # Search for lines containing versions
-            version_lines = [line for line in output.split('\n') if 'Available versions:' in line]
-            if version_lines:
-                # Extract the first version from the list (the latest)
-                versions_str = version_lines[0].split('Available versions:')[1].strip()
-                versions = [v.strip() for v in versions_str.split(',')]
-                if versions:
-                    latest_version = versions[0]
-                    print(f"✅ Found the latest version: {latest_version}")
-                    return latest_version
-        
-        # Fallback: use pip show to get the installed version if it exists
-        result = subprocess.run(
-            ["pip", "show", lib],
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        if result.returncode == 0:
-            # Extract the version from the output
-            for line in result.stdout.split('\n'):
-                if line.startswith('Version:'):
-                    installed_version = line.split('Version:')[1].strip()
-                    print(f"✅ Found the installed version: {installed_version}")
-                    return installed_version
-                    
-    except Exception as e:
-        print(f"⚠️  Error trying to get the latest version: {str(e)}")
-    
-    # If all fails, return the original version
-    print(f"❌ Could not resolve the version for {lib}=={version}")
-    return version
+    """Validate an exact pin; the subsequent pip operation verifies availability."""
+    from core.requirements import parse_pinned_requirements
+
+    parsed = parse_pinned_requirements(f"{lib}=={version}")
+    if len(parsed) != 1:
+        raise ValueError("Exactly one package version is required.")
+    return parsed[0][1]
 
 def get_dependency_tree(lib_with_version: str) -> List[str]:
     """Download the package and extract its dependencies (without installing it)."""
@@ -951,28 +702,8 @@ def get_dependency_tree(lib_with_version: str) -> List[str]:
                 timeout=300
             )
             
-            # If download fails, try to get dependencies from the latest version
             if result.returncode != 0:
-                print(f"⚠️  Could not download {lib}=={resolved_version} from PyPI")
-                print(f"    Error: {result.stderr.strip()}")
-                print(f"🔍 Trying to get dependencies from the latest version of {lib}...")
-                
-                # Try to download the latest version
-                latest_result = subprocess.run(
-                    ["pip", "download", lib, "--no-deps", "-d", tmpdir],
-                    capture_output=True,
-                    text=True,
-                    timeout=300
-                )
-                
-                if latest_result.returncode != 0:
-                    print(f"❌ Could not download any version of {lib}")
-                    print(f"    Error: {latest_result.stderr.strip()}")
-                    return []
-                else:
-                    print(f"⚠️  Showing dependencies of the latest version of {lib} (dependencies may be different from the requested version {resolved_version})")
-                    # Add a separator line for clarity
-                    print("")
+                raise RuntimeError(f"Could not download {lib}=={resolved_version}: {result.stderr.strip()}")
             else:
                 # Add a separator line for consistency
                 print("")
@@ -980,8 +711,7 @@ def get_dependency_tree(lib_with_version: str) -> List[str]:
             # Search for the downloaded file
             files = os.listdir(tmpdir)
             if not files:
-                print("❌ Could not download the package.")
-                return []
+                raise RuntimeError(f"No distribution was downloaded for {lib}=={resolved_version}.")
 
             pkg_path = os.path.join(tmpdir, files[0])
             # Determine the package type and use the appropriate pkginfo class
@@ -1014,8 +744,7 @@ def get_dependency_tree(lib_with_version: str) -> List[str]:
                         # Default to SDist
                         meta = pkginfo.SDist(pkg_path)
             except Exception as e:
-                print(f"❌ Error reading the package: {str(e)}") 
-                return
+                raise RuntimeError(f"Error reading the package: {e}") from e
 
             requires = meta.requires_dist or []
             print(f"\n📦 Dependencies of {lib}=={resolved_version}:")
@@ -1235,15 +964,12 @@ def extract_dependency_list(lib_with_version: str) -> List[str]:
             )
             
             if result.returncode != 0:
-                print(f"⚠️  Could not download the package {lib}=={resolved_version}")
-                print(f"    Error: {result.stderr.strip()}")
-                return []
+                raise RuntimeError(f"Could not download {lib}=={resolved_version}: {result.stderr.strip()}")
                 
             # Search for the downloaded file
             files = os.listdir(tmpdir)
             if not files:
-                print("❌ Could not find the downloaded package.")
-                return []
+                raise RuntimeError(f"No distribution was downloaded for {lib}=={resolved_version}.")
 
             pkg_path = os.path.join(tmpdir, files[0])
             requires = []
@@ -1281,8 +1007,7 @@ def extract_dependency_list(lib_with_version: str) -> List[str]:
                 requires = meta.requires_dist or []
                 
             except Exception as e:
-                print(f"⚠️  Could not extract metadata from package: {str(e)}")
-                return []
+                raise RuntimeError(f"Could not extract metadata from package: {e}") from e
             
             # Parse the dependencies to extract only the package names
             parsed_deps = []
@@ -1301,6 +1026,5 @@ def extract_dependency_list(lib_with_version: str) -> List[str]:
                 print(f"   → Dependencies: {', '.join(parsed_deps)}")
             return parsed_deps
 
-        except Exception as e:
-            print(f"❌ Unexpected error while processing {lib}=={resolved_version}: {str(e)}")
-            return []
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"Could not process {lib}=={resolved_version}: {e}") from e

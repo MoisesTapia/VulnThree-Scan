@@ -26,6 +26,7 @@ def generate_json_report(scan_data: dict) -> str:
             "id": scan_data["scan_id"],
             "type": scan_data["scan_type"],
             "status": scan_data["status"],
+            "coverage": scan_data.get("coverage"),
             "packages_input": scan_data["packages_input"],
             "total_packages": scan_data["total_packages"],
             "total_vulnerabilities": scan_data["total_vulnerabilities"],

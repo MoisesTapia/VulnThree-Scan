@@ -9,34 +9,20 @@ import networkx as nx
 import re
 
 
-def sanitize_input(input_str):
-    """Sanitize inputs to prevent command injection."""
-    if not isinstance(input_str, str):
-        raise ValueError("Input must be a string")
-    
-    # Remove dangerous characters
-    dangerous_chars = [';', '&', '|', '`', '$', '(', ')', '{', '}', '[', ']', '<', '>', '\\', '*', '?', '"', "'", '!', '~', '#', '%', '^', '=']
-    for char in dangerous_chars:
-        input_str = input_str.replace(char, '')
-    
-    # Limit the length
-    input_str = input_str[:100]
-    
-    # Validate that it only contains safe characters for package names
-    if not re.match(r'^[a-zA-Z0-9_.-]+$', input_str):
-        # If it contains disallowed characters after sanitization, return an empty string
-        return ''
-    
-    return input_str
-
 def mostrar_tabla_resultados(results):
     """Display results in a table with ID, Severity and CVE only."""
     for lib, data in results.items():
         print(f"\n📘 Librería: {lib}=={data['version']}")
         vulns = data.get("vulnerabilities", [])
+        for source in data.get("coverage", []):
+            if source["status"] != "success":
+                print(f"⚠️  {source['source']}: {source['error']}")
 
         if not vulns:
-            print("✅ Sin vulnerabilidades reportadas en OSV\n")
+            if data.get("status", "completed") == "completed":
+                print("✅ Sin vulnerabilidades reportadas por las fuentes consultadas\n")
+            else:
+                print("⚠️  Análisis incompleto; no se puede concluir que no haya vulnerabilidades\n")
             continue
 
         tabla = []
@@ -48,10 +34,11 @@ def mostrar_tabla_resultados(results):
             tabla.append([
                 vuln.get("id", "N/A"),
                 vuln.get("severity", "UNKNOWN"),
+                vuln.get("source", "unknown"),
                 cve_str
             ])
 
-        headers = ["ID", "Severity", "CVE"]
+        headers = ["ID", "Severity", "Source", "CVE"]
         print(tabulate(tabla, headers=headers, tablefmt="fancy_grid"))
 
 
@@ -129,20 +116,18 @@ def sanitize_file_path(path):
 
 def get_resolved_dependencies_list(package):
     """Get the list of resolved dependencies for a given package."""
-    # Sanitize input
-    package = sanitize_input(package)
-    
-    try:
-        lib_name, lib_version = [part.strip() for part in package.strip().split("==")]
-    except ValueError:
-        print(" Invalid format. Use the format: package==version (e.g.: flask==2.0)")
-        return []
+    from .requirements import parse_pinned_requirements
+
+    packages = parse_pinned_requirements(package)
+    if len(packages) != 1:
+        raise ValueError("Dependency resolution requires exactly one pinned package.")
+    lib_name, lib_version = packages[0]
+    package = f"{lib_name}=={lib_version}"
 
     with tempfile.TemporaryDirectory() as tmpdir:
         # Verify permissions for temporary directory
         if not os.access(tmpdir, os.R_OK | os.W_OK | os.X_OK):
-            print("❌ Insufficient permissions for temporary directory.")
-            return []
+            raise PermissionError("Insufficient permissions for temporary directory.")
         
         venv_path = os.path.join(tmpdir, "venv")
         report_path = os.path.join(tmpdir, "resolved.json")
@@ -158,32 +143,24 @@ def get_resolved_dependencies_list(package):
             pip_path = os.path.join(venv_path, "bin", "pip")
 
         try:
-            # Sanitize the package name
-            sanitized_package = sanitize_input(package)
-            if not sanitized_package:
-                raise ValueError("Invalid package name")
-            print(f"\n📥 Resolving dependencies for {sanitized_package}...")
+            print(f"\n📥 Resolving dependencies for {package}...")
             subprocess.run(
-                [pip_path, "install", sanitized_package, "--dry-run", "--report", report_path],
+                [pip_path, "install", package, "--dry-run", "--report", report_path],
                 check=True,
                 capture_output=True,
                 timeout=300
             )
-        except subprocess.TimeoutExpired:
-            print("❌ pip install --dry-run timed out after 300 seconds.")
-            return []
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("Dependency resolution timed out after 300 seconds.") from exc
         except subprocess.CalledProcessError as e:
-            print(" pip error:", e.stderr.decode())
-            return []
+            raise RuntimeError("Dependency resolution failed; pip could not resolve the package.") from e
 
         if not os.path.exists(report_path):
-            print(" No se generó el archivo resolved.json.")
-            return []
+            raise RuntimeError("Dependency resolution did not produce a report.")
 
         # Verify read permissions for the report file
         if not os.access(report_path, os.R_OK):
-            print("❌ No se tienen permisos de lectura para el archivo resolved.json.")
-            return []
+            raise PermissionError("Dependency resolution report is not readable.")
 
         with open(report_path, encoding='utf-8') as f:
             data = json.load(f)
@@ -201,7 +178,7 @@ def get_resolved_dependencies_list(package):
             version = metadata.get("version", "").strip()
 
             if not name or not version:
-                continue
+                raise RuntimeError("Dependency resolution returned an entry without name or version.")
 
             # Omit the root package
             if name.lower() == lib_name.lower() and version == lib_version:

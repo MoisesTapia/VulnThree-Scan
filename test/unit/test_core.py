@@ -25,19 +25,39 @@ class TestScannerInputValidation:
         result = sanitize_input("flask; rm -rf /")
         assert ";" not in result or result == ""
 
-    def test_resolve_package_version(self):
+    def test_resolve_package_version_validates_exact_pin(self):
         from core.scanner import resolve_package_version
-        # Should return a valid version string for a known package
-        version = resolve_package_version("pip", "23.0")
-        assert version is not None
-        assert isinstance(version, str)
+        assert resolve_package_version("pip", "23.0") == "23.0"
+        with pytest.raises(ValueError):
+            resolve_package_version("pip", ">=23.0")
+
+    @pytest.mark.parametrize("function", ["get_dependency_tree", "extract_dependency_list"])
+    def test_download_failure_never_substitutes_latest_version(self, monkeypatch, function):
+        from core import scanner
+        from types import SimpleNamespace
+
+        calls = []
+
+        def fail_download(args, **kwargs):
+            calls.append(args)
+            return SimpleNamespace(returncode=1, stderr="version not found")
+
+        monkeypatch.setattr(scanner.subprocess, "run", fail_download)
+        with pytest.raises(RuntimeError, match="Could not download pip==23.0"):
+            getattr(scanner, function)("pip==23.0")
+        assert len(calls) == 1
+        assert "pip==23.0" in calls[0]
 
 
 class TestScannerRequirementsFile:
     """Test requirements file parsing."""
 
-    def test_scan_from_requirements_valid_file(self):
+    def test_scan_from_requirements_valid_file(self, monkeypatch):
+        from core import scanner
         from core.scanner import scan_from_requirements
+        monkeypatch.setattr(scanner, "osv_vuln_check", lambda lib, version: {
+            "version": version, "vulnerabilities": [],
+        })
         # Create a minimal requirements file
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("requests==2.31.0\n")
@@ -48,8 +68,7 @@ class TestScannerRequirementsFile:
         try:
             results = scan_from_requirements(tmp_path)
             assert isinstance(results, dict)
-            # Should have scanned at least one package
-            assert len(results) >= 0  # May be 0 if API is unreachable
+            assert results["requests"]["version"] == "2.31.0"
         finally:
             os.unlink(tmp_path)
 
@@ -60,9 +79,8 @@ class TestScannerRequirementsFile:
             tmp_path = f.name
 
         try:
-            results = scan_from_requirements(tmp_path)
-            assert isinstance(results, dict)
-            assert len(results) == 0
+            with pytest.raises(ValueError, match="No pinned packages"):
+                scan_from_requirements(tmp_path)
         finally:
             os.unlink(tmp_path)
 
@@ -70,13 +88,16 @@ class TestScannerRequirementsFile:
 class TestMultiDBScanner:
     """Test multi-database scanner utility functions."""
 
-    def test_scan_multiple_libraries_returns_dict(self):
+    def test_scan_multiple_libraries_returns_dict(self, monkeypatch):
+        from core import vulnerability_scanner
         from core.vulnerability_scanner import scan_multiple_libraries
-        # Using a real but old package to get consistent results
+        for name in ("osv_vuln_check", "nvd_vuln_check", "snyk_vuln_check"):
+            monkeypatch.setattr(vulnerability_scanner, name, lambda lib, version: {
+                "version": version, "vulnerabilities": [],
+            })
         results = scan_multiple_libraries(["pip==21.0"])
         assert isinstance(results, dict)
-        # Should have an entry for the package
-        assert "pip" in results or len(results) >= 0
+        assert "pip" in results
 
 
 class TestWebScanTasks:
@@ -218,9 +239,8 @@ class TestSecurityValidation:
     def test_validate_requirements_content_blocks_injection(self):
         from web.security import validate_requirements_content
         content, err = validate_requirements_content("flask==2.2.5\nos; rm -rf /\nrequests")
-        assert err is None
-        # The injection line should be stripped
-        assert "; rm -rf /" not in content
+        assert content is None
+        assert "Line 2" in err and "Line 3" in err
 
     def test_validate_requirements_content_too_large(self):
         from web.security import validate_requirements_content

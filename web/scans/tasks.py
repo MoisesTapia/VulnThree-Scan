@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 
 from web.extensions import db
 from web.models.scan import Scan, ScanResult
+from core.scan_contract import coverage_status, flatten_results, result_coverage
 
 
 def _normalize_severity(severity_value) -> str:
@@ -104,14 +105,21 @@ def execute_single_scan(scan: Scan, package_name: str, package_version: str | No
 
         _store_scan_results(scan, results)
 
-        scan.status = "completed"
+        scan.coverage = result_coverage(results)
+        scan.status = coverage_status(scan.coverage)
         scan.completed_at = datetime.utcnow()
-        scan.total_packages = 1
+        scan.total_packages = len(results)
         _update_severity_counts(scan)
         db.session.commit()
 
-    except Exception as e:
+    except Exception as exc:
+        db.session.rollback()
         scan.status = "failed"
+        scan.coverage = [{
+            "package_name": package_name, "package_version": package_version,
+            "source": "execution", "status": "failed", "error": str(exc),
+            "recorded_at": datetime.utcnow().isoformat() + "Z",
+        }]
         scan.completed_at = datetime.utcnow()
         db.session.commit()
         raise
@@ -140,29 +148,25 @@ def execute_requirements_scan(scan: Scan, requirements_content: str) -> Scan:
 
         try:
             results = scan_from_requirements(temp_file)
-            # scan_from_requirements returns {lib: {version, vulnerabilities}} (OSV only)
-            # Convert to the multi-source format used by scan_multiple_libraries
-            multi_source_results = {}
-            for lib, data in results.items():
-                multi_source_results[lib] = {
-                    "lib": lib,
-                    "version": data.get("version", "unknown"),
-                    "sources": {
-                        "osv": data
-                    },
-                }
-            _store_scan_results(scan, multi_source_results)
+            _store_scan_results(scan, results)
         finally:
             os.unlink(temp_file)
 
-        scan.status = "completed"
+        scan.coverage = result_coverage(results)
+        scan.status = coverage_status(scan.coverage)
         scan.completed_at = datetime.utcnow()
         scan.total_packages = len(results) if results else 0
         _update_severity_counts(scan)
         db.session.commit()
 
-    except Exception as e:
+    except Exception as exc:
+        db.session.rollback()
         scan.status = "failed"
+        scan.coverage = [{
+            "package_name": None, "package_version": None,
+            "source": "execution", "status": "failed", "error": str(exc),
+            "recorded_at": datetime.utcnow().isoformat() + "Z",
+        }]
         scan.completed_at = datetime.utcnow()
         db.session.commit()
         raise
@@ -172,32 +176,22 @@ def execute_requirements_scan(scan: Scan, requirements_content: str) -> Scan:
 
 def _store_scan_results(scan: Scan, results: Dict[str, Dict[str, Any]]) -> None:
     """Parse multi-source scan results and store individual findings."""
-    for lib_name, lib_data in results.items():
+    for lib_name, lib_data in flatten_results(results).items():
         version = lib_data.get("version", "unknown")
-        sources = lib_data.get("sources", {})
-
-        for source_name, source_data in sources.items():
-            if "error" in source_data:
-                continue
-
-            vulns = source_data.get("vulnerabilities", [])
-            for vuln in vulns:
-                severity_raw = vuln.get("severity")
-                severity = _normalize_severity(severity_raw)
-                cvss = _extract_cvss_score(severity_raw)
-
-                result = ScanResult(
-                    scan_id=scan.id,
-                    package_name=lib_name,
-                    package_version=version,
-                    source=source_name,
-                    vuln_id=vuln.get("id") or vuln.get("title", "unknown"),
-                    severity=severity,
-                    cvss_score=cvss,
-                    summary=vuln.get("summary") or vuln.get("description", ""),
-                    details=vuln,
-                )
-                db.session.add(result)
+        for vuln in lib_data["vulnerabilities"]:
+            severity_raw = vuln.get("severity")
+            result = ScanResult(
+                scan_id=scan.id,
+                package_name=lib_name,
+                package_version=version,
+                source=vuln["source"],
+                vuln_id=vuln.get("id") or vuln.get("title", "unknown"),
+                severity=_normalize_severity(severity_raw),
+                cvss_score=_extract_cvss_score(severity_raw),
+                summary=vuln.get("summary") or vuln.get("description", ""),
+                details=vuln,
+            )
+            db.session.add(result)
 
     db.session.flush()
 

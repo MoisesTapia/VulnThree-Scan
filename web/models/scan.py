@@ -12,7 +12,7 @@ class Scan(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
-    scan_type = db.Column(db.String(20), nullable=False)  # single, requirements, push
+    scan_type = db.Column(db.String(20), nullable=False)  # single, requirements, lambda_layer, push
     packages_input = db.Column(db.Text, nullable=True)
     total_packages = db.Column(db.Integer, default=0)
     total_vulnerabilities = db.Column(db.Integer, default=0)
@@ -20,7 +20,8 @@ class Scan(db.Model):
     high_count = db.Column(db.Integer, default=0)
     medium_count = db.Column(db.Integer, default=0)
     low_count = db.Column(db.Integer, default=0)
-    status = db.Column(db.String(20), default="pending")  # pending, running, completed, failed
+    status = db.Column(db.String(20), default="pending")  # pending, running, completed, partial, failed, cancelled
+    coverage = db.Column(db.JSON, nullable=True)
     source = db.Column(db.String(50), nullable=True)  # web, cli, api
     ci_metadata = db.Column(db.JSON, nullable=True)
     started_at = db.Column(db.DateTime, nullable=True)
@@ -32,8 +33,23 @@ class Scan(db.Model):
     reports = db.relationship("Report", backref="scan", lazy="dynamic", cascade="all, delete-orphan")
     ai_analyses = db.relationship("AIAnalysis", backref="scan", lazy="dynamic", cascade="all, delete-orphan")
 
+    @classmethod
+    def visible_to(cls, user):
+        """Return scans visible to an authenticated owner or an administrator."""
+        if not user.is_authenticated or user.id is None:
+            return cls.query.filter(False)
+        if user.role == "admin":
+            return cls.query
+        return cls.query.filter_by(user_id=user.id)
+
     def __repr__(self) -> str:
         return f"<Scan {self.id} [{self.status}]>"
+
+    @property
+    def effective_status(self) -> str:
+        if self.status == "completed" and not self.coverage:
+            return "unverified"
+        return self.status
 
 
 class ScanResult(db.Model):

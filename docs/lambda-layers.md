@@ -34,6 +34,12 @@ El sistema busca estos patrones en el ZIP:
 
 Si no encuentra metadata, busca un `requirements.txt` dentro del ZIP como fallback.
 
+La subida se limita a 50 MB; el ZIP puede contener hasta 10.000 entradas y
+100 MB descomprimidos en total. El `requirements.txt` de respaldo se limita a
+50.000 bytes y debe ser UTF-8. Los ZIP cifrados, dañados o que excedan los
+límites se rechazan con un error. La extracción no descomprime el resto del
+contenido ni verifica el CRC de entradas que no necesita leer.
+
 ## Desde la interfaz web
 
 1. Navegar a **Scans** (`/scans/`)

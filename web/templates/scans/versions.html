@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Compare versions — VulnThree{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <h1 class="text-2xl font-bold text-white">Compare package versions</h1>
+    <p class="text-gray-300">Findings come from OSV and may be cached for up to 24 hours. Searching for candidates also sends the package name to PyPI. Counts are OSV IDs, not deduplicated CVEs.</p>
+    <p class="text-yellow-300">A lower count does not guarantee safety, compatibility, or coverage of transitive dependencies.</p>
+    <form method="post" class="bg-gray-800 rounded-lg p-5 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="grid md:grid-cols-3 gap-4">
+            <label class="text-gray-300">Package
+                <input name="package" required value="{{ values.package }}" class="block w-full mt-1 p-2 rounded bg-gray-900 text-white">
+            </label>
+            <label class="text-gray-300">Current version
+                <input name="current_version" required value="{{ values.current_version }}" class="block w-full mt-1 p-2 rounded bg-gray-900 text-white">
+            </label>
+            <label class="text-gray-300">Target version (for manual comparison)
+                <input name="target_version" value="{{ values.target_version }}" class="block w-full mt-1 p-2 rounded bg-gray-900 text-white">
+            </label>
+        </div>
+        <button name="action" value="compare" class="bg-blue-600 hover:bg-blue-700 rounded px-4 py-2 text-white">Compare target</button>
+        <button name="action" value="recommend" class="bg-gray-600 hover:bg-gray-700 rounded px-4 py-2 text-white">Analyze up to 5 recent PyPI versions</button>
+    </form>
+    {% if error %}<div class="bg-red-900/50 text-red-200 rounded p-4">{{ error }}</div>{% endif %}
+    {% if comparison %}
+    <div class="bg-gray-800 rounded-lg p-5 space-y-4">
+        <p class="text-gray-300">{{ comparison.package }} — source: {{ comparison.source }} — checked {{ comparison.checked_at }}</p>
+        {% if not comparison.complete %}
+        <p class="text-yellow-300">Coverage is incomplete. Missing findings cannot be considered resolved and no candidate is recommended.</p>
+        {% elif action == 'recommend' %}
+        <p class="text-blue-300">Lowest count among the sampled versions: {{ comparison.recommended }}. Compatibility was not checked.</p>
+        {% endif %}
+        {% for result in [comparison.current] + comparison.candidates %}
+        <section class="border-t border-gray-600 pt-3">
+            <h2 class="text-lg text-white">{{ result.version }}{% if loop.first %} (current){% endif %}: {{ result.count }} finding(s), {{ result.status }}</h2>
+            {% if result.error %}<p class="text-yellow-300">{{ result.error }}</p>{% endif %}
+            {% if not loop.first %}
+            <p class="text-gray-300">Shared: {{ result.shared|length }}
+                {% if result.new is not none %} · New: {{ result.new|length }} · Not reported in target: {{ result.absent|length }}{% else %} · Differences are indeterminate{% endif %}
+            </p>
+            {% if result.new %}<p class="text-red-300">New IDs: {{ result.new|join(', ') }}</p>{% endif %}
+            {% if result.absent %}<p class="text-blue-300">Not reported in target: {{ result.absent|join(', ') }}</p>{% endif %}
+            {% endif %}
+            <ul class="text-sm text-gray-300">
+                {% for id, finding in result.findings.items() %}
+                <li>{{ id }}{% if finding.summary %} — {{ finding.summary }}{% endif %}</li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

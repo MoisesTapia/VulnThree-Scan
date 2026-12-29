@@ -47,10 +47,10 @@
                 <span class="text-xs text-gray-400 uppercase">Status</span>
                 <p class="mt-1">
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
-                        {% if scan.status == 'completed' %}bg-green-900/50 text-green-300
-                        {% elif scan.status == 'failed' %}bg-red-900/50 text-red-300
+                        {% if scan.effective_status == 'completed' %}bg-green-900/50 text-green-300
+                        {% elif scan.effective_status == 'failed' %}bg-red-900/50 text-red-300
                         {% else %}bg-gray-700 text-gray-300{% endif %}">
-                        {{ scan.status }}
+                        {{ scan.effective_status }}
                     </span>
                 </p>
             </div>
@@ -60,7 +60,7 @@
             </div>
             <div>
                 <span class="text-xs text-gray-400 uppercase">Vulnerabilities</span>
-                <p class="text-sm {% if scan.total_vulnerabilities %}text-red-400{% else %}text-green-400{% endif %} mt-1 font-semibold">
+                <p class="text-sm {% if scan.total_vulnerabilities %}text-red-400{% elif scan.effective_status == 'completed' %}text-green-400{% else %}text-gray-400{% endif %} mt-1 font-semibold">
                     {{ scan.total_vulnerabilities or 0 }}
                 </p>
             </div>
@@ -73,6 +73,20 @@
                 <p class="text-sm text-white mt-1">{{ scan.created_at.strftime('%Y-%m-%d %H:%M') if scan.created_at else '—' }}</p>
             </div>
         </div>
+
+        {% if scan.effective_status != 'completed' %}
+        <div class="bg-yellow-900/50 border border-yellow-700 text-yellow-200 rounded-lg p-4">
+            Scan coverage is incomplete or unavailable; absence of vulnerabilities cannot be confirmed.
+        </div>
+        {% endif %}
+        {% if scan.coverage %}
+        <div class="bg-gray-800 rounded-lg border border-gray-700 p-5">
+            <h2 class="text-lg font-semibold text-white mb-2">Source Coverage</h2>
+            {% for item in scan.coverage %}
+            <p class="text-sm text-gray-300">{{ item.package_name }}=={{ item.package_version }} — {{ item.source }}: {{ item.status }}{% if item.error %} — {{ item.error }}{% endif %}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
 
         <!-- Severity mini-bar -->
         {% set total = (scan.critical_count or 0) + (scan.high_count or 0) + (scan.medium_count or 0) + (scan.low_count or 0) %}
@@ -119,6 +133,10 @@
                 <div class="px-5 py-2 bg-gray-900/30 flex items-center justify-between flex-wrap gap-2">
                     <span class="text-xs text-gray-500">{{ pkg.vulnerabilities|length }} vulnerabilities found</span>
                     <div class="flex items-center gap-3">
+                        {% if current_user.role in ('analyst', 'admin') and pkg.package_version %}
+                        <a href="{{ url_for('scans.compare_package_versions', package=pkg.package_name, current_version=pkg.package_version) }}"
+                           class="text-xs text-blue-400 hover:text-blue-300 transition">Compare versions</a>
+                        {% endif %}
                         <button
                             hx-get="{{ url_for('scans.get_dependencies', package_name=pkg.package_name, version=pkg.package_version or '') }}"
                             hx-target="#deps-{{ pkg.package_name | replace('.', '-') | replace('_', '-') }}"
@@ -126,6 +144,7 @@
                             class="text-xs text-blue-400 hover:text-blue-300 transition">
                             <i class="fas fa-sitemap mr-1"></i> Dependencies
                         </button>
+                        {% if current_user.role in ('analyst', 'admin') and config.AI_EXTERNAL_ANALYSIS_ENABLED %}
                         <button
                             hx-post="{{ url_for('ai.analyze_library') }}"
                             hx-headers='{"Content-Type": "application/json"}'
@@ -135,6 +154,8 @@
                             class="text-xs text-purple-400 hover:text-purple-300 transition ai-analyze-btn">
                             <i class="fas fa-brain mr-1"></i> Analyze with AI
                         </button>
+                        <span class="text-xs text-gray-400">Sends package and vulnerability metadata to an external AI provider; charges may apply.</span>
+                        {% endif %}
                     </div>
                 </div>
                 <div id="deps-{{ pkg.package_name | replace('.', '-') | replace('_', '-') }}" class="px-5"></div>
@@ -164,8 +185,8 @@
                                     {{ vuln.severity or 'unknown' }}
                                 </span>
                             </td>
-                            <td class="px-5 py-2 text-gray-300">{{ vuln.cvss_score if vuln.cvss_score else '—' }}</td>
-                            <td class="px-5 py-2 text-gray-400">{{ vuln.source or '—' }}</td>
+                            <td class="px-5 py-2 text-gray-300">{{ vuln.cvss_score if vuln.cvss_score is not none else '—' }}</td>
+                            <td class="px-5 py-2 text-gray-400">{{ vuln.source or '—' }}{% if vuln.source == 'nvd' %} (candidate; unverified){% endif %}</td>
                             <td class="px-5 py-2 text-gray-300 max-w-md truncate">{{ vuln.summary or '—' }}</td>
                         </tr>
                         {% endfor %}
@@ -175,8 +196,12 @@
         </div>
         {% else %}
         <div class="bg-gray-800 rounded-lg border border-gray-700 p-8 text-center">
+            {% if scan.effective_status == 'completed' %}
             <i class="fas fa-check-circle text-green-400 text-3xl mb-3"></i>
             <p class="text-gray-400">No vulnerabilities found in this scan.</p>
+            {% else %}
+            <p class="text-gray-400">No findings recorded; scan coverage is incomplete or unavailable.</p>
+            {% endif %}
         </div>
         {% endfor %}
     </div>

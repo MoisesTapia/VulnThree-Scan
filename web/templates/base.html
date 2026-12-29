@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}VulnThree{% endblock %}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
@@ -13,94 +14,78 @@
         [x-cloak] { display: none !important; }
     </style>
 </head>
-<body class="bg-gray-900 text-gray-100 h-full flex flex-col" x-data="{ mobileMenu: false }">
-    <!-- Navigation -->
+<body class="bg-gray-900 text-gray-100 h-full flex flex-col" x-data="{ mobileMenu: false }"
+      hx-headers='{"X-CSRFToken": "{{ csrf_token() }}"}'>
+    {% set active_page = request.endpoint or '' %}
+    {% macro nav_link(href, label, icon, active) %}
+    <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}
+       class="flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition
+              {% if active %}bg-blue-600/20 text-blue-200 ring-1 ring-inset ring-blue-500/40{% else %}text-gray-300 hover:bg-gray-700 hover:text-white{% endif %}">
+        <i class="{{ icon }} w-4 text-center" aria-hidden="true"></i><span>{{ label }}</span>
+    </a>
+    {% endmacro %}
+    {% macro nav_links() %}
+        {{ nav_link(url_for('dashboard.index'), 'Dashboard', 'fas fa-gauge-high', active_page == 'dashboard.index') }}
+        {{ nav_link(url_for('scans.scan_history'), 'Scans', 'fas fa-magnifying-glass', request.blueprint == 'scans' and active_page != 'scans.compare_package_versions') }}
+        {% if current_user.role in ('analyst', 'admin') %}
+        {{ nav_link(url_for('scans.compare_package_versions'), 'Compare versions', 'fas fa-code-compare', active_page == 'scans.compare_package_versions') }}
+        {{ nav_link(url_for('inspector.index'), 'AWS Inspector', 'fas fa-cloud', request.blueprint == 'inspector') }}
+        {% endif %}
+        {% if current_user.role == 'admin' %}
+        {{ nav_link(url_for('admin.settings'), 'Settings', 'fas fa-gear', active_page == 'admin.settings') }}
+        {{ nav_link(url_for('admin.tokens'), 'Tokens', 'fas fa-key', active_page == 'admin.tokens') }}
+        {{ nav_link('/api/docs', 'API Docs', 'fas fa-book', request.path == '/api/docs') }}
+        {% endif %}
+    {% endmacro %}
     <nav class="bg-gray-800 border-b border-gray-700 sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16">
-                <!-- Logo and nav links -->
-                <div class="flex items-center">
-                    <a href="{{ url_for('dashboard.index') }}" class="flex-shrink-0 flex items-center">
-                        <i class="fas fa-shield-alt text-blue-500 text-2xl mr-2"></i>
-                        <span class="text-xl font-bold text-white">VulnThree</span>
-                    </a>
-                    {% if current_user.is_authenticated %}
-                    <div class="hidden md:block ml-10">
-                        <div class="flex items-baseline space-x-4">
-                            <a href="{{ url_for('dashboard.index') }}"
-                               class="{% if request.endpoint == 'dashboard.index' %}bg-gray-900 text-white{% else %}text-gray-300 hover:bg-gray-700 hover:text-white{% endif %} px-3 py-2 rounded-md text-sm font-medium">
-                                <i class="fas fa-tachometer-alt mr-1"></i> Dashboard
-                            </a>
-                            <a href="{{ url_for('scans.scan_history') }}"
-                               class="{% if request.endpoint and 'scans' in request.endpoint %}bg-gray-900 text-white{% else %}text-gray-300 hover:bg-gray-700 hover:text-white{% endif %} px-3 py-2 rounded-md text-sm font-medium">
-                                <i class="fas fa-search mr-1"></i> Scans
-                            </a>
-                            {% if current_user.role == 'admin' %}
-                            <a href="{{ url_for('admin.settings') }}"
-                               class="{% if request.endpoint == 'admin.settings' %}bg-gray-900 text-white{% else %}text-gray-300 hover:bg-gray-700 hover:text-white{% endif %} px-3 py-2 rounded-md text-sm font-medium">
-                                <i class="fas fa-cog mr-1"></i> Settings
-                            </a>
-                            <a href="{{ url_for('admin.tokens') }}"
-                               class="{% if request.endpoint == 'admin.tokens' %}bg-gray-900 text-white{% else %}text-gray-300 hover:bg-gray-700 hover:text-white{% endif %} px-3 py-2 rounded-md text-sm font-medium">
-                                <i class="fas fa-key mr-1"></i> Tokens
-                            </a>
-                            <a href="/api/docs"
-                               class="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                                <i class="fas fa-book mr-1"></i> API Docs
-                            </a>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- User menu -->
+            <div class="flex h-16 items-center justify-between gap-4">
+                <a href="{{ url_for('dashboard.index') }}" class="flex items-center gap-2 shrink-0">
+                    <i class="fas fa-shield-alt text-blue-500 text-2xl" aria-hidden="true"></i>
+                    <span class="text-xl font-bold text-white">VulnThree</span>
+                </a>
                 {% if current_user.is_authenticated %}
-                <div class="hidden md:flex items-center space-x-4">
-                    <span class="text-gray-400 text-sm">
-                        <i class="fas fa-user-circle mr-1"></i>
-                        {{ current_user.username }}
-                        <span class="text-xs text-gray-500">({{ current_user.role }})</span>
+                <div class="hidden lg:flex items-center gap-4">
+                    <span class="text-gray-300 text-sm">
+                        <i class="fas fa-user-circle mr-1 text-gray-400" aria-hidden="true"></i>
+                        {{ current_user.username }} <span class="text-gray-500">· {{ current_user.role }}</span>
                     </span>
-                    <a href="{{ url_for('auth.logout') }}"
-                       class="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-md text-sm font-medium transition">
-                        <i class="fas fa-sign-out-alt mr-1"></i> Logout
-                    </a>
+                    <form method="POST" action="{{ url_for('auth.logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="border border-gray-600 hover:border-red-500 hover:text-red-300 text-gray-200 px-3 py-2 rounded-lg text-sm font-medium transition">
+                            <i class="fas fa-sign-out-alt mr-1"></i> Logout
+                        </button>
+                    </form>
                 </div>
-                {% endif %}
-
-                <!-- Mobile menu button -->
-                <div class="md:hidden">
-                    <button @click="mobileMenu = !mobileMenu" type="button"
-                            class="bg-gray-800 inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-700 focus:outline-none"
-                            aria-label="Toggle navigation menu">
+                <div class="lg:hidden">
+                    <button @click="mobileMenu = !mobileMenu" type="button" :aria-expanded="mobileMenu.toString()"
+                            class="inline-flex items-center justify-center p-2 rounded-md text-gray-300 hover:text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            aria-label="Toggle navigation menu" aria-controls="mobile-navigation">
                         <i class="fas fa-bars"></i>
                     </button>
                 </div>
+                {% endif %}
             </div>
+            {% if current_user.is_authenticated %}
+            <div class="hidden lg:flex items-center gap-1 overflow-x-auto pb-2" aria-label="Main navigation">
+                {{ nav_links() }}
+            </div>
+            {% endif %}
         </div>
 
-        <!-- Mobile menu -->
         {% if current_user.is_authenticated %}
-        <div x-show="mobileMenu" x-cloak class="md:hidden border-t border-gray-700">
-            <div class="px-2 pt-2 pb-3 space-y-1">
-                <a href="{{ url_for('dashboard.index') }}" class="text-gray-300 hover:bg-gray-700 hover:text-white block px-3 py-2 rounded-md text-base font-medium">
-                    <i class="fas fa-tachometer-alt mr-2"></i> Dashboard
-                </a>
-                <a href="{{ url_for('scans.scan_history') }}" class="text-gray-300 hover:bg-gray-700 hover:text-white block px-3 py-2 rounded-md text-base font-medium">
-                    <i class="fas fa-search mr-2"></i> Scans
-                </a>
-                {% if current_user.role == 'admin' %}
-                <a href="{{ url_for('admin.settings') }}" class="text-gray-300 hover:bg-gray-700 hover:text-white block px-3 py-2 rounded-md text-base font-medium">
-                    <i class="fas fa-cog mr-2"></i> Settings
-                </a>
-                {% endif %}
+        <div id="mobile-navigation" x-show="mobileMenu" x-cloak class="lg:hidden border-t border-gray-700">
+            <div class="px-3 py-3 space-y-1">
+                {{ nav_links() }}
             </div>
             <div class="pt-2 pb-3 border-t border-gray-700 px-4">
                 <span class="text-gray-400 text-sm block mb-2">{{ current_user.username }} ({{ current_user.role }})</span>
-                <a href="{{ url_for('auth.logout') }}" class="text-red-400 hover:text-red-300 text-sm font-medium">
-                    <i class="fas fa-sign-out-alt mr-1"></i> Logout
-                </a>
+                <form method="POST" action="{{ url_for('auth.logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">
+                        <i class="fas fa-sign-out-alt mr-1"></i> Logout
+                    </button>
+                </form>
             </div>
         </div>
         {% endif %}
@@ -138,6 +123,14 @@
         </div>
     </footer>
 
+    <script>
+        document.body.addEventListener("htmx:beforeSwap", function (event) {
+            if (event.detail.xhr.status === 400 && event.detail.target.id === "scan-results") {
+                event.detail.shouldSwap = true;
+                event.detail.isError = false;
+            }
+        });
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

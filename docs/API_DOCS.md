@@ -2,6 +2,12 @@
 
 VulnThree expone una API REST v1 para integración con CI/CD, CLI y herramientas externas.
 
+> Los escaneos y reportes son visibles para su propietario; los administradores
+> pueden ver todos, incluidos los registros sin propietario. Los tokens usan el
+> ámbito de su usuario propietario. Un escaneo inexistente o fuera del ámbito
+> devuelve 404. Los permisos del token y el rol de su propietario limitan cada
+> operación.
+
 ## Base URL
 
 ```
@@ -29,13 +35,17 @@ Authorization: Bearer <API_TOKEN>
 ### Obtener un API token
 
 1. Login como admin en el portal web
-2. Crear token via API:
+2. Crear el token desde la página de administración de tokens, o mediante
+   `/auth/tokens` con una sesión de administrador y protección CSRF. Para este
+   último caso, obtiene el valor de `meta[name="csrf-token"]` de una página del
+   portal usando esa misma sesión y envíalo como `X-CSRFToken`:
 
 ```bash
-# Crear token (requiere sesión de admin)
+# cookies.txt contiene la sesión de admin; CSRF_TOKEN procede de esa sesión.
 curl -X POST http://localhost:8080/auth/tokens \
   -H "Content-Type: application/json" \
-  -b "session=<cookie>" \
+  -H "X-CSRFToken: $CSRF_TOKEN" \
+  -b cookies.txt \
   -d '{"name": "ci-token", "permissions": "write", "expires_in_days": 90}'
 ```
 
@@ -58,7 +68,14 @@ El campo `token` solo se muestra una vez al crearlo. Guárdalo de forma segura.
 |---------|--------|
 | `read` | Listar y consultar escaneos, descargar reportes |
 | `write` | Todo read + crear escaneos, subir resultados |
-| `admin` | Acceso completo |
+| `admin` | Incluye `read` y `write`; todavía no existen operaciones administrativas Bearer |
+
+El rol del propietario también debe autorizar la operación: `viewer` puede leer,
+`analyst` puede leer y escribir y `admin` puede leer y escribir con los permisos
+correspondientes. Un token no válido, revocado o caducado devuelve 401; un
+permiso o rol insuficiente devuelve 403. La API v1 usa exclusivamente Bearer,
+no una sesión de navegador. Las solicitudes que modifican el portal con cookies
+requieren CSRF, incluso cuando usan JSON.
 
 ---
 
@@ -86,7 +103,7 @@ Crear y ejecutar un escaneo de vulnerabilidades.
 **Request body (opción 1 — lista de paquetes):**
 ```json
 {
-  "packages": ["flask==2.2.5", "requests==2.31.0", "django"]
+  "packages": ["flask==2.2.5", "requests==2.31.0", "django==4.2"]
 }
 ```
 
@@ -96,6 +113,18 @@ Crear y ejecutar un escaneo de vulnerabilidades.
   "requirements": "flask==2.2.5\nrequests==2.31.0\ndjango==4.2"
 }
 ```
+
+La API es síncrona por defecto. Añade `"async": true` para encolar el
+trabajo y recibir `202` con un encabezado `Location`. Consulta esa URL con
+un token de lectura; `POST /api/v1/scans/{id}/cancel` solicita la cancelación
+con un token de escritura del propietario o un administrador. La cancelación
+de un trabajo pendiente responde `200`, y la de uno en ejecución responde
+`202`; consulta el estado hasta que sea `cancelled`. Un escaneo terminado o
+síncrono devuelve `409` al intentar cancelarlo.
+
+La cola requiere PostgreSQL y el worker opcional; sin worker los trabajos
+quedan pendientes. Hay un máximo de 100 trabajos activos, 15 minutos y 20 MB
+de resultados por intento, y hasta dos intentos ante fallo o interrupción.
 
 **Response 201:**
 ```json
@@ -109,6 +138,14 @@ Crear y ejecutar un escaneo de vulnerabilidades.
   "medium_count": 1,
   "low_count": 1,
   "status": "completed",
+  "coverage": [
+    {"package_name": "flask", "package_version": "2.2.5", "source": "osv",
+     "status": "success", "error": null, "recorded_at": "2026-06-09T12:00:15Z"},
+    {"package_name": "requests", "package_version": "2.31.0", "source": "osv",
+     "status": "success", "error": null, "recorded_at": "2026-06-09T12:00:15Z"},
+    {"package_name": "django", "package_version": "4.2", "source": "osv",
+     "status": "success", "error": null, "recorded_at": "2026-06-09T12:00:15Z"}
+  ],
   "source": "api",
   "started_at": "2026-06-09T12:00:00",
   "completed_at": "2026-06-09T12:00:15",
@@ -128,15 +165,53 @@ Crear y ejecutar un escaneo de vulnerabilidades.
 ```
 
 **Errores:**
-- `400` — Falta `packages` o `requirements`
+- `400` — Entrada inválida o líneas no admitidas; se rechaza todo el archivo.
 - `401` — Token inválido o ausente
 - `500` — Error durante la ejecución del escaneo
+- `503` — Cola llena o no disponible
+
+---
+
+### POST /versions/compare
+
+Requiere token de escritura de analista o administrador. Compara hasta cinco
+versiones exactas con OSV; opcionalmente `recommend: true` consulta PyPI para
+seleccionar versiones estables recientes. Esa opción envía el nombre del
+paquete a PyPI.
+
+```json
+{"package": "django", "current_version": "3.2", "target_versions": ["4.2", "5.0"]}
+```
+
+La respuesta incluye hallazgos por versión, diferencias y cobertura. Si una
+fuente está incompleta, `new` y `absent` son `null` y no se recomienda una
+versión. Un menor número de hallazgos no garantiza seguridad ni compatibilidad.
+Errores: `400` entrada inválida, `404` sin candidatas, `502` proveedor
+inaccesible.
+
+### AWS Inspector
+
+La integración se limita a la cuenta y región configuradas y requiere rol de
+analista o administrador:
+
+- `GET /inspector/syncs`: historial paginado (`page`, `per_page`, máximo 100).
+- `POST /inspector/syncs`: encola una sincronización con token de escritura;
+  responde `202` con `Location`. Es necesario activar el worker AWS.
+- `GET /inspector/syncs/{id}`: snapshot completo, con hallazgos, cobertura y
+  errores; requiere token de lectura.
+
+Sin configuración se devuelve `503`; una sincronización de otra cuenta/región
+devuelve `404`. Inspector importa solo hallazgos activos y puede ofrecer
+cobertura incompleta; una lista vacía no demuestra ausencia de riesgos.
 
 ---
 
 ### POST /scans/push
 
 Subir resultados de escaneo pre-computados (desde CLI o herramientas externas).
+La cobertura es declarada por el cliente, no verificada por el servidor. Sin
+`coverage`, el resultado se conserva como `partial`. Con cobertura, debe
+incluir todas las entradas y fuentes correspondientes a los hallazgos.
 
 **Request body:**
 ```json
@@ -152,6 +227,12 @@ Subir resultados de escaneo pre-computados (desde CLI o herramientas externas).
       "cvss_score": 7.5,
       "summary": "DoS vulnerability"
     }
+  ],
+  "coverage": [
+    {"package_name": "flask", "package_version": "2.2.5", "source": "osv",
+     "status": "success", "error": null, "recorded_at": "2026-06-09T12:00:15Z"},
+    {"package_name": "requests", "package_version": "2.31.0", "source": "osv",
+     "status": "success", "error": null, "recorded_at": "2026-06-09T12:00:15Z"}
   ],
   "ci_metadata": {
     "ci": "github_actions",
@@ -173,6 +254,9 @@ Subir resultados de escaneo pre-computados (desde CLI o herramientas externas).
 
 Subir y escanear un archivo ZIP de AWS Lambda Layer.
 
+Para encolar este escaneo, incluye el campo multipart `async=true`; usa el
+mismo seguimiento y cancelación descritos en `POST /scans`.
+
 **Request (multipart/form-data):**
 ```bash
 curl -X POST http://localhost:8080/api/v1/scans/lambda-layer \
@@ -183,7 +267,7 @@ curl -X POST http://localhost:8080/api/v1/scans/lambda-layer \
 **Response 201:** Mismo formato que `POST /scans`.
 
 **Errores:**
-- `400` — No se subió archivo, no es ZIP, o no contiene paquetes Python
+- `400` — No se subió archivo, el ZIP es inválido, excede los límites o no contiene paquetes Python
 - `401` — Token inválido
 - `500` — Error durante escaneo
 

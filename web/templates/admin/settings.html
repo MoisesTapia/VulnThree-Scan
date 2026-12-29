@@ -11,6 +11,7 @@
     </div>
 
     <form method="POST" action="{{ url_for('admin.update_settings') }}" class="bg-gray-800 rounded-lg border border-gray-700 p-6 space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <!-- Provider selection -->
         <div>
             <label for="ai_provider" class="block text-sm font-medium text-gray-300 mb-2">AI Provider</label>
@@ -104,7 +105,7 @@
 </div>
 
 <!-- Hidden forms for clearing keys -->
-<form id="clear-openai" method="POST" action="{{ url_for('admin.clear_key', key_name='openai_api_key') }}" class="hidden"></form>
-<form id="clear-gemini" method="POST" action="{{ url_for('admin.clear_key', key_name='gemini_api_key') }}" class="hidden"></form>
-<form id="clear-anthropic" method="POST" action="{{ url_for('admin.clear_key', key_name='anthropic_api_key') }}" class="hidden"></form>
+<form id="clear-openai" method="POST" action="{{ url_for('admin.clear_key', key_name='openai_api_key') }}" class="hidden"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+<form id="clear-gemini" method="POST" action="{{ url_for('admin.clear_key', key_name='gemini_api_key') }}" class="hidden"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+<form id="clear-anthropic" method="POST" action="{{ url_for('admin.clear_key', key_name='anthropic_api_key') }}" class="hidden"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
 {% endblock %}

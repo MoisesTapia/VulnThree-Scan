@@ -6,6 +6,7 @@ severity breakdown, and detailed vulnerability findings.
 
 from datetime import datetime
 from html import escape
+from typing import BinaryIO, Union
 
 
 _PDF_CSS = """
@@ -51,6 +52,16 @@ def _build_html(scan_data: dict) -> str:
     generated_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
     scan_id = scan_data["scan_id"]
     results = scan_data["results"]
+    status = scan_data.get("status", "unverified")
+    empty_message = ("No vulnerabilities found." if status == "completed" and scan_data.get("coverage")
+                     else "Scan incomplete or unverified; absence of vulnerabilities cannot be confirmed.")
+    coverage_rows = "".join(
+        f"<tr><td>{escape(item.get('package_name') or 'unknown')}</td>"
+        f"<td>{escape(item.get('source') or 'unknown')}</td>"
+        f"<td>{escape(item.get('status') or 'unknown')}</td>"
+        f"<td>{escape(item.get('error') or '')}</td></tr>"
+        for item in (scan_data.get("coverage") or [])
+    )
 
     vuln_rows = ""
     for r in results:
@@ -62,7 +73,7 @@ def _build_html(scan_data: dict) -> str:
             f"<td>{escape(r.get('package_name') or '')}</td>"
             f"<td>{escape(r.get('package_version') or '')}</td>"
             f'<td><span class="severity-badge {badge_cls}">{escape(sev)}</span></td>'
-            f"<td>{r.get('cvss_score') or 'N/A'}</td>"
+            f"<td>{r['cvss_score'] if r.get('cvss_score') is not None else 'N/A'}</td>"
             f"<td>{escape(r.get('source') or '')}</td>"
             f"<td>{escape(r.get('summary') or '')}</td>"
             f"</tr>\n"
@@ -87,9 +98,14 @@ def _build_html(scan_data: dict) -> str:
 <tr><th>Packages Scanned</th><td>{scan_data['total_packages']}</td></tr>
 <tr><th>Total Vulnerabilities</th><td>{scan_data['total_vulnerabilities']}</td></tr>
 <tr><th>Scan Type</th><td>{escape(scan_data['scan_type'] or '')}</td></tr>
+<tr><th>Status</th><td>{escape(status)}</td></tr>
 <tr><th>Started</th><td>{scan_data['started_at'] or 'N/A'}</td></tr>
 <tr><th>Completed</th><td>{scan_data['completed_at'] or 'N/A'}</td></tr>
 </table>
+
+<h2>Source Coverage</h2>
+<table><thead><tr><th>Package</th><th>Source</th><th>Status</th><th>Error</th></tr></thead>
+<tbody>{coverage_rows or '<tr><td colspan="4">Coverage unavailable.</td></tr>'}</tbody></table>
 
 <h2>Vulnerability Details</h2>
 <table>
@@ -97,7 +113,7 @@ def _build_html(scan_data: dict) -> str:
 <tr><th>Vuln ID</th><th>Package</th><th>Version</th><th>Severity</th><th>CVSS</th><th>Source</th><th>Summary</th></tr>
 </thead>
 <tbody>
-{vuln_rows if vuln_rows else '<tr><td colspan="7">No vulnerabilities found.</td></tr>'}
+{vuln_rows if vuln_rows else f'<tr><td colspan="7">{escape(empty_message)}</td></tr>'}
 </tbody>
 </table>
 
@@ -106,12 +122,12 @@ def _build_html(scan_data: dict) -> str:
 </html>"""
 
 
-def generate_pdf_report(scan_data: dict, output_path: str) -> None:
-    """Generate a PDF report and write it to the given path.
+def generate_pdf_report(scan_data: dict, output_path: Union[str, BinaryIO]) -> None:
+    """Generate a PDF report and write it to the given path or stream.
 
     Args:
         scan_data: Dictionary with scan metadata and results.
-        output_path: File path where the PDF will be written.
+        output_path: File path or binary stream where the PDF will be written.
     """
     from weasyprint import HTML
 

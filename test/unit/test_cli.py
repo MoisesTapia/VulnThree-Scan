@@ -3,6 +3,7 @@
 import os
 import sys
 import subprocess
+import json
 
 import pytest
 
@@ -80,10 +81,49 @@ class TestCLIInputValidation:
         assert result.returncode != 0 or "error" in result.stdout.lower() or "not found" in result.stdout.lower()
 
     def test_scan_lib_invalid_format(self):
-        """Scanning a package without version should still work (resolves to latest)."""
+        """A missing exact version must not be reported as a successful scan."""
         result = run_cli("-sl", "this-package-does-not-exist-xyz123", timeout=60)
-        # Should not crash, just report no vulnerabilities or package not found
-        assert result.returncode == 0 or "error" in result.stderr.lower()
+        assert result.returncode != 0
+        assert "exact version" in (result.stdout + result.stderr).lower()
+
+
+def test_compare_versions_locally_reports_findings_as_json(monkeypatch, capsys):
+    from cli import main
+    from core import version_comparison
+
+    monkeypatch.setattr(version_comparison, "osv_vuln_check", lambda package, version: {
+        "version": version, "vulnerabilities": [{"id": "OLD"}] if version == "1.0" else [],
+    })
+    monkeypatch.setattr(sys, "argv", ["vulnthree", "--compare-versions", "demo==1.0", "--target-versions", "2.0"])
+    main.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["current"]["findings"]["OLD"]["id"] == "OLD"
+    assert result["candidates"][0]["absent"] == ["OLD"]
+
+
+def test_compare_versions_incomplete_exits_nonzero(monkeypatch, capsys):
+    from cli import main
+    from core import version_comparison
+
+    monkeypatch.setattr(version_comparison, "osv_vuln_check", lambda package, version: (
+        {"version": version, "vulnerabilities": []} if version == "1.0" else {"error": "offline"}
+    ))
+    monkeypatch.setattr(sys, "argv", ["vulnthree", "--compare-versions", "demo==1.0", "--target-versions", "2.0"])
+    with pytest.raises(SystemExit) as exc:
+        main.main()
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["candidates"][0]["absent"] is None
+
+
+def test_compare_versions_rejects_insecure_remote_before_sending_token(monkeypatch):
+    from cli import main
+    import requests
+
+    calls = []
+    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: calls.append(args))
+    with pytest.raises(ValueError, match="HTTPS"):
+        main._compare_via_portal("http://example.invalid", "token", {})
+    assert not calls
 
 
 class TestCLIHelperFunctions:

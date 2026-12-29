@@ -3,7 +3,7 @@
 import os
 import tempfile
 
-from flask import request, jsonify, abort, render_template
+from flask import request, jsonify, abort, render_template, current_app
 from flask_login import login_required, current_user
 from sqlalchemy import desc, func
 
@@ -12,6 +12,7 @@ from web.extensions import db
 from web.models.scan import Scan, ScanResult
 from web.auth.decorators import role_required
 from web.scans.tasks import execute_single_scan, execute_requirements_scan
+from web.scans.jobs import QueueUnavailable, enqueue_scan, request_cancel
 from web.security import (
     validate_package_name,
     validate_version,
@@ -26,42 +27,59 @@ from web.security import (
 # ---------------------------------------------------------------------------
 
 
+def _bad_scan_input(message: str):
+    if request.headers.get("HX-Request"):
+        return render_template("partials/scan_result.html", error=message), 400
+    return jsonify({"error": message}), 400
+
+
+def _enqueue_web_scan(scan):
+    try:
+        enqueue_scan(scan)
+    except QueueUnavailable as exc:
+        db.session.rollback()
+        return render_template("partials/scan_result.html", error=str(exc)), 503
+    return render_template("partials/scan_result.html", scan=scan, error=None)
+
+
 @scans_bp.route("/single", methods=["POST"])
 @login_required
 @role_required("analyst")
 def scan_single():
     """Execute a single-package vulnerability scan.
 
-    Expects JSON: {"package": "flask", "version": "2.2.5"} (version optional)
+    Expects a package and exact version, either separately or as name==version.
     """
     data = request.get_json(silent=True)
-    if not data or not data.get("package"):
-        if request.headers.get("HX-Request"):
-            return render_template("partials/scan_result.html", error="Package name is required."), 400
-        return jsonify({"error": "Package name is required."}), 400
+    if not isinstance(data, dict) or not data.get("package"):
+        return _bad_scan_input("Package name is required.")
 
-    # Input validation (OWASP A06)
-    package_name = validate_package_name(data["package"])
+    raw_package = data["package"]
+    raw_version = data.get("version") or ""
+    if not isinstance(raw_package, str) or not isinstance(raw_version, str):
+        return _bad_scan_input("Package name and version must be text.")
+    raw_package = raw_package.strip()
+    raw_version = raw_version.strip()
+    if "==" in raw_package:
+        parts = raw_package.split("==")
+        if len(parts) != 2 or not parts[1].strip():
+            return _bad_scan_input("Use the format name==version.")
+        raw_package, inline_version = (part.strip() for part in parts)
+        if raw_version and raw_version != inline_version:
+            return _bad_scan_input("The two specified versions do not match.")
+        raw_version = inline_version
+
+    package_name = validate_package_name(raw_package)
     if not package_name:
-        err = "Invalid package name. Use only letters, numbers, dots, hyphens, underscores."
-        if request.headers.get("HX-Request"):
-            return render_template("partials/scan_result.html", error=err), 400
-        return jsonify({"error": err}), 400
-
-    package_version = None
-    raw_version = data.get("version", "").strip()
-    if raw_version:
-        package_version = validate_version(raw_version)
-        if not package_version:
-            err = "Invalid version format."
-            if request.headers.get("HX-Request"):
-                return render_template("partials/scan_result.html", error=err), 400
-            return jsonify({"error": err}), 400
+        return _bad_scan_input("Invalid package name. Use only letters, numbers, dots, hyphens, underscores.")
+    if not raw_version:
+        return _bad_scan_input("An exact package version is required.")
+    package_version = validate_version(raw_version)
+    if not package_version:
+        return _bad_scan_input("Invalid version format.")
 
     # Build packages_input string for record
-    packages_input = (
-        f"{package_name}=={package_version}" if package_version else package_name
-    )
+    packages_input = f"{package_name}=={package_version}"
 
     audit_log("scan_single", f"package={packages_input}")
 
@@ -72,6 +90,8 @@ def scan_single():
         source="web",
         status="pending",
     )
+    if request.headers.get("HX-Request") and current_app.config["SCAN_ASYNC_WEB_ENABLED"]:
+        return _enqueue_web_scan(scan)
     db.session.add(scan)
     db.session.commit()
 
@@ -101,7 +121,7 @@ def scan_requirements():
     Expects JSON: {"requirements": "flask==2.2.5\\nrequests==2.31.0"}
     """
     data = request.get_json(silent=True)
-    if not data or not data.get("requirements"):
+    if not isinstance(data, dict) or not data.get("requirements"):
         if request.headers.get("HX-Request"):
             return render_template("partials/scan_result.html", error="Requirements content is required."), 400
         return jsonify({"error": "Requirements content is required."}), 400
@@ -122,6 +142,8 @@ def scan_requirements():
         source="web",
         status="pending",
     )
+    if request.headers.get("HX-Request") and current_app.config["SCAN_ASYNC_WEB_ENABLED"]:
+        return _enqueue_web_scan(scan)
     db.session.add(scan)
     db.session.commit()
 
@@ -173,11 +195,18 @@ def scan_lambda_layer():
         uploaded.save(tmp.name)
         tmp.close()
 
-        requirements_content = extract_requirements_from_layer(tmp.name)
+        try:
+            requirements_content = extract_requirements_from_layer(tmp.name)
+        except ValueError as exc:
+            return _bad_scan_input(str(exc))
         if not requirements_content.strip():
             if request.headers.get("HX-Request"):
                 return render_template("partials/scan_result.html", error="No Python packages found in the Lambda Layer ZIP."), 400
             return jsonify({"error": "No Python packages found in the Lambda Layer ZIP."}), 400
+
+        requirements_content, validation_err = validate_requirements_content(requirements_content)
+        if validation_err:
+            return _bad_scan_input(validation_err)
 
         scan = Scan(
             user_id=current_user.id,
@@ -186,6 +215,8 @@ def scan_lambda_layer():
             source="web",
             status="pending",
         )
+        if request.headers.get("HX-Request") and current_app.config["SCAN_ASYNC_WEB_ENABLED"]:
+            return _enqueue_web_scan(scan)
         db.session.add(scan)
         db.session.commit()
 
@@ -208,6 +239,24 @@ def scan_lambda_layer():
 # ---------------------------------------------------------------------------
 # Dependency Tree
 # ---------------------------------------------------------------------------
+
+
+@scans_bp.route("/<int:scan_id>/status", methods=["GET"])
+@login_required
+def scan_status(scan_id):
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    return render_template("partials/scan_result.html", scan=scan, error=None)
+
+
+@scans_bp.route("/<int:scan_id>/cancel", methods=["POST"])
+@login_required
+@role_required("analyst")
+def cancel_scan(scan_id):
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    if not request_cancel(scan):
+        db.session.rollback()
+        return render_template("partials/scan_result.html", error="Scan is not an active asynchronous job."), 409
+    return render_template("partials/scan_result.html", scan=scan, error=None)
 
 
 @scans_bp.route("/dependencies/<package_name>", methods=["GET"])
@@ -252,7 +301,7 @@ def scan_history():
     per_page = 25
 
     pagination = (
-        Scan.query
+        Scan.visible_to(current_user)
         .order_by(desc(Scan.created_at))
         .paginate(page=page, per_page=per_page, error_out=False)
     )
@@ -286,13 +335,27 @@ def scan_history():
 @role_required("viewer")
 def scan_detail(scan_id: int):
     """Return full scan detail with vulnerabilities grouped by package."""
-    scan = Scan.query.get_or_404(scan_id)
+    from packaging.utils import canonicalize_name
+
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
     results = ScanResult.query.filter_by(scan_id=scan.id).all()
 
     # Group results by package
     packages: dict = {}
+    for entry in scan.coverage or []:
+        if not isinstance(entry, dict):
+            continue
+        name, version = entry.get("package_name"), entry.get("package_version")
+        if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
+            continue
+        key = (canonicalize_name(name), version)
+        packages.setdefault(key, {
+            "package_name": name,
+            "package_version": version,
+            "vulnerabilities": [],
+        })
     for r in results:
-        key = r.package_name
+        key = (canonicalize_name(r.package_name), r.package_version)
         if key not in packages:
             packages[key] = {
                 "package_name": r.package_name,
@@ -303,16 +366,16 @@ def scan_detail(scan_id: int):
 
     # Support JSON for API consumers
     if request.accept_mimetypes.best == "application/json":
-        json_packages = {}
-        for key, pkg in packages.items():
-            json_packages[key] = {
+        json_packages = []
+        for pkg in packages.values():
+            json_packages.append({
                 "package_name": pkg["package_name"],
                 "package_version": pkg["package_version"],
                 "vulnerabilities": [_serialize_result(v) for v in pkg["vulnerabilities"]],
-            }
+            })
         return jsonify({
             "scan": _serialize_scan(scan),
-            "packages": list(json_packages.values()),
+            "packages": json_packages,
         }), 200
 
     return render_template(
@@ -327,54 +390,47 @@ def scan_detail(scan_id: int):
 # ---------------------------------------------------------------------------
 
 
+@scans_bp.route("/versions", methods=["GET", "POST"])
+@login_required
+@role_required("analyst")
+def compare_package_versions():
+    """Compare explicit package versions or scan recent PyPI candidates."""
+    import requests
+    from core.version_comparison import compare_versions, latest_pypi_versions
+
+    values = {
+        "package": request.values.get("package", "").strip(),
+        "current_version": request.values.get("current_version", "").strip(),
+        "target_version": request.values.get("target_version", "").strip(),
+    }
+    comparison = None
+    error = None
+    action = request.form.get("action")
+    if request.method == "POST":
+        try:
+            if action == "recommend":
+                targets = latest_pypi_versions(values["package"], values["current_version"])
+                if not targets:
+                    raise ValueError("No newer stable PyPI versions with recognized distributions were found.")
+            elif action == "compare":
+                targets = [values["target_version"]]
+            else:
+                raise ValueError("Select a comparison action.")
+            comparison = compare_versions(values["package"], values["current_version"], targets)
+        except (ValueError, requests.RequestException) as exc:
+            error = str(exc)
+    return render_template(
+        "scans/versions.html", values=values, comparison=comparison, error=error, action=action,
+    ), 400 if error else 200
+
+
 @scans_bp.route("/<int:scan_id>/compare", methods=["GET"])
 @login_required
 @role_required("viewer")
 def scan_compare(scan_id: int):
-    """Compare a scan with the previous scan (diff vulnerabilities).
-
-    Returns new, resolved, and unchanged vulnerability IDs.
-    """
-    current_scan = Scan.query.get_or_404(scan_id)
-
-    # Find the previous completed scan
-    previous_scan = (
-        Scan.query
-        .filter(Scan.id < scan_id, Scan.status == "completed")
-        .order_by(desc(Scan.created_at))
-        .first()
-    )
-
-    current_vuln_ids = set(
-        r.vuln_id for r in ScanResult.query.filter_by(scan_id=current_scan.id).all()
-        if r.vuln_id
-    )
-
-    if previous_scan is None:
-        return jsonify({
-            "current_scan_id": current_scan.id,
-            "previous_scan_id": None,
-            "new_vulnerabilities": sorted(current_vuln_ids),
-            "resolved_vulnerabilities": [],
-            "unchanged_vulnerabilities": [],
-        }), 200
-
-    previous_vuln_ids = set(
-        r.vuln_id for r in ScanResult.query.filter_by(scan_id=previous_scan.id).all()
-        if r.vuln_id
-    )
-
-    new_vulns = current_vuln_ids - previous_vuln_ids
-    resolved_vulns = previous_vuln_ids - current_vuln_ids
-    unchanged_vulns = current_vuln_ids & previous_vuln_ids
-
-    return jsonify({
-        "current_scan_id": current_scan.id,
-        "previous_scan_id": previous_scan.id,
-        "new_vulnerabilities": sorted(new_vulns),
-        "resolved_vulnerabilities": sorted(resolved_vulns),
-        "unchanged_vulnerabilities": sorted(unchanged_vulns),
-    }), 200
+    """Disable historical comparison until scans have project identities."""
+    Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    return jsonify({"error": "Historical scan comparison is unavailable until project identities are supported."}), 409
 
 
 # ---------------------------------------------------------------------------
@@ -395,7 +451,8 @@ def _serialize_scan(scan: Scan) -> dict:
         "high_count": scan.high_count,
         "medium_count": scan.medium_count,
         "low_count": scan.low_count,
-        "status": scan.status,
+        "status": scan.effective_status,
+        "coverage": scan.coverage,
         "source": scan.source,
         "started_at": scan.started_at.isoformat() if scan.started_at else None,
         "completed_at": scan.completed_at.isoformat() if scan.completed_at else None,
@@ -414,7 +471,7 @@ def _serialize_scan_summary(scan: Scan) -> dict:
         "high_count": scan.high_count,
         "medium_count": scan.medium_count,
         "low_count": scan.low_count,
-        "status": scan.status,
+        "status": scan.effective_status,
         "source": scan.source,
         "created_at": scan.created_at.isoformat() if scan.created_at else None,
     }

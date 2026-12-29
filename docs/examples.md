@@ -36,7 +36,10 @@ Dependencies: None. Standalone command.
 python cli/main.py -sr requirements.txt
 ```
 
-Reads a requirements.txt file and scans all libraries listed in `name==version` format. Ignores empty lines, comments (`#`), and entries without a pinned version. Validates that the file exists, has read permissions, and does not exceed 10MB. Shows a summary at the end indicating how many libraries were scanned and how many lines were skipped. Uses the same multi-database logic as `-sl`.
+Reads a requirements.txt file and scans exact `name==version` entries with OSV.
+Empty lines and comments are ignored. Unsupported lines, duplicate packages and
+empty inputs reject the entire file before scanning, with line numbers. Source
+failures result in a nonzero exit status rather than a clean result.
 
 Dependencies: Requires a `requirements.txt` file with pinned versions (format `name==version`).
 

@@ -98,7 +98,10 @@ def validate_version(version: str) -> str | None:
     version = version.strip()
     if len(version) > MAX_VERSION_LENGTH:
         return None
-    if not VERSION_REGEX.match(version):
+    from packaging.version import InvalidVersion, Version
+    try:
+        Version(version)
+    except InvalidVersion:
         return None
     return version
 
@@ -114,25 +117,16 @@ def validate_requirements_content(content: str) -> tuple[str | None, str | None]
     if len(content) > MAX_REQUIREMENTS_LENGTH:
         return None, f"Requirements content exceeds maximum size ({MAX_REQUIREMENTS_LENGTH} bytes)."
     
-    lines = content.strip().split("\n")
+    lines = content.splitlines()
     if len(lines) > MAX_REQUIREMENTS_LINES:
         return None, f"Too many lines (max {MAX_REQUIREMENTS_LINES})."
     
-    # Basic sanitization: remove any line that looks like a shell injection attempt
-    clean_lines = []
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        # Block obvious injection patterns
-        if any(c in line for c in [";", "|", "&", "`", "$", "(", ")", "{", "}"]):
-            continue
-        clean_lines.append(line)
-    
-    if not clean_lines:
-        return None, "No valid package entries found."
-    
-    return "\n".join(clean_lines), None
+    from core.requirements import parse_pinned_requirements
+    try:
+        parse_pinned_requirements(content)
+    except ValueError as exc:
+        return None, str(exc)
+    return content, None
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +172,9 @@ def validate_upload_file(file_storage) -> tuple[bool, str | None]:
 def audit_log(action: str, details: str = "", success: bool = True):
     """Log a security-relevant action."""
     user = "anonymous"
-    if current_user and current_user.is_authenticated:
+    if getattr(g, "api_user", None) is not None:
+        user = g.api_user.username
+    elif current_user and current_user.is_authenticated:
         user = current_user.username
     
     ip = request.remote_addr or "unknown"
@@ -211,6 +207,7 @@ def register_request_limits(app):
 def register_error_handlers(app):
     """Register custom error handlers that don't leak internal details."""
     from flask import render_template, jsonify
+    from flask_wtf.csrf import CSRFError
 
     def _is_json_request():
         return (
@@ -223,6 +220,15 @@ def register_error_handlers(app):
         if _is_json_request():
             return jsonify({"error": "Bad request."}), 400
         return render_template("errors/400.html"), 400
+
+    @app.errorhandler(CSRFError)
+    def csrf_error(e):
+        if request.headers.get("HX-Request") and request.path.startswith("/scans/"):
+            return render_template(
+                "partials/scan_result.html",
+                error="Security token missing or expired. Refresh the page and try again.",
+            ), 400
+        return bad_request(e)
 
     @app.errorhandler(401)
     def unauthorized(e):

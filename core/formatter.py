@@ -59,41 +59,25 @@ def generate_consistent_filename(base_name, extension, output_dir="reports"):
     filename = f"{safe_base_name}.{extension}"
     return os.path.join(output_dir, filename)
 
+
+def _ensure_output_dir(output_dir):
+    if os.path.exists(output_dir) and not os.path.isdir(output_dir):
+        raise NotADirectoryError(f"The specified path is not a directory: {output_dir}")
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir, exist_ok=True)
+        print(f"📁 Output directory created: {output_dir}")
+
+
 def to_json(data, output_dir="reports"):
     """Saves results in plain JSON format."""
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Output directory created: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error creating output directory: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ The specified path is not a directory: {output_dir}")
-        return
-    
-    # Generar nombre de archivo consistente
+    _ensure_output_dir(output_dir)
     path = generate_consistent_filename("vulnthree_report", "json", output_dir)
-    try:
-        with open(path, "w") as f:
-            json.dump(data, f, indent=4)
-        print(f"✅ JSON report saved in: {path}")
-    except Exception as e:
-        print(f"❌ Error saving JSON report: {e}")
+    with open(path, "w") as f:
+        json.dump(data, f, indent=4)
+    print(f"✅ JSON report saved in: {path}")
 
 def to_cyclonedx(data, output_dir="reports"):
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Output directory created: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error creating output directory: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ The specified path is not a directory: {output_dir}")
-        return
+    _ensure_output_dir(output_dir)
 
     # Crear BOM con serial y timestamp manual (sin usar Metadata)
     bom = Bom()
@@ -176,17 +160,7 @@ def to_cyclonedx(data, output_dir="reports"):
 
 def to_spdx(data, output_dir="reports"):
     """Generates a report in SPDX format (real JSON v2.2)."""
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Output directory created: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error creating output directory: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ The specified path is not a directory: {output_dir}")
-        return
+    _ensure_output_dir(output_dir)
     
     # Generar nombre de archivo consistente
     path = generate_consistent_filename("vulnthree_spdx", "spdx.json", output_dir)
@@ -241,25 +215,12 @@ def to_spdx(data, output_dir="reports"):
 
         spdx_document["packages"].append(pkg)
 
-    try:
-        with open(path, "w") as f:
-            json.dump(spdx_document, f, indent=4)
-        print(f"✅ SPDX report saved in: {path}")
-    except Exception as e:
-        print(f"❌ Error saving SPDX report: {e}")
+    with open(path, "w") as f:
+        json.dump(spdx_document, f, indent=4)
+    print(f"✅ SPDX report saved in: {path}")
 
 def to_swid(data, output_dir="reports"):
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Output directory created: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error creating output directory: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ The specified path is not a directory: {output_dir}")
-        return
+    _ensure_output_dir(output_dir)
     
     # Generar nombre de archivo consistente
     path = generate_consistent_filename("vulnthree_swid", "swid.xml", output_dir)
@@ -304,8 +265,5 @@ def to_swid(data, output_dir="reports"):
     # Escribir XML bonito
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ", level=0)
-    try:
-        tree.write(path, encoding="utf-8", xml_declaration=True)
-        print(f"✅ SWID report saved in: {path}")
-    except Exception as e:
-        print(f"❌ Error saving SWID report: {e}")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    print(f"✅ SWID report saved in: {path}")
