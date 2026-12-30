@@ -14,7 +14,7 @@ def test_diagram_three_generation():
     """Test dependency diagram generation"""
     # Run the CLI with diagram generation option
     result = subprocess.run([
-        sys.executable, "vulnthree.py", "-sl", "flask==2.0.0", "-d"
+        sys.executable, "vulnthree.py", "-sl", "flask==2.0.0", "-d", "--allow-unsafe-build"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully

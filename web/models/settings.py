@@ -4,7 +4,7 @@ import base64
 import hashlib
 from datetime import datetime
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from flask import current_app
 
 from web.extensions import db
@@ -29,7 +29,7 @@ class AppSetting(db.Model):
     updated_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
 
     @classmethod
-    def get(cls, key: str, default: str | None = None) -> str | None:
+    def get(cls, key: str, default: str | None = None, *, strict: bool = False) -> str | None:
         """Retrieve and decrypt a setting value."""
         setting = cls.query.filter_by(key=key).first()
         if setting is None:
@@ -38,7 +38,21 @@ class AppSetting(db.Model):
             fernet = _get_fernet()
             return fernet.decrypt(setting.encrypted_value.encode()).decode()
         except Exception:
+            if strict:
+                raise
             return default
+
+    @classmethod
+    def registration_state(cls) -> str:
+        try:
+            value = cls.get("registration_enabled", "true", strict=True)
+        except (InvalidToken, UnicodeError, ValueError):
+            current_app.logger.exception("Public registration setting is unreadable; registration is disabled.")
+            return "unavailable"
+        if value not in ("true", "false"):
+            current_app.logger.error("Invalid public registration setting; registration is disabled.")
+            return "unavailable"
+        return value
 
     @classmethod
     def set(cls, key: str, value: str, user_id: int | None = None) -> None:

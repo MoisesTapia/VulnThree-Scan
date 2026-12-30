@@ -1,16 +1,14 @@
 """Admin routes — application settings and token management."""
 
-import secrets
-from datetime import datetime, timedelta
-
 from flask import render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 
 from web.admin import admin_bp
 from web.auth.decorators import role_required
-from web.extensions import db, bcrypt
 from web.models.settings import AppSetting
-from web.models.user import APIToken
+from web.models.aws_account import AWSAccount, AWSResourceGrant
+from web.extensions import db
+from web.security import audit_log
 
 
 AI_SETTINGS_KEYS = {
@@ -26,7 +24,9 @@ AI_SETTINGS_KEYS = {
 @role_required("admin")
 def settings():
     """Show the admin settings page."""
-    current_provider = AppSetting.get("ai_provider", "")
+    from web.ai.providers import get_ai_provider_name
+
+    current_provider = get_ai_provider_name() or ""
     # Show masked keys (only last 4 chars)
     keys_status = {}
     for key in ("openai_api_key", "gemini_api_key", "anthropic_api_key"):
@@ -40,7 +40,24 @@ def settings():
         "admin/settings.html",
         current_provider=current_provider,
         keys_status=keys_status,
+        registration_state=AppSetting.registration_state(),
     )
+
+
+@admin_bp.route("/settings/registration", methods=["POST"])
+@login_required
+@role_required("admin")
+def update_registration():
+    """Control public self-registration without affecting project invitations."""
+    from flask import abort
+
+    value = request.form.get("registration_enabled")
+    if value not in ("true", "false"):
+        abort(400)
+    AppSetting.set("registration_enabled", value, user_id=current_user.id)
+    audit_log("public_registration_updated", f"enabled={value}")
+    flash("Public registration settings updated.", "success")
+    return redirect(url_for("admin.settings"))
 
 
 @admin_bp.route("/settings", methods=["POST"])
@@ -59,11 +76,7 @@ def update_settings():
         flash("Invalid AI provider selection.", "error")
         return redirect(url_for("admin.settings"))
 
-    # Save provider
-    if provider:
-        AppSetting.set("ai_provider", provider, user_id=current_user.id)
-    else:
-        AppSetting.delete("ai_provider")
+    AppSetting.set("ai_provider", provider, user_id=current_user.id)
 
     # Save keys (only update if a new value is provided, skip if left blank)
     if openai_key:
@@ -73,6 +86,7 @@ def update_settings():
     if anthropic_key:
         AppSetting.set("anthropic_api_key", anthropic_key, user_id=current_user.id)
 
+    audit_log("ai_settings_updated")
     flash("AI settings updated successfully.", "success")
     return redirect(url_for("admin.settings"))
 
@@ -87,6 +101,7 @@ def clear_key(key_name: str):
         return redirect(url_for("admin.settings"))
 
     AppSetting.delete(key_name)
+    audit_log("ai_key_removed", f"key_name={key_name}")
     flash(f"{key_name} removed. Will fall back to .env if configured.", "success")
     return redirect(url_for("admin.settings"))
 
@@ -100,71 +115,119 @@ def clear_key(key_name: str):
 @login_required
 @role_required("admin")
 def tokens():
-    """Show the API tokens management page."""
-    all_tokens = APIToken.query.order_by(APIToken.created_at.desc()).all()
-    return render_template("admin/tokens.html", tokens=all_tokens, now=datetime.utcnow())
+    return redirect(url_for("projects.index"))
 
 
 @admin_bp.route("/tokens", methods=["POST"])
 @login_required
 @role_required("admin")
 def create_token():
-    """Create a new API token from the web UI."""
-    name = request.form.get("name", "").strip()
-    permissions = request.form.get("permissions", "read").strip()
-    expires_in_days = request.form.get("expires_in_days", "").strip()
-
-    if not name:
-        flash("Token name is required.", "error")
-        return redirect(url_for("admin.tokens"))
-
-    if permissions not in ("read", "write", "admin"):
-        flash("Invalid permissions. Must be read, write, or admin.", "error")
-        return redirect(url_for("admin.tokens"))
-
-    # Generate secure token
-    raw_token = secrets.token_urlsafe(32)
-    token_hash = bcrypt.generate_password_hash(raw_token).decode("utf-8")
-
-    # Compute fingerprint for fast lookup (OWASP A07 - avoid timing attacks)
-    import hashlib
-    token_fingerprint = hashlib.sha256(raw_token.encode()).hexdigest()[:8]
-
-    expires_at = None
-    if expires_in_days:
-        try:
-            expires_at = datetime.utcnow() + timedelta(days=int(expires_in_days))
-        except (ValueError, TypeError):
-            flash("expires_in_days must be a number.", "error")
-            return redirect(url_for("admin.tokens"))
-
-    token = APIToken(
-        user_id=current_user.id,
-        token_hash=token_hash,
-        token_fingerprint=token_fingerprint,
-        name=name,
-        permissions=permissions,
-        expires_at=expires_at,
-    )
-    db.session.add(token)
-    db.session.commit()
-
-    # Flash the raw token (shown only once)
-    flash(f"Token created! Copy it now (shown only once): {raw_token}", "success")
-    return redirect(url_for("admin.tokens"))
+    return jsonify({"error": "Manage project-scoped tokens from the Projects page."}), 410
 
 
 @admin_bp.route("/tokens/<int:token_id>/revoke", methods=["POST"])
 @login_required
 @role_required("admin")
 def revoke_token(token_id: int):
-    """Revoke (delete) an API token."""
-    token = APIToken.query.get(token_id)
-    if token is None:
-        flash("Token not found.", "error")
-        return redirect(url_for("admin.tokens"))
+    return jsonify({"error": "Manage project-scoped tokens from the Projects page."}), 410
 
-    db.session.delete(token)
+
+@admin_bp.route("/aws", methods=["GET"])
+@login_required
+@role_required("admin")
+def aws_accounts():
+    return render_template("admin/aws.html", accounts=AWSAccount.query.all(), grants=AWSResourceGrant.query.all())
+
+
+@admin_bp.route("/aws/accounts", methods=["POST"])
+@login_required
+@role_required("admin")
+def add_aws_account():
+    import re
+    from sqlalchemy.exc import IntegrityError
+
+    account_id = request.form.get("account_id", "").strip()
+    region = request.form.get("region", "").strip()
+    role_arn = request.form.get("role_arn", "").strip()
+    external_id = request.form.get("external_id", "").strip() or None
+    role_pattern = rf"arn:(?:aws|aws-us-gov|aws-cn):iam::{account_id}:role/[A-Za-z0-9+=,.@_/-]{{1,512}}"
+    if (not re.fullmatch(r"[0-9]{12}", account_id)
+            or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+){2,5}", region)
+            or not re.fullmatch(role_pattern, role_arn)
+            or (external_id and not re.fullmatch(r"[A-Za-z0-9+=,.@:/_-]{2,1224}", external_id))):
+        flash("Provide a valid account ID, region, matching IAM role ARN and external ID.", "error")
+        return redirect(url_for("admin.aws_accounts"))
+    account = AWSAccount(account_id=account_id, region=region, role_arn=role_arn,
+                         external_id=external_id, enabled=True)
+    db.session.add(account)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("An account in this region already exists.", "error")
+        return redirect(url_for("admin.aws_accounts"))
+    audit_log("aws_account_added", f"aws_account_id={account.id}")
+    flash("AWS account connection added.", "success")
+    return redirect(url_for("admin.aws_accounts"))
+
+
+@admin_bp.route("/aws/grants", methods=["POST"])
+@login_required
+@role_required("admin")
+def grant_aws_resource():
+    import re
+    from uuid import UUID
+    from sqlalchemy.exc import IntegrityError
+    from web.models.project import Project
+
+    try:
+        project_id = str(UUID(request.form.get("project_id", "")))
+        account_id = str(UUID(request.form.get("account_id", "")))
+    except ValueError:
+        flash("Provide valid project and account IDs.", "error")
+        return redirect(url_for("admin.aws_accounts"))
+    project = db.session.get(Project, project_id)
+    account = db.session.get(AWSAccount, account_id)
+    resource_type = request.form.get("resource_type", "")
+    resource_id = request.form.get("resource_id", "").strip()
+    valid = False
+    if account is not None and resource_type == "AWS_EC2_INSTANCE":
+        valid = bool(re.fullmatch(r"i-(?:[0-9a-f]{8}|[0-9a-f]{17})", resource_id))
+    elif account is not None and resource_type == "AWS_LAMBDA_FUNCTION":
+        pattern = (rf"arn:(?:aws|aws-us-gov|aws-cn):lambda:{re.escape(account.region)}:{account.account_id}:"
+                   r"function:[A-Za-z0-9_.-]+(?::(?:\$LATEST|[A-Za-z0-9_-]+))?")
+        valid = bool(re.fullmatch(pattern, resource_id))
+    elif account is not None and resource_type in ("AWS_ECR_CONTAINER_IMAGE", "AWS_ECR_REPOSITORY"):
+        pattern = (rf"arn:(?:aws|aws-us-gov|aws-cn):ecr:{re.escape(account.region)}:{account.account_id}:"
+                   r"repository/[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9._-]+)?")
+        valid = bool(re.fullmatch(pattern, resource_id))
+    if project is None or account is None or not valid or len(resource_id) > 1024:
+        flash("Provide an existing project, account and an exact resource ID in that account and region.", "error")
+        return redirect(url_for("admin.aws_accounts"))
+    grant = AWSResourceGrant(project_id=project_id, aws_account_id=account_id,
+                             resource_type=resource_type, resource_id=resource_id)
+    db.session.add(grant)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("This resource grant already exists.", "error")
+        return redirect(url_for("admin.aws_accounts"))
+    audit_log("aws_resource_granted", f"grant_id={grant.id} project_id={project_id} aws_account_id={account_id}")
+    flash("Resource granted to project.", "success")
+    return redirect(url_for("admin.aws_accounts"))
+
+
+@admin_bp.route("/aws/grants/<int:grant_id>/revoke", methods=["POST"])
+@login_required
+@role_required("admin")
+def revoke_aws_grant(grant_id):
+    grant = db.session.get(AWSResourceGrant, grant_id)
+    if grant is None:
+        from flask import abort
+        abort(404)
+    details = f"grant_id={grant.id} project_id={grant.project_id} aws_account_id={grant.aws_account_id}"
+    db.session.delete(grant)
     db.session.commit()
-    flash(f"Token '{token.name}' revoked.", "success")
-    return redirect(url_for("admin.tokens"))
+    audit_log("aws_resource_revoked", details)
+    return redirect(url_for("admin.aws_accounts"))

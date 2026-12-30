@@ -1,4 +1,4 @@
-"""Security middleware and utilities — OWASP A06:2025 compliance.
+"""Security middleware and utilities.
 
 Implements:
 - Security headers (CSP, HSTS, X-Frame-Options, etc.)
@@ -46,8 +46,8 @@ def register_security_headers(app):
         # Content Security Policy
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com; "
-            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com; "
+            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "font-src 'self' https://cdnjs.cloudflare.com; "
             "img-src 'self' data:; "
             "connect-src 'self'; "
@@ -169,20 +169,32 @@ def validate_upload_file(file_storage) -> tuple[bool, str | None]:
 # Audit Logging
 # ---------------------------------------------------------------------------
 
-def audit_log(action: str, details: str = "", success: bool = True):
+def audit_log(action: str, details: str = "", success: bool = True, *, subject_id: int | None = None):
     """Log a security-relevant action."""
     user = "anonymous"
+    actor_id = None
     if getattr(g, "api_user", None) is not None:
         user = g.api_user.username
+        actor_id = g.api_user.id
     elif current_user and current_user.is_authenticated:
         user = current_user.username
+        actor_id = current_user.id
     
     ip = request.remote_addr or "unknown"
     status = "SUCCESS" if success else "FAILURE"
     
-    audit_logger.info(
-        f"[AUDIT] [{status}] user={user} ip={ip} action={action} {details}"
-    )
+    safe = lambda value: value.encode("unicode_escape").decode("ascii")
+    audit_logger.info("[AUDIT] [%s] user=%s ip=%s action=%s %s",
+                      status, safe(user), safe(ip), safe(action), safe(details))
+    if actor_id is not None or subject_id is not None:
+        from web.extensions import db
+        from web.models.activity import UserActivity
+
+        with db.engine.begin() as connection:
+            connection.execute(UserActivity.__table__.insert().values(
+                actor_id=actor_id, subject_id=subject_id, action=action, success=success,
+                created_at=datetime.utcnow(),
+            ))
 
 
 # ---------------------------------------------------------------------------

@@ -76,10 +76,15 @@ Tabla paginada con todos los escaneos.
 
 Por cada paquete:
 - **Vulnerabilidades**: tabla con ID, severity, CVSS, source, summary
-- **Dependencies**: botón que carga dependencias declaradas y procedencia inline (HTMX GET).
+- **Dependencies**: botón que carga declaraciones de PyPI inline (HTMX POST), sin ejecutar paquetes.
   Para escanear una dependencia debe proporcionarse una versión exacta.
 - **AI Analysis**: botón que ejecuta análisis inline (HTMX POST)
 - **Export**: JSON, HTML, PDF, SARIF, JUnit
+
+Los estilos Tailwind se sirven localmente desde `web/static/css/app.css`.
+Después de cambiar clases en plantillas o scripts, ejecuta `npm ci --ignore-scripts`
+y `npm run build:css`, y conserva el CSS generado. Los scripts externos usan
+versiones fijas y SRI; si el CDN no está disponible, esas funciones no cargan.
 
 ### Admin Settings
 
@@ -98,7 +103,7 @@ Fragmentos HTML devueltos por el server cuando detecta `HX-Request` header.
 | `scan_result.html` | POST `/scans/single`, `/scans/requirements`, `/scans/lambda-layer` | Resultado inline tras escaneo |
 | `ai_analysis.html` | POST `/ai/analyze/library`, `/ai/analyze/report` | Análisis AI inline |
 | `ai_status.html` | GET `/ai/status` | Check de disponibilidad + botón full report |
-| `dependency_tree.html` | GET `/scans/dependencies/<pkg>` | Declaraciones y procedencia del artefacto |
+| `dependency_tree.html` | POST `/scans/dependencies/<pkg>` | Declaraciones y origen de metadatos de PyPI |
 
 ### Patrón de detección
 
@@ -121,8 +126,8 @@ return jsonify(_serialize_scan(scan)), 201
 
 ### Árbol de Dependencias
 ```
-[Botón "Dependencies"] → GET /scans/dependencies/flask?version=2.2.5
-                       → Backend resuelve y valida el artefacto raíz
+[Botón "Dependencies"] → POST /scans/dependencies/flask?version=2.2.5&scan_id=<id>
+                       → Backend consulta y valida los metadatos de PyPI, sin ejecutar paquetes
                        → Devuelve partials/dependency_tree.html
                        → HTMX inserta inline bajo el paquete
                        → Cada dep tiene botón "Scan" → POST /scans/single
@@ -162,7 +167,7 @@ return jsonify(_serialize_scan(scan)), 201
 | `POST /scans/single` | `scan_result.html` | Form submit |
 | `POST /scans/requirements` | `scan_result.html` | Form submit |
 | `POST /scans/lambda-layer` | `scan_result.html` | File upload |
-| `GET /scans/dependencies/<pkg>` | `dependency_tree.html` | Button click |
+| `POST /scans/dependencies/<pkg>` | `dependency_tree.html` | Button click |
 | `GET /ai/status` | `ai_status.html` | Page load |
 | `POST /ai/analyze/library` | `ai_analysis.html` | Button click |
 | `POST /ai/analyze/report` | `ai_analysis.html` | Button click |

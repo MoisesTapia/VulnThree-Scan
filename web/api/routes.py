@@ -37,7 +37,8 @@ from web.scans.tasks import (
     _update_severity_counts,
 )
 from web.scans.jobs import QueueUnavailable, enqueue_scan, request_cancel
-from web.inspector.service import configured_scope, queue_sync
+from web.inspector.service import queue_sync
+from web.inspector.access import authorized_account, serialize_snapshot
 from web.security import audit_log
 
 
@@ -109,34 +110,11 @@ def compare_versions():
 # ---------------------------------------------------------------------------
 
 
-def _inspector_scope():
-    if g.api_user.role not in ("analyst", "admin"):
-        return None, (jsonify({"error": "Analyst role required."}), 403)
-    try:
-        return configured_scope(), None
-    except ValueError as exc:
-        return None, (jsonify({"error": str(exc)}), 503)
-
-
-def _serialize_inspector(sync, include_data=False):
-    result = {
-        "id": sync.id, "account_id": sync.account_id, "region": sync.region,
-        "status": sync.status, "created_at": sync.created_at.isoformat(),
-        "completed_at": sync.completed_at.isoformat() if sync.completed_at else None,
-        "errors": sync.errors,
-    }
-    if include_data:
-        result.update(findings=sync.findings, coverage=sync.coverage)
-    return result
-
-
 @api_bp.route("/inspector/syncs", methods=["GET"])
 @api_token_required("read")
 @limiter.limit(_api_rate_limit, key_func=_rate_limit_key)
 def list_inspector_syncs():
-    scope, error = _inspector_scope()
-    if error:
-        return error
+    account, grants = authorized_account(g.api_project_id, request.args.get("account_id", ""))
     try:
         page = int(request.args.get("page", "1"))
         per_page = int(request.args.get("per_page", "20"))
@@ -144,12 +122,11 @@ def list_inspector_syncs():
         return jsonify({"error": "Invalid pagination."}), 400
     if not 1 <= page <= 10000 or not 1 <= per_page <= 100:
         return jsonify({"error": "Invalid pagination; per_page must be between 1 and 100."}), 400
-    account, region = scope
-    pagination = (InspectorSync.query.filter_by(account_id=account, region=region)
+    pagination = (InspectorSync.query.filter_by(aws_account_id=account.id)
                   .order_by(InspectorSync.created_at.desc(), InspectorSync.id.desc())
                   .paginate(page=page, per_page=per_page, error_out=False))
     return jsonify({
-        "syncs": [_serialize_inspector(sync) for sync in pagination.items],
+        "syncs": [serialize_snapshot(sync, account, grants) for sync in pagination.items],
         "page": pagination.page, "per_page": pagination.per_page,
         "total": pagination.total, "pages": pagination.pages,
     }), 200
@@ -159,12 +136,13 @@ def list_inspector_syncs():
 @api_token_required("write")
 @limiter.limit("10/hour", key_func=_rate_limit_key)
 def create_inspector_sync():
-    scope, error = _inspector_scope()
-    if error:
-        return error
-    sync = queue_sync(*scope, requested_by=g.api_user.id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Provide the account ID."}), 400
+    account, grants = authorized_account(g.api_project_id, data.get("account_id"))
+    sync = queue_sync(account, requested_by=g.api_user.id)
     audit_log("inspector_sync_requested", f"sync_id={sync.id}")
-    response = jsonify(_serialize_inspector(sync))
+    response = jsonify(serialize_snapshot(sync, account, grants))
     response.headers["Location"] = url_for("api.get_inspector_sync", sync_id=sync.id)
     return response, 202
 
@@ -173,14 +151,11 @@ def create_inspector_sync():
 @api_token_required("read")
 @limiter.limit(_api_rate_limit, key_func=_rate_limit_key)
 def get_inspector_sync(sync_id):
-    scope, error = _inspector_scope()
-    if error:
-        return error
-    account, region = scope
-    sync = InspectorSync.query.filter_by(id=sync_id, account_id=account, region=region).first()
+    sync = InspectorSync.query.filter_by(id=sync_id).first()
     if sync is None:
         return jsonify({"error": "Inspector synchronization not found."}), 404
-    return jsonify(_serialize_inspector(sync, include_data=True)), 200
+    account, grants = authorized_account(g.api_project_id, sync.aws_account_id)
+    return jsonify(serialize_snapshot(sync, account, grants, include_data=True)), 200
 
 
 # ---------------------------------------------------------------------------
@@ -234,6 +209,7 @@ def create_scan():
 
     scan = Scan(
         user_id=g.api_user.id,
+        project_id=g.api_project_id,
         scan_type="requirements",
         packages_input=packages_input,
         source="api",
@@ -245,15 +221,18 @@ def create_scan():
         except QueueUnavailable as exc:
             db.session.rollback()
             return jsonify({"error": str(exc)}), 503
+        audit_log("api_scan_started", f"scan_id={scan.id}")
         response = jsonify(_serialize_scan_full(scan))
         response.headers["Location"] = url_for("api.get_scan", scan_id=scan.id)
         return response, 202
     db.session.add(scan)
     db.session.commit()
+    audit_log("api_scan_started", f"scan_id={scan.id}")
     try:
         execute_requirements_scan(scan, packages_input)
-    except Exception as e:
-        return jsonify({"error": f"Scan failed: {str(e)}", "scan_id": scan.id}), 500
+    except Exception:
+        current_app.logger.exception("Scan %s failed", scan.id)
+        return jsonify({"error": "Scan execution failed.", "scan_id": scan.id}), 500
 
     return jsonify(_serialize_scan_full(scan)), 201
 
@@ -355,6 +334,7 @@ def push_scan():
 
     scan = Scan(
         user_id=user.id,
+        project_id=g.api_project_id,
         scan_type="push",
         packages_input=packages_input,
         source="cli",
@@ -398,6 +378,7 @@ def push_scan():
     scan.completed_at = datetime.utcnow()
     db.session.commit()
 
+    audit_log("api_scan_imported", f"scan_id={scan.id}")
     return jsonify(_serialize_scan_full(scan)), 201
 
 
@@ -444,6 +425,7 @@ def api_scan_lambda_layer():
 
         scan = Scan(
             user_id=user.id,
+            project_id=g.api_project_id,
             scan_type="lambda_layer",
             packages_input=requirements_content,
             source="api",
@@ -455,16 +437,19 @@ def api_scan_lambda_layer():
             except QueueUnavailable as exc:
                 db.session.rollback()
                 return jsonify({"error": str(exc)}), 503
+            audit_log("api_scan_started", f"scan_id={scan.id}")
             response = jsonify(_serialize_scan_full(scan))
             response.headers["Location"] = url_for("api.get_scan", scan_id=scan.id)
             return response, 202
         db.session.add(scan)
         db.session.commit()
+        audit_log("api_scan_started", f"scan_id={scan.id}")
 
         try:
             execute_requirements_scan(scan, requirements_content)
-        except Exception as e:
-            return jsonify({"error": f"Scan failed: {str(e)}", "scan_id": scan.id}), 500
+        except Exception:
+            current_app.logger.exception("Scan %s failed", scan.id)
+            return jsonify({"error": "Scan execution failed.", "scan_id": scan.id}), 500
 
         return jsonify(_serialize_scan_full(scan)), 201
 
@@ -491,7 +476,7 @@ def list_scans():
     per_page = min(request.args.get("per_page", 25, type=int), 100)
 
     pagination = (
-        Scan.visible_to(g.api_user)
+        Scan.visible_to(g.api_user).filter_by(project_id=g.api_project_id)
         .order_by(desc(Scan.created_at))
         .paginate(page=page, per_page=per_page, error_out=False)
     )
@@ -518,7 +503,7 @@ def list_scans():
 @limiter.limit(_api_rate_limit, key_func=_rate_limit_key)
 def get_scan(scan_id: int):
     """Get scan status and results."""
-    scan = Scan.visible_to(g.api_user).filter_by(id=scan_id).first()
+    scan = Scan.visible_to(g.api_user).filter_by(id=scan_id, project_id=g.api_project_id).first()
     if scan is None:
         return jsonify({"error": "Scan not found."}), 404
 
@@ -529,12 +514,13 @@ def get_scan(scan_id: int):
 @api_token_required("write")
 @limiter.limit(_api_rate_limit, key_func=_rate_limit_key)
 def cancel_scan(scan_id: int):
-    scan = Scan.visible_to(g.api_user).filter_by(id=scan_id).first()
+    scan = Scan.visible_to(g.api_user).filter_by(id=scan_id, project_id=g.api_project_id).first()
     if scan is None:
         return jsonify({"error": "Scan not found."}), 404
     if not request_cancel(scan):
         db.session.rollback()
         return jsonify({"error": "Scan is not an active asynchronous job."}), 409
+    audit_log("scan_cancel_requested", f"scan_id={scan.id}")
     return jsonify(_serialize_scan_full(scan)), 202 if scan.status == "running" else 200
 
 
@@ -557,7 +543,7 @@ def get_report(scan_id: int, fmt: str):
             "error": f"Invalid format '{fmt}'. Must be one of: {', '.join(valid_formats)}"
         }), 400
 
-    scan = Scan.visible_to(g.api_user).filter_by(id=scan_id).first()
+    scan = Scan.visible_to(g.api_user).filter_by(id=scan_id, project_id=g.api_project_id).first()
     if scan is None:
         return jsonify({"error": "Scan not found."}), 404
 
@@ -575,6 +561,7 @@ def _serialize_scan_full(scan: Scan) -> dict:
     results = ScanResult.query.filter_by(scan_id=scan.id).all()
     return {
         "id": scan.id,
+        "project_id": scan.project_id,
         "user_id": scan.user_id,
         "scan_type": scan.scan_type,
         "packages_input": scan.packages_input,
@@ -610,6 +597,7 @@ def _serialize_scan_summary(scan: Scan) -> dict:
     """Lightweight scan serialization for list endpoints."""
     return {
         "id": scan.id,
+        "project_id": scan.project_id,
         "scan_type": scan.scan_type,
         "total_packages": scan.total_packages,
         "total_vulnerabilities": scan.total_vulnerabilities,

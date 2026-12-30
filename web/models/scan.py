@@ -12,6 +12,10 @@ class Scan(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    project_id = db.Column(db.String(36), db.ForeignKey("projects.id"), nullable=True, index=True)
+    project = db.relationship("Project")
+    sbom_id = db.Column(db.Integer, db.ForeignKey("sbom_inventories.id"), nullable=True, index=True)
+    sbom = db.relationship("SBOMInventory")
     scan_type = db.Column(db.String(20), nullable=False)  # single, requirements, lambda_layer, push
     packages_input = db.Column(db.Text, nullable=True)
     total_packages = db.Column(db.Integer, default=0)
@@ -35,12 +39,17 @@ class Scan(db.Model):
 
     @classmethod
     def visible_to(cls, user):
-        """Return scans visible to an authenticated owner or an administrator."""
+        """Return project scans visible to a member and the user's own legacy scans."""
         if not user.is_authenticated or user.id is None:
             return cls.query.filter(False)
-        if user.role == "admin":
-            return cls.query
-        return cls.query.filter_by(user_id=user.id)
+        from sqlalchemy import and_, or_, select
+        from web.models.project import ProjectMembership
+
+        projects = select(ProjectMembership.project_id).where(ProjectMembership.user_id == user.id)
+        return cls.query.filter(or_(
+            cls.project_id.in_(projects),
+            and_(cls.project_id.is_(None), cls.user_id == user.id),
+        ))
 
     def __repr__(self) -> str:
         return f"<Scan {self.id} [{self.status}]>"

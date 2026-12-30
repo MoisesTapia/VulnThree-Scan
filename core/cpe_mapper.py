@@ -44,7 +44,7 @@ def map_package_to_cpe(package_name):
 def search_cve_by_cpe(cpe_name, api_key=None):
     headers = {"apiKey": api_key} if api_key else {}
     response = request("get", f"{NVD_API}/cves/2.0", headers=headers, params={
-        "cpeName": cpe_name, "resultsPerPage": 100,
+        "cpeName": cpe_name, "resultsPerPage": 100, "noRejected": "",
     })
     response.raise_for_status()
     return response.json()

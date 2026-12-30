@@ -45,3 +45,14 @@ def test_nvd_truncated_cpe_search_is_not_treated_as_unique(monkeypatch):
             "cpeName": "cpe:2.3:a:vendor:demo:*:*:*:*:*:*:*:*"}}]},
     ))
     assert cpe_mapper.map_package_to_cpe("demo") is None
+
+
+def test_nvd_cpe_search_excludes_rejected_cves(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cpe_mapper, "request", lambda *args, **kwargs: (
+        calls.append(kwargs["params"]) or SimpleNamespace(
+            raise_for_status=lambda: None, json=lambda: {"vulnerabilities": []},
+        )
+    ))
+    cpe_mapper.search_cve_by_cpe("cpe:2.3:a:vendor:demo:*:*:*:*:*:*:*:*")
+    assert "noRejected" in calls[0]

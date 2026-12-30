@@ -7,7 +7,7 @@ pytestmark = pytest.mark.external
 
 
 def test_get_resolved_dependencies_list_real():
-    resolved = get_resolved_dependencies_list("flask==2.0")
+    resolved = get_resolved_dependencies_list("flask==2.0", allow_unsafe_build=True)
 
     # flask==2.0 tiene dependencias como Werkzeug, Jinja2, etc.
     assert isinstance(resolved, list)

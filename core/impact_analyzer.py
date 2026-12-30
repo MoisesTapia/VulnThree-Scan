@@ -2,7 +2,7 @@
 
 import json
 import os
-from .scanner import get_installed_version
+from .installed_packages import get_installed_version
 from .config import config
 
 def analyze_vulnerability_impact(lib, version, vuln_data):

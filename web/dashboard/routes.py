@@ -3,6 +3,7 @@
 from flask import jsonify, render_template, request
 from flask_login import login_required, current_user
 from sqlalchemy import desc, func
+from sqlalchemy.orm import selectinload
 
 from web.dashboard import dashboard_bp
 from web.extensions import db
@@ -14,6 +15,7 @@ def _get_dashboard_data() -> dict:
     """Compute dashboard metrics."""
     recent_scans = (
         Scan.visible_to(current_user)
+        .options(selectinload(Scan.project))
         .order_by(desc(Scan.created_at))
         .limit(10)
         .all()
@@ -58,6 +60,8 @@ def _get_dashboard_data() -> dict:
             "created_at": latest_scan.created_at.isoformat() if latest_scan.created_at else None,
             "scan_type": latest_scan.scan_type,
             "status": latest_scan.effective_status,
+            "total_vulnerabilities": latest_scan.total_vulnerabilities or 0,
+            "project_name": latest_scan.project.name if latest_scan.project else None,
         },
         "recent_scans": recent_scans,
     }

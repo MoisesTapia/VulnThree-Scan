@@ -12,8 +12,7 @@ from web import create_app
 from web.extensions import db
 from web.models.scan_job import ScanJob
 from web.scans import jobs
-from web.scans.tasks import _store_scan_results, _update_severity_counts
-from core.scan_contract import coverage_status, result_coverage
+from web.scans.tasks import _coverage_for_scan, _store_scan_results, _update_severity_counts
 
 
 JOB_TIMEOUT_SECONDS = 900
@@ -56,8 +55,7 @@ def _finish(job_id, lease, results=None, error=None):
             jobs._terminal(job, "failed", error)
     else:
         _store_scan_results(job.scan, results)
-        job.scan.coverage = result_coverage(results)
-        job.scan.status = coverage_status(job.scan.coverage)
+        job.scan.coverage, job.scan.status = _coverage_for_scan(job.scan, results)
         job.scan.completed_at = datetime.utcnow()
         job.scan.total_packages = len(results)
         _update_severity_counts(job.scan)

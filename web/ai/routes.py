@@ -9,7 +9,7 @@ from web.auth.decorators import role_required
 from web.extensions import db, limiter
 from web.models.ai_analysis import AIAnalysis
 from web.models.scan import Scan, ScanResult
-from web.models.settings import AppSetting
+from web.projects.access import scan_write_access
 from web.security import audit_log
 
 
@@ -22,9 +22,9 @@ _analysis_limit = limiter.shared_limit(
 @login_required
 def status():
     """Check if AI analysis is available (provider configured)."""
-    provider_name = AppSetting.get("ai_provider") or current_app.config.get("AI_PROVIDER")
     available = bool(current_app.config.get("AI_EXTERNAL_ANALYSIS_ENABLED")
-                     and provider_name and current_user.role in ("analyst", "admin"))
+                     and current_user.role in ("workspace_owner", "analyst", "admin")
+                     and get_ai_provider())
 
     # Return HTML partial for HTMX requests
     if request.headers.get("HX-Request"):
@@ -76,6 +76,7 @@ def analyze_library():
         if is_htmx:
             return render_template("partials/ai_analysis.html", error="Scan not found")
         return jsonify({"error": "Scan not found"}), 404
+    scan_write_access(current_user.id, scan)
 
     # Check for cached analysis
     existing = AIAnalysis.query.filter_by(
@@ -125,7 +126,7 @@ def analyze_library():
     analysis = AIAnalysis(
         scan_id=scan_id,
         package_name=package_name,
-        provider=current_app.config["AI_PROVIDER"],
+        provider=provider.name,
         model=result.model,
         prompt_tokens=result.prompt_tokens,
         completion_tokens=result.completion_tokens,
@@ -188,6 +189,7 @@ def analyze_report():
         if is_htmx:
             return render_template("partials/ai_analysis.html", error="Scan not found")
         return jsonify({"error": "Scan not found"}), 404
+    scan_write_access(current_user.id, scan)
 
     # Check for cached full-report analysis (package_name is NULL)
     existing = AIAnalysis.query.filter_by(
@@ -243,7 +245,7 @@ def analyze_report():
     analysis = AIAnalysis(
         scan_id=scan_id,
         package_name=None,
-        provider=current_app.config["AI_PROVIDER"],
+        provider=provider.name,
         model=result.model,
         prompt_tokens=result.prompt_tokens,
         completion_tokens=result.completion_tokens,

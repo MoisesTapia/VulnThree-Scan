@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}SBOM #{{ inventory.id }} — VulnThree{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-6">
+    <div>
+        <a class="text-sm text-blue-300 hover:text-blue-200" href="{{ url_for('projects.detail', project_id=project.id) }}#project-sboms">← {{ project.name }}</a>
+        <h1 class="mt-2 text-2xl font-bold">SBOM inventory #{{ inventory.id }}</h1>
+        <p class="mt-1 text-sm text-gray-400">{{ inventory.format }} · {{ inventory.version }} · {{ inventory.components|length }} entries · {{ inventory.skipped }} not analyzable</p>
+    </div>
+    <div class="rounded-xl border border-gray-700 bg-gray-800 p-5">
+        <p class="text-sm text-gray-300">Only identified PyPI packages with exact versions are scanned using OSV. Results do not establish that the SBOM is complete. The original file is not stored.</p>
+        {% if inventory.skipped %}
+        <p class="mt-2 text-sm text-yellow-300" role="status">Some components cannot be analyzed. Any successful scan of this inventory will be marked partial.</p>
+        {% endif %}
+        {% if membership.role in ('owner', 'analyst') and current_user.role in ('workspace_owner', 'admin', 'analyst') %}
+        <form method="POST" action="{{ url_for('projects.scan_sbom', project_id=project.id, inventory_id=inventory.id) }}" class="mt-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" {% if not inventory.requirements %}disabled{% endif %} class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">Scan Python packages</button>
+            {% if not inventory.requirements %}<p class="mt-2 text-sm text-yellow-300">No analyzable Python packages were found.</p>{% endif %}
+        </form>
+        {% endif %}
+    </div>
+    <section class="overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
+        <h2 class="border-b border-gray-700 px-5 py-4 text-lg font-semibold">Components</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[600px] text-left text-sm">
+                <thead class="bg-gray-900/40 text-gray-400"><tr><th class="px-5 py-3">Name</th><th class="px-5 py-3">Version</th><th class="px-5 py-3">Ecosystem</th><th class="px-5 py-3">Status</th></tr></thead>
+                <tbody class="divide-y divide-gray-700">
+                    {% for component in components %}
+                    <tr><td class="break-all px-5 py-3">{{ component.name }}</td><td class="px-5 py-3">{{ component.version or '—' }}</td>
+                        <td class="px-5 py-3">{{ component.ecosystem }}</td><td class="px-5 py-3">{{ component.status }}{% if component.reason %} · {{ component.reason }}{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if pages > 1 %}
+        <nav aria-label="SBOM components pagination" class="flex justify-between border-t border-gray-700 px-5 py-4 text-sm">
+            <span class="text-gray-400">Page {{ page }} of {{ pages }}</span><div class="flex gap-3">
+                {% if page > 1 %}<a class="text-blue-300" href="{{ url_for('projects.sbom_detail', project_id=project.id, inventory_id=inventory.id, page=page-1) }}">Previous</a>{% endif %}
+                {% if page < pages %}<a class="text-blue-300" href="{{ url_for('projects.sbom_detail', project_id=project.id, inventory_id=inventory.id, page=page+1) }}">Next</a>{% endif %}
+            </div>
+        </nav>
+        {% endif %}
+    </section>
+    <section class="rounded-xl border border-gray-700 bg-gray-800 p-5">
+        <h2 class="text-lg font-semibold">Recent scans from this inventory</h2>
+        <ul class="mt-3 space-y-2 text-sm">
+            {% for scan in scans %}
+            <li><a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id) }}">Scan #{{ scan.id }}</a> · {{ scan.effective_status }}</li>
+            {% else %}<li class="text-gray-400">No scans yet.</li>{% endfor %}
+        </ul>
+    </section>
+</div>
+{% endblock %}

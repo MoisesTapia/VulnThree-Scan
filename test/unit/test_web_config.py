@@ -1,7 +1,3 @@
-import os
-import subprocess
-import sys
-
 import pytest
 
 from web.config import _database_uri
@@ -33,30 +29,8 @@ def test_production_rejects_missing_short_or_default_secret(monkeypatch, secret)
         create_app("production")
 
 
-@pytest.mark.parametrize("lifetime", [0, -3600])
-def test_production_rejects_nonpositive_session_lifetime(monkeypatch, lifetime):
-    from web import create_app
-    from web.config import ProductionConfig
+def test_session_lifetime_is_fixed_and_not_refreshed():
+    from web.config import Config
 
-    monkeypatch.setattr(ProductionConfig, "SECRET_KEY", "a" * 32)
-    monkeypatch.setattr(ProductionConfig, "PERMANENT_SESSION_LIFETIME", lifetime)
-    with pytest.raises(RuntimeError, match="SESSION_LIFETIME_HOURS"):
-        create_app("production")
-
-
-@pytest.mark.parametrize("lifetime", ["0", "-1", "invalid"])
-def test_production_environment_rejects_invalid_session_lifetime(lifetime):
-    env = os.environ.copy()
-    env.update({
-        "FLASK_ENV": "production",
-        "SECRET_KEY": "a" * 32,
-        "SESSION_LIFETIME_HOURS": lifetime,
-        "DATABASE_URL": "sqlite://",
-        "REDIS_URL": "memory://",
-    })
-    result = subprocess.run(
-        [sys.executable, "-c", "from web import create_app; create_app()"],
-        env=env, capture_output=True, text=True,
-    )
-    assert result.returncode != 0
-    assert "SESSION_LIFETIME_HOURS" in result.stderr
+    assert Config.PERMANENT_SESSION_LIFETIME == 900
+    assert not Config.SESSION_REFRESH_EACH_REQUEST

@@ -12,6 +12,7 @@ class InspectorSync(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
+    aws_account_id = db.Column(db.String(36), db.ForeignKey("aws_accounts.id"), nullable=True, index=True)
     account_id = db.Column(db.String(12), nullable=False)
     region = db.Column(db.String(32), nullable=False)
     status = db.Column(db.String(20), nullable=False, default="pending")

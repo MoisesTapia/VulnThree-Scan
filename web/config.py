@@ -10,13 +10,6 @@ def _database_uri(value: str) -> str:
     return value
 
 
-def _session_lifetime_seconds() -> int:
-    try:
-        return int(os.environ.get("SESSION_LIFETIME_HOURS", "8")) * 3600
-    except ValueError as exc:
-        raise ValueError("SESSION_LIFETIME_HOURS must be an integer.") from exc
-
-
 class Config:
     """Base configuration."""
 
@@ -37,9 +30,8 @@ class Config:
     AWS_REGION = os.environ.get("AWS_REGION", "")
     SCAN_ASYNC_WEB_ENABLED = os.environ.get("SCAN_ASYNC_WEB_ENABLED", "false").lower() == "true"
 
-    # Flask's signed-cookie session expires after this period of inactivity.
-    PERMANENT_SESSION_LIFETIME = _session_lifetime_seconds()
-    SESSION_REFRESH_EACH_REQUEST = True
+    PERMANENT_SESSION_LIFETIME = 15 * 60
+    SESSION_REFRESH_EACH_REQUEST = False
 
     # Rate limiting
     RATELIMIT_STORAGE_URI = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
@@ -51,7 +43,6 @@ class Config:
 
     # AI provider
     AI_EXTERNAL_ANALYSIS_ENABLED = os.environ.get("AI_EXTERNAL_ANALYSIS_ENABLED", "false").lower() == "true"
-    AI_PROVIDER = os.environ.get("AI_PROVIDER")  # openai | gemini | claude
     OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
     ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
@@ -77,6 +68,7 @@ class ProductionConfig(Config):
 
     # Session security
     SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_NAME = "__Host-vulnthree-flask"
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
 
