@@ -1,6 +1,10 @@
 # test_multi_db_scanner.py - Moved from test/ root
 
+import pytest
+
 from core.vulnerability_scanner import scan_vulnerabilities, scan_multiple_libraries
+
+pytestmark = pytest.mark.external
 
 
 def test_single_library():

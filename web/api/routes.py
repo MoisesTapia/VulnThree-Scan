@@ -598,7 +598,7 @@ def _serialize_scan_full(scan: Scan) -> dict:
                 "source": r.source,
                 "vuln_id": r.vuln_id,
                 "severity": r.severity,
-                "cvss_score": float(r.cvss_score) if r.cvss_score else None,
+                "cvss_score": float(r.cvss_score) if r.cvss_score is not None else None,
                 "summary": r.summary,
             }
             for r in results

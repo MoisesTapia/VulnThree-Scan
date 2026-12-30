@@ -111,11 +111,11 @@ vulnthree-scan --lambda-layer my-layer.zip --push-to http://localhost:8080/api/v
 
 ## Árbol de Dependencias
 
-Cada paquete escaneado ofrece la opción de ver sus dependencias transitivas:
+Cada paquete escaneado ofrece la opción de ver sus dependencias declaradas:
 
 1. En el detalle del escaneo, click en **Dependencies** junto a un paquete
 2. Se muestra la lista de dependencias declaradas
-3. Cada dependencia tiene un botón **Scan** para escanearla inmediatamente
+3. Para escanear una dependencia, indica una versión exacta en un nuevo escaneo
 
 ### API
 
@@ -128,8 +128,21 @@ Respuesta JSON:
 {
   "package": "flask",
   "version": "3.0.0",
-  "dependencies": ["werkzeug", "jinja2", "itsdangerous", "click", "blinker"]
+  "dependencies": ["werkzeug", "jinja2", "itsdangerous", "click", "blinker"],
+  "resolution": {
+    "requested_name": "flask",
+    "requested_version": "3.0.0",
+    "artifact": {
+      "name": "Flask",
+      "version": "3.0.0",
+      "source": "https://files.pythonhosted.org",
+      "sha256": null
+    }
+  }
 }
 ```
 
-O como partial HTMX (si `HX-Request` header está presente), devuelve HTML con la lista y botones de scan.
+O como partial HTMX (si `HX-Request` header está presente), devuelve HTML con
+la lista y la procedencia. Las declaraciones pueden incluir dependencias
+opcionales o condicionadas; no representan una resolución transitiva. El
+SHA-256 se informa solo si está disponible en el reporte de pip.

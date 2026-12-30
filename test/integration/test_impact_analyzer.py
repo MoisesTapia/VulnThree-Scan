@@ -1,7 +1,14 @@
 # test_impact_analyzer.py - Moved from test/ root
 
+import pytest
+
 from core.impact_analyzer import analyze_vulnerability_impact, analyze_project_vulnerabilities, generate_impact_report
 from core.vulnerability_scanner import scan_vulnerabilities
+
+
+@pytest.fixture(autouse=True)
+def fixed_installed_packages(monkeypatch):
+    monkeypatch.setattr("core.impact_analyzer.get_installed_version", lambda name: None)
 
 
 def test_single_vulnerability_analysis():
@@ -18,6 +25,8 @@ def test_single_vulnerability_analysis():
     }
 
     impact = analyze_vulnerability_impact("django", "3.2.0", vuln_data)
+    assert impact["impact_level"] == "CRITICAL"
+    assert impact["recommendation"] == "IMMEDIATE_FIX"
     print(f"Impacto analizado para django==3.2.0:")
     print(f"- Nivel de impacto: {impact['impact_level']}")
     print(f"- Recomendación: {impact['recommendation']}")
@@ -66,6 +75,10 @@ def test_project_vulnerabilities_analysis():
     }
 
     impact_analysis = analyze_project_vulnerabilities(scan_results)
+    assert impact_analysis["summary"]["total_vulnerabilities"] == 3
+    assert impact_analysis["summary"]["critical"] == 1
+    assert impact_analysis["summary"]["high"] == 1
+    assert impact_analysis["summary"]["medium"] == 1
     generate_impact_report(impact_analysis)
 
 
@@ -109,6 +122,7 @@ def test_multi_db_analysis():
     }
 
     impact_analysis = analyze_project_vulnerabilities(multi_db_results)
+    assert impact_analysis["summary"]["total_vulnerabilities"] == 2
     generate_impact_report(impact_analysis)
 
 

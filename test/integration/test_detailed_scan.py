@@ -1,6 +1,10 @@
 # test_detailed_scan.py - Moved from detailed_test.py at project root
 
+import pytest
+
 from core.vulnerability_scanner import scan_vulnerabilities, scan_multiple_libraries
+
+pytestmark = pytest.mark.external
 
 
 def print_detailed_vulnerabilities(lib, version, results):

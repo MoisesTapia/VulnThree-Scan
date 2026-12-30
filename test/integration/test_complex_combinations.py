@@ -3,6 +3,9 @@ import sys
 import os
 import subprocess
 import tempfile
+import pytest
+
+pytestmark = pytest.mark.external
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))

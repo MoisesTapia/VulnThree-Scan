@@ -1,4 +1,6 @@
 import os
+import json
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +12,8 @@ from web import _register_cli, create_app
 from web.config import TestingConfig
 from web.extensions import bcrypt, db
 from web.models.user import User
+from web.models.report import Report
+from web.models.scan import Scan
 
 
 @pytest.fixture
@@ -118,7 +122,63 @@ def test_factory_registers_commands(monkeypatch):
     app = create_app("testing")
     assert "seed-admin" in app.cli.commands
     assert "reset-admin-password" in app.cli.commands
+    assert "inventory-legacy-reports" in app.cli.commands
     assert app.test_client().get("/").status_code == 302
+
+
+def test_legacy_report_inventory_is_read_only_and_confined_to_root(app, tmp_path):
+    root = tmp_path / "reports"
+    root.mkdir()
+    existing = root / "existing.json"
+    existing.write_text("test data")
+    outside = tmp_path / "outside.json"
+    outside.write_text("outside")
+    (root / "link.json").symlink_to(outside)
+    scan = Scan(scan_type="single", packages_input="example==1")
+    db.session.add(scan)
+    db.session.flush()
+    for path in (existing, root / "missing.json", outside, root / "link.json", root):
+        db.session.add(Report(scan_id=scan.id, format="json", file_path=str(path)))
+    db.session.add(Report(scan_id=scan.id, format="json", file_path=None))
+    db.session.commit()
+
+    result = app.test_cli_runner().invoke(args=["inventory-legacy-reports", "--root", str(root)])
+    assert result.exit_code == 0, result.output
+    items = [json.loads(line) for line in result.output.splitlines()]
+    assert [item["status"] for item in items] == [
+        "present", "missing", "outside_root", "outside_root", "not_regular_file",
+    ]
+    assert existing.read_text() == "test data"
+    assert outside.read_text() == "outside"
+    assert Report.query.count() == 6
+
+
+def test_legacy_inventory_reports_inspection_errors(app, tmp_path):
+    scan = Scan(scan_type="single", packages_input="example==1")
+    db.session.add(scan)
+    db.session.flush()
+    db.session.add(Report(scan_id=scan.id, format="json", file_path="invalid\0path"))
+    db.session.commit()
+    result = app.test_cli_runner().invoke(args=["inventory-legacy-reports", "--root", str(tmp_path)])
+    assert result.exit_code != 0
+    assert json.loads(result.output.splitlines()[0])["status"] == "error"
+    assert "could not be inspected" in result.output
+
+
+def test_legacy_inventory_does_not_emit_sql_in_development(app, tmp_path, caplog):
+    engine = db.engine
+    old_echo = engine.echo
+    engine.echo = True
+    try:
+        with caplog.at_level(logging.INFO, logger="sqlalchemy.engine.Engine"):
+            result = app.test_cli_runner().invoke(args=["inventory-legacy-reports", "--root", str(tmp_path)])
+            assert engine.echo is True
+            assert logging.getLogger("sqlalchemy.engine.Engine").level == logging.INFO
+        assert result.exit_code == 0, result.output
+        assert not any("SELECT" in record.getMessage() and "reports" in record.getMessage()
+                       for record in caplog.records)
+    finally:
+        engine.echo = old_echo
 
 
 def test_legacy_web_entrypoint_is_disabled():

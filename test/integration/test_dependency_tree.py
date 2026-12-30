@@ -2,11 +2,13 @@
 import sys
 import os
 import subprocess
+import pytest
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 
+@pytest.mark.external
 def test_dependency_tree_declared():
     """Test dependency tree for declared dependencies"""
     # Run the CLI with dependency tree option
@@ -20,6 +22,7 @@ def test_dependency_tree_declared():
     print("✓ Dependency tree declared test passed")
 
 
+@pytest.mark.external
 def test_dependency_tree_resolved():
     """Test dependency tree for resolved dependencies"""
     # Run the CLI with resolved tree option
@@ -33,6 +36,7 @@ def test_dependency_tree_resolved():
     print("✓ Dependency tree resolved test passed")
 
 
+@pytest.mark.external
 def test_dependency_tree_with_scan():
     """Test dependency tree with scan option"""
     # Run the CLI with resolved tree and scan options

@@ -2,7 +2,7 @@
 
 import os
 
-from flask import Flask
+from flask import Flask, session
 
 from web.config import config_by_name
 from web.extensions import db, migrate, login_manager, limiter, bcrypt, csrf
@@ -28,8 +28,9 @@ def create_app(config_name: str | None = None) -> Flask:
     if config_name == "production":
         secret = app.config.get("SECRET_KEY")
         if (not isinstance(secret, str) or len(secret.encode("utf-8")) < 32
-                or secret.startswith(("change-me", "change-this"))):
-            raise RuntimeError("Production SECRET_KEY must be a unique, non-default value of at least 32 bytes.")
+                or not secret.strip()
+                or secret.strip().lower().startswith(("change-me", "change-this"))):
+            raise RuntimeError("Production SECRET_KEY must be a non-default value of at least 32 bytes.")
         if app.permanent_session_lifetime.total_seconds() <= 0:
             raise RuntimeError("SESSION_LIFETIME_HOURS must be greater than zero.")
 
@@ -40,6 +41,9 @@ def create_app(config_name: str | None = None) -> Flask:
     limiter.init_app(app)
     bcrypt.init_app(app)
     csrf.init_app(app)
+
+    from web.auth.sessions import BrowserSessionStore
+    app.extensions["browser_session_store"] = BrowserSessionStore(app.config["REDIS_URL"])
 
     # Security middleware (OWASP A06:2025)
     from web.security import register_security_headers, register_request_limits, register_error_handlers
@@ -55,6 +59,14 @@ def create_app(config_name: str | None = None) -> Flask:
     @login_manager.user_loader
     def load_user(user_id):
         from web.models.user import User
+
+        session_id = session.get("_browser_session_id")
+        if not isinstance(session_id, str) or not session_id:
+            return None
+        store = app.extensions["browser_session_store"]
+        lifetime = int(app.permanent_session_lifetime.total_seconds())
+        if not store.is_active(session_id, user_id, lifetime):
+            return None
         return User.query.get(int(user_id))
 
     # Register blueprints
@@ -78,7 +90,10 @@ def create_app(config_name: str | None = None) -> Flask:
 def _register_cli(app: Flask) -> None:
     """Register custom CLI commands."""
     import click
+    import json
+    import logging
     import re
+    from pathlib import Path
 
     from web.auth.routes import validate_password
 
@@ -142,6 +157,34 @@ def _register_cli(app: Flask) -> None:
         user.set_password(password)
         db.session.commit()
         click.echo("Admin password updated successfully.")
+
+    @app.cli.command("inventory-legacy-reports")
+    @click.option(
+        "--root", required=True,
+        type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
+        help="Directory to inspect on this instance; no files are removed.",
+    )
+    def inventory_legacy_reports(root: Path):
+        """List legacy report metadata and whether paths exist under ROOT."""
+        from web.reports.inventory import legacy_report_inventory
+
+        errors = False
+        engine = db.engine
+        previous_echo = engine.echo
+        engine.echo = False
+        logger = engine.logger
+        previous_level = logger.level
+        logger.setLevel(logging.WARNING)
+        try:
+            for item in legacy_report_inventory(root):
+                click.echo(json.dumps(item, ensure_ascii=True))
+                errors = errors or item["status"] == "error"
+        finally:
+            db.session.remove()
+            logger.setLevel(previous_level)
+            engine.echo = previous_echo
+        if errors:
+            raise click.ClickException("Some report paths could not be inspected.")
 
 
 def _register_blueprints(app: Flask) -> None:

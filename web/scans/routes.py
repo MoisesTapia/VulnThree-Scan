@@ -266,25 +266,31 @@ def get_dependencies(package_name: str):
     """Get the dependency list for a package.
 
     Query params:
-        version: optional package version
+        version: exact package version
     """
-    from core.scanner import extract_dependency_list
+    from dataclasses import asdict
+    from core.dependencies import declared_dependency_names, resolve_dependencies
 
     version = request.args.get("version", "").strip()
-    if version:
-        lib_spec = f"{package_name}=={version}"
-    else:
-        lib_spec = f"{package_name}==0.0.0"  # will resolve to latest
-
     try:
-        deps = extract_dependency_list(lib_spec)
-    except Exception:
-        deps = []
+        if not version:
+            raise ValueError("An exact package version is required.")
+        result = resolve_dependencies(f"{package_name}=={version}", include_transitive=False)
+        deps = declared_dependency_names(result)
+    except (ValueError, RuntimeError) as exc:
+        status = 400 if isinstance(exc, ValueError) else 502
+        if request.headers.get("HX-Request"):
+            return render_template("partials/dependency_tree.html", error=str(exc)), status
+        return jsonify({"error": str(exc)}), status
 
     if request.headers.get("HX-Request"):
-        return render_template("partials/dependency_tree.html", package_name=package_name, version=version, dependencies=deps)
+        return render_template("partials/dependency_tree.html", package_name=package_name, version=version,
+                               dependencies=deps, resolution=result)
 
-    return jsonify({"package": package_name, "version": version, "dependencies": deps}), 200
+    return jsonify({"package": package_name, "version": version, "dependencies": deps,
+                    "resolution": {"requested_name": result.requested_name,
+                                   "requested_version": result.requested_version,
+                                   "artifact": asdict(result.root)}}), 200
 
 
 # ---------------------------------------------------------------------------
@@ -484,7 +490,7 @@ def _serialize_result(result: ScanResult) -> dict:
         "vuln_id": result.vuln_id,
         "source": result.source,
         "severity": result.severity,
-        "cvss_score": float(result.cvss_score) if result.cvss_score else None,
+        "cvss_score": float(result.cvss_score) if result.cvss_score is not None else None,
         "summary": result.summary,
         "package_name": result.package_name,
         "package_version": result.package_version,

@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   lint:
-    name: Flake8 Linter with SARIF
+    name: Flake8 correctness checks
     runs-on: ubuntu-latest
 
     steps:
@@ -24,23 +24,13 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Flake8 with SARIF formatter
+      - name: Install Flake8
         run: |
           python -m pip install --upgrade pip
-          pip install flake8 flake8-sarif-formatter
+          pip install flake8
 
-      - name: Run Flake8 and Generate SARIF
-        run: |
-          flake8 . --format=sarif --output-file=flake8.sarif || true
-          echo "Flake8 completed with exit code $?"
-          cat flake8.sarif || echo "No SARIF file generated"
-
-      - name: Upload SARIF results
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: flake8.sarif
-          category: flake8
+      - name: Run correctness checks
+        run: flake8 . --select E9,F63,F7,F82 --exclude .git,venv,.venv,__pycache__
 
   sast:
     name: Bandit SAST with SARIF

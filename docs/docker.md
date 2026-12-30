@@ -9,8 +9,8 @@ El proyecto incluye un `docker-compose.yml` que levanta PostgreSQL, Redis y la a
 ```bash
 # Crear la configuración solo si aún no existe
 cp -n .env.example .env
-# Configurar SECRET_KEY y PostgreSQL, y proporcionar credenciales iniciales
-# únicas de administrador mediante un canal seguro.
+# Inyectar SECRET_KEY, POSTGRES_PASSWORD y las credenciales iniciales únicas
+# ADMIN_USERNAME y ADMIN_PASSWORD mediante el mecanismo seguro del entorno.
 
 # Levantar todo
 docker compose up -d
@@ -35,6 +35,10 @@ a redes no confiables.
 | `db` | `postgres:16-alpine` | 5432 | Base de datos principal |
 | `redis` | `redis:7-alpine` | 6379 | Rate limiting y cache |
 
+Redis también mantiene los registros temporales de sesiones web. Si no está
+disponible, la autenticación web falla; perder sus datos cierra las sesiones
+afectadas. Todas las instancias web deben utilizar el mismo Redis.
+
 ### Primer arranque
 
 Al levantar por primera vez:
@@ -48,7 +52,13 @@ En reinicios se conserva la cuenta existente. Una cuenta administrativa con
 contraseña predeterminada antigua bloquea el arranque hasta su rotación. Ver
 [administrador inicial y rotación](web-interface.md#administrador-inicial-y-rotación).
 No almacenar secretos en `.env` ni versionarlo: usa un gestor de secretos o
-credenciales temporales de la plataforma.
+credenciales temporales de la plataforma. Compose propaga las variables
+sensibles documentadas desde el entorno a los servicios correspondientes;
+no uses `docker compose config` en logs públicos, pues muestra su contenido.
+Usa una contraseña PostgreSQL segura con caracteres compatibles con URL (por
+ejemplo, una generada con `secrets.token_urlsafe`), ya que se incorpora a la
+URL de conexión. Cambiarla en el entorno no actualiza la contraseña de un
+volumen PostgreSQL ya inicializado.
 
 ### Variables de entorno
 
@@ -57,11 +67,11 @@ credenciales temporales de la plataforma.
 WEB_PORT=8080
 
 # PostgreSQL
-POSTGRES_PASSWORD=vulnthree
+POSTGRES_PASSWORD=<inyectar-de-forma-segura>
 
 # Flask
 FLASK_ENV=production
-SECRET_KEY=change-me-in-production
+SECRET_KEY=<inyectar-de-forma-segura>
 
 # Admin (proporcionar valores únicos de forma segura en el primer arranque)
 ADMIN_USERNAME=
@@ -71,7 +81,7 @@ ADMIN_EMAIL=
 # AI (opcional)
 AI_EXTERNAL_ANALYSIS_ENABLED=false
 AI_PROVIDER=openai
-OPENAI_API_KEY=sk-...
+OPENAI_API_KEY=<inyectar-de-forma-segura>
 
 # Gunicorn
 GUNICORN_WORKERS=2
@@ -85,8 +95,15 @@ límite compartido de 10 solicitudes por usuario y hora. La configuración de un
 proveedor por sí sola no habilita el envío.
 
 En producción, el arranque rechaza `SECRET_KEY` vacío, predeterminado o de
-menos de 32 bytes. Las sesiones autenticadas expiran tras ocho horas de
-inactividad por defecto; `SESSION_LIFETIME_HOURS` permite cambiar el intervalo.
+menos de 32 bytes. Estos controles no comprueban su aleatoriedad ni unicidad:
+genera una clave aleatoria diferente por instalación e inyecta la misma clave
+en todas sus instancias web y workers mediante un gestor de secretos.
+`SESSION_LIFETIME_HOURS` debe ser un entero positivo en producción y determina
+el intervalo de inactividad, de ocho horas por defecto. Consulta los límites
+de las [sesiones](web-interface.md#seguridad).
+Compose no configura un proxy TLS ni restringe el puerto web publicado a ese
+proxy. Configura ambos para producción, junto con `FORWARDED_ALLOW_IPS` y
+`X-Forwarded-Proto`, como se explica en la documentación de sesiones.
 
 ### Rebuild
 

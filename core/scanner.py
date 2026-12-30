@@ -1,11 +1,7 @@
 import os
 import subprocess
 import json
-import re
 import requests
-import tempfile
-import pkginfo
-import sys
 import time
 from functools import lru_cache
 from typing import Any, Dict, List, Optional
@@ -36,6 +32,7 @@ OSV_API_URL = "https://api.osv.dev/v1/query"
 
 from .cache import SimpleCache
 from .http_client import request as provider_request
+from .osv_parser import extract_severity, parse_osv_response
 
 
 # Instancia global de caché para OSV
@@ -176,37 +173,9 @@ def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
         response.raise_for_status()
         data = response.json()
 
-        if not isinstance(data, dict) or ("vulns" not in data and data and "next_page_token" not in data):
-            return {"version": version, "error": "OSV returned an unrecognized response."}
-        vulns = data.get("vulns", [])
-        if not isinstance(vulns, list):
-            return {"version": version, "error": "OSV returned an invalid vulnerability list."}
-
-        valid_vulns = [v for v in vulns if isinstance(v, dict) and isinstance(v.get("id"), str) and v["id"]]
-
-        result = {
-            "version": version,
-            "vulnerabilities": [
-                {
-                    "id": v.get("id"),
-                    "summary": v.get("summary"),
-                    "details": v.get("details"),
-                    "severity": extract_severity(v),
-                    "raw_severity": v.get("severity", []),
-                    "references": v.get("references", []),
-                    "aliases": v.get("aliases", [])
-                }
-                for v in valid_vulns
-            ]
-        }
-        issues = []
-        if len(valid_vulns) != len(vulns):
-            issues.append("OSV returned invalid findings.")
-        if data.get("next_page_token"):
-            issues.append("OSV results are paginated; additional pages were not retrieved.")
-        if issues:
-            result["coverage_status"] = "partial" if valid_vulns else "failed"
-            result["coverage_error"] = " ".join(issues)
+        result = parse_osv_response(data, version)
+        if "error" in result:
+            return result
 
         # Store result in cache
         osv_cache.set(cache_key, result)
@@ -624,40 +593,6 @@ def snyk_public_vuln_check(lib: str, version: str) -> Dict[str, Any]:
         return result
 
 
-def extract_severity(vuln_data: Dict[str, Any]):
-    """Derive a base score from supported CVSS vectors without discarding them."""
-    from cvss import CVSS2, CVSS3, CVSS4, CVSSError
-
-    severities = vuln_data.get("severity", [])
-    parsed = []
-    if isinstance(severities, list):
-        for item in severities:
-            if not isinstance(item, dict) or not isinstance(item.get("score"), str):
-                continue
-            vector = item["score"]
-            kind = item.get("type")
-            try:
-                if kind == "CVSS_V4" and vector.startswith("CVSS:4.0/"):
-                    score = CVSS4(vector).scores()[0]
-                elif kind == "CVSS_V3" and vector.startswith(("CVSS:3.0/", "CVSS:3.1/")):
-                    score = CVSS3(vector).scores()[0]
-                elif kind == "CVSS_V2" and not vector.startswith("CVSS:"):
-                    score = CVSS2(vector).scores()[0]
-                else:
-                    continue
-            except CVSSError:
-                continue
-            parsed.append({"type": kind, "score": float(score), "vector": vector})
-    if parsed:
-        return max(parsed, key=lambda item: item["score"])
-    database_specific = vuln_data.get("database_specific")
-    if isinstance(database_specific, dict):
-        severity = database_specific.get("severity")
-        if isinstance(severity, str) and severity.lower() in ("critical", "high", "medium", "low"):
-            return severity.lower()
-    return "UNKNOWN"
-
-
 def resolve_package_version(lib: str, version: str) -> str:
     """Validate an exact pin; the subsequent pip operation verifies availability."""
     from core.requirements import parse_pinned_requirements
@@ -668,363 +603,41 @@ def resolve_package_version(lib: str, version: str) -> str:
     return parsed[0][1]
 
 def get_dependency_tree(lib_with_version: str) -> List[str]:
-    """Download the package and extract its dependencies (without installing it)."""
-    if "==" not in lib_with_version:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return []
+    """Return declared requirements from the verified root artifact."""
+    from .dependencies import describe_artifact, resolve_dependencies
 
-    # Sanitize inputs
-    lib_with_version = sanitize_input(lib_with_version)
-    try:
-        lib, version = lib_with_version.split("==")
-    except ValueError:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return []
-
-    # Use the unified version resolution function
-    resolved_version = resolve_package_version(lib, version)
-    
-    # If the resolved version is different from the requested version, show a warning
-    if resolved_version != version:
-        print(f"⚠️  Showing dependencies for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
-    
-    with tempfile.TemporaryDirectory() as tmpdir:
-        try:
-            # Validate that lib and version are safe
-            if not lib or not resolved_version:
-                raise ValueError("Invalid library name or version")
-            
-            # Try to download the package with the resolved version
-            result = subprocess.run(
-                ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
-            
-            if result.returncode != 0:
-                raise RuntimeError(f"Could not download {lib}=={resolved_version}: {result.stderr.strip()}")
-            else:
-                # Add a separator line for consistency
-                print("")
-            
-            # Search for the downloaded file
-            files = os.listdir(tmpdir)
-            if not files:
-                raise RuntimeError(f"No distribution was downloaded for {lib}=={resolved_version}.")
-
-            pkg_path = os.path.join(tmpdir, files[0])
-            # Determine the package type and use the appropriate pkginfo class
-            try:
-                if pkg_path.endswith(".whl"):
-                    meta = pkginfo.Wheel(pkg_path)
-                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip") or pkg_path.endswith(".tar.xz"):
-                    meta = pkginfo.SDist(pkg_path)
-                elif pkg_path.endswith(".egg"):
-                    meta = pkginfo.BDist(pkg_path)
-                elif pkg_path.endswith(".rpm"):
-                    # Support for RPM packages (if pkginfo supports it)
-                    try:
-                        meta = pkginfo.BDist(pkg_path)
-                    except:
-                        meta = pkginfo.SDist(pkg_path)
-                else:
-                    # More robust detection based on extension
-                    if ".tar." in pkg_path or pkg_path.endswith(".zip"):
-                        meta = pkginfo.SDist(pkg_path)
-                    elif ".egg" in pkg_path:
-                        meta = pkginfo.BDist(pkg_path)
-                    elif pkg_path.endswith(".rpm"):
-                        # Support for RPM packages (if pkginfo supports it)
-                        try:
-                            meta = pkginfo.BDist(pkg_path)
-                        except:
-                            meta = pkginfo.SDist(pkg_path)
-                    else:
-                        # Default to SDist
-                        meta = pkginfo.SDist(pkg_path)
-            except Exception as e:
-                raise RuntimeError(f"Error reading the package: {e}") from e
-
-            requires = meta.requires_dist or []
-            print(f"\n📦 Dependencies of {lib}=={resolved_version}:")
-            for req in requires:
-                print(f"  ➤ {req}")
-            return requires
-        except subprocess.CalledProcessError as e:
-            print(f"❌ Error downloading the package: {e.stderr.decode()}")
-            return []
+    result = resolve_dependencies(lib_with_version, include_transitive=False)
+    print(f"Requested: {result.requested_name}=={result.requested_version}")
+    print(f"Resolved: {describe_artifact(result.root)}")
+    for requirement in result.requirements:
+        print(f"  ➤ {requirement}")
+    return list(result.requirements)
 
 def get_resolved_dependency_tree(lib_with_version: str) -> Dict[str, Dict[str, Any]]:
-    """Gets the resolved dependency tree for a given package.
-    
-    This function uses the unified version resolution logic
-    to ensure consistency with other system functions.
-    """
-    if "==" not in lib_with_version:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return {}
+    """Return resolved dependencies using the shared resolver."""
+    from .dependencies import describe_artifact, resolve_dependencies
 
-    # Sanitize inputs
-    lib_with_version = sanitize_input(lib_with_version)
-    try:
-        lib, version = lib_with_version.split("==")
-    except ValueError:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return {}
-
-    # Use the unified version resolution function
-    resolved_version = resolve_package_version(lib, version)
-    
-    # If the resolved version is different from the requested one, show a warning
-    if resolved_version != version:
-        print(f"⚠️  Resolving dependencies for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
-    
-    print(f"\n🔎 Resolving dependency tree of {lib}=={resolved_version}...\n")
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        venv_path = os.path.join(tmpdir, "venv")
-        report_path = os.path.join(tmpdir, "resolved.json")
-
-        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True, timeout=300)
-        # Compatibilidad multiplataforma para la ruta de pip
-        if os.name == "nt":  # Windows
-            pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
-        else:  # Unix/Linux/macOS
-            pip_path = os.path.join(venv_path, "bin", "pip")
-
-        try:
-            # Ya se sanitizó la entrada antes de dividirla, reconstruir el string con los valores originales
-            sanitized_lib = sanitize_input(lib)
-            sanitized_version = sanitize_input(resolved_version)
-            package_spec = f"{sanitized_lib}=={sanitized_version}"
-            
-            subprocess.run(
-                [pip_path, "install", package_spec, "--dry-run", "--report", report_path],
-                check=True,
-                capture_output=True,
-                timeout=300
-            )
-        except subprocess.TimeoutExpired:
-            print("❌ pip install --dry-run timed out after 300 seconds.")
-            return {}
-        except subprocess.CalledProcessError as e:
-            print("❌ pip error:", e.stderr.decode())
-            return {}
-
-        if not os.path.exists(report_path):
-            print("❌ Could not find the resolved.json file.")
-            return {}
-
-        with open(report_path) as f:
-            data = json.load(f)
-
-        resolved_deps = {}
-        installs = data.get("install", [])
-        for pkg in installs:
-            meta = pkg.get("metadata", {})
-            name = meta.get("name", "").strip()
-            version = meta.get("version", "").strip()
-
-            if not name or not version:
-                continue
-
-            # Saltar el paquete raíz
-            if name.lower() == lib.lower() and version == resolved_version:
-                continue
-
-            resolved_deps[name] = {"version": version}
-
-        return resolved_deps
+    result = resolve_dependencies(lib_with_version)
+    print(f"Requested: {result.requested_name}=={result.requested_version}")
+    print(f"Resolved: {describe_artifact(result.root)}")
+    return {item.name: {"version": item.version, "source": item.source, "sha256": item.sha256}
+            for item in result.dependencies}
 
 def scan_vulns_from_resolved_tree(lib_with_version: str) -> Dict[str, Dict[str, Any]]:
-    """Scans vulnerabilities in the resolved dependency tree for a given package.
-    
-    This function uses the unified version resolution logic
-    to ensure consistency with other system functions.
-    """
-    if "==" not in lib_with_version:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return {}
-
-    # Sanitize inputs
-    lib_with_version = sanitize_input(lib_with_version)
-    try:
-        lib, version = lib_with_version.split("==")
-    except ValueError:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return {}
-
-    # Use the unified version resolution function
-    resolved_version = resolve_package_version(lib, version)
-    
-    # If the resolved version is different from the requested one, show a warning
-    if resolved_version != version:
-        print(f"⚠️  Scanning vulnerabilities for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
-    
-    print(f"\n🔎 Resolving dependency tree of {lib}=={resolved_version}...\n")
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        venv_path = os.path.join(tmpdir, "venv")
-        report_path = os.path.join(tmpdir, "resolved.json")
-
-        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True, timeout=300)
-        # Multiplatform pip path compatibility
-        if os.name == "nt":  # Windows
-            pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
-        else:  # Unix/Linux/macOS
-            pip_path = os.path.join(venv_path, "bin", "pip")
-
-        try:
-            # The input was sanitized before splitting, rebuild the string with the original values
-            sanitized_lib = sanitize_input(lib)
-            sanitized_version = sanitize_input(resolved_version)
-            package_spec = f"{sanitized_lib}=={sanitized_version}"
-            
-            subprocess.run(
-                [pip_path, "install", package_spec, "--dry-run", "--report", report_path],
-                check=True,
-                capture_output=True,
-                timeout=300
-            )
-        except subprocess.TimeoutExpired:
-            print("❌ pip install --dry-run timed out after 300 seconds.")
-            return {}
-        except subprocess.CalledProcessError as e:
-            print("❌ pip error:", e.stderr.decode())
-            return {}
-
-        if not os.path.exists(report_path):
-            print("❌ Could not find the resolved.json file.")
-            return {}
-
-        with open(report_path, encoding='utf-8') as f:
-            data = json.load(f)
-
-        resolved_libs = []
-        installs = data.get("install", [])
-        for pkg in installs:
-            meta = pkg.get("metadata", {})
-            name = meta.get("name", "").strip()
-            version = meta.get("version", "").strip()
-
-            if not name or not version:
-                continue
-
-            # Skip the root package
-            if name.lower() == lib.lower() and version == resolved_version:
-                continue
-
-            resolved_libs.append(f"{name}=={version}")
-
-    # Now scan vulnerab ilities with scan_specific_libs
-    if resolved_libs:
-        print("\n🛡️ Scanning vulnerabilities in resolved dependencies...\n")
-        return scan_specific_libs(resolved_libs)
-    else:
+    """Scan resolved dependencies; the root remains excluded for compatibility."""
+    resolved = get_resolved_dependency_tree(lib_with_version)
+    if not resolved:
         print("\n⚠️  No dependencies found to scan.")
         return {}
-
-    return {}
-    # The resolved.json file is automatically deleted when exiting the with tempfile.TemporaryDirectory() block
+    return scan_specific_libs([f"{name}=={item['version']}" for name, item in resolved.items()])
 
 def extract_dependency_list(lib_with_version: str) -> List[str]:
-    """
-    Returns the list of declared dependencies (unresolved) for a library.
-    Uses the same reliable method as get_dependency_tree.
-    """
-    if "==" not in lib_with_version:
-        print("⚠️  The format must be name==version (e.g: django==3.0)")
-        return []
+    """Return names of declared dependencies from the verified root artifact."""
+    from .dependencies import declared_dependency_names, describe_artifact, resolve_dependencies
 
-    # Sanitize inputs
-    lib_with_version = sanitize_input(lib_with_version)
-    lib, version = lib_with_version.split("==")
-    
-    # Use the unified version resolution function
-    resolved_version = resolve_package_version(lib, version)
-    
-    # If the resolved version is different from the requested one, show a warning
-    if resolved_version != version:
-        print(f"⚠️  Searching dependencies for {lib}=={resolved_version} (resolved version) instead of {lib}=={version} (requested version)")
-    
-    print(f"🔍 Searching dependencies for {lib}=={resolved_version}...")
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        try:
-            # Validate that lib and version are safe
-            if not lib or not resolved_version:
-                raise ValueError("Invalid library name or version")
-            # Use the same method as get_dependency_tree
-            result = subprocess.run(
-                ["pip", "download", f"{lib}=={resolved_version}", "--no-deps", "-d", tmpdir],
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
-            
-            if result.returncode != 0:
-                raise RuntimeError(f"Could not download {lib}=={resolved_version}: {result.stderr.strip()}")
-                
-            # Search for the downloaded file
-            files = os.listdir(tmpdir)
-            if not files:
-                raise RuntimeError(f"No distribution was downloaded for {lib}=={resolved_version}.")
-
-            pkg_path = os.path.join(tmpdir, files[0])
-            requires = []
-            
-            # Use the same metadata extraction method as get_dependency_tree
-            try:
-                if pkg_path.endswith(".whl"):
-                    meta = pkginfo.Wheel(pkg_path)
-                elif pkg_path.endswith(".tar.gz") or pkg_path.endswith(".tar.bz2") or pkg_path.endswith(".zip") or pkg_path.endswith(".tar.xz"):
-                    meta = pkginfo.SDist(pkg_path)
-                elif pkg_path.endswith(".egg"):
-                    meta = pkginfo.BDist(pkg_path)
-                elif pkg_path.endswith(".rpm"):
-                    # Support for RPM packages (if pkginfo supports it)
-                    try:
-                        meta = pkginfo.BDist(pkg_path)
-                    except:
-                        meta = pkginfo.SDist(pkg_path)
-                else:
-                    # More robust detection based on extension
-                    if ".tar." in pkg_path or pkg_path.endswith(".zip"):
-                        meta = pkginfo.SDist(pkg_path)
-                    elif ".egg" in pkg_path:
-                        meta = pkginfo.BDist(pkg_path)
-                    elif pkg_path.endswith(".rpm"):
-                        # Support for RPM packages (if pkginfo supports it)
-                        try:
-                            meta = pkginfo.BDist(pkg_path)
-                        except:
-                            meta = pkginfo.SDist(pkg_path)
-                    else:
-                        # Default to SDist
-                        meta = pkginfo.SDist(pkg_path)
-                
-                requires = meta.requires_dist or []
-                
-            except Exception as e:
-                raise RuntimeError(f"Could not extract metadata from package: {e}") from e
-            
-            # Parse the dependencies to extract only the package names
-            parsed_deps = []
-            for req in requires:
-                if not req or req.isspace():
-                    continue
-                # Remove comments and spaces
-                req = req.split('#')[0].strip()
-                # Extract only the package name (before any [,(,=,<,>,~,!,;])
-                pkg_name = re.split(r'[\[\]()=<>~!;]', req)[0].strip()
-                if pkg_name and pkg_name not in parsed_deps:
-                    parsed_deps.append(pkg_name)
-            
-            print(f"✅ Found {len(parsed_deps)} dependencies for {lib}=={resolved_version}")
-            if parsed_deps:
-                print(f"   → Dependencies: {', '.join(parsed_deps)}")
-            return parsed_deps
-
-        except (OSError, subprocess.TimeoutExpired) as e:
-            raise RuntimeError(f"Could not process {lib}=={resolved_version}: {e}") from e
+    result = resolve_dependencies(lib_with_version, include_transitive=False)
+    dependencies = declared_dependency_names(result)
+    print(f"Requested: {result.requested_name}=={result.requested_version}")
+    print(f"Resolved: {describe_artifact(result.root)}")
+    print(f"Found {len(dependencies)} declared dependencies.")
+    return dependencies

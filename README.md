@@ -85,7 +85,32 @@ created by older versions.
 
 Before committing, scan staged changes locally with
 `sh scripts/check-staged-secrets.sh` (requires Gitleaks). This is a preventive
-check, not proof that the repository or its history contains no secrets.
+check, not proof that the repository or its history contains no secrets. The
+prepared CI workflow scans introduced commits without publishing tool output;
+it has no effect until Actions and required branch checks are enabled.
+
+### Tests
+
+Run the default suite with no external network access:
+
+```bash
+docker build -f Dockerfile.web -t vulnthree-test .
+docker run --rm --network none --entrypoint /app/venv/bin/python \
+  -v "$PWD:/workspace:ro" -w /workspace vulnthree-test \
+  -m pytest -p no:cacheprovider --strict-markers
+```
+
+External tests are skipped by default. To run them intentionally, use
+`python -m pytest --run-external -m external` in an appropriately configured
+environment. Some contact providers, download packages or use local credentials;
+others check local Redis or Docker Compose. Some legacy diagnostics have outdated
+assumptions and are not release gates. The E2E tests use a local HTTP server and
+simulated provider responses, and check both complete and failed coverage.
+
+The prepared test workflow covers the offline portal suite, focused CLI matrix,
+and Python correctness checks. Repository Actions remain disabled. Before
+enabling them, review the existing release workflows and configure required
+checks in branch protection; workflow definitions alone do not enforce them.
 
 Comparison prints JSON, exits with code 2 when coverage is incomplete, and
 queries OSV (and PyPI when recommending versions). For portal-side comparison,
@@ -95,13 +120,11 @@ executes the comparison but does not store it as a scan.
 
 ## 🔐 API Keys (Optional)
 
-Create a `.env` file in the project root:
-
-```bash
-NVD_API_KEY=your_nvd_api_key_here
-SNYK_API_KEY=your_snyk_api_key_here
-OPENAI_API_KEY=your_openai_api_key_here
-```
+Provide `NVD_API_KEY`, `SNYK_API_KEY` or `OPENAI_API_KEY` through your
+environment's secret manager when needed. Do not commit credentials or put
+them in command-line arguments. The CLI can also read a local `.env`, but its
+contents may remain in shell backups or repository history; prefer secure
+environment injection.
 
 - OSV.dev works without API key (default, always active)
 - NVD works without a key; local requests are limited to one every 6.1 seconds.
@@ -130,6 +153,22 @@ All commands are executed as `python cli/main.py [options]`.
 | `-dt`, `--dependency-tree` | Show declared dependencies of libraries |
 | `-rt`, `--resolved-tree` | Resolve and show final pinned dependencies |
 
+Both commands require an exact `name==version`. They show the requested and
+effective root version and the artifact's source origin; `-rt` also shows
+the resolved packages' origins. A SHA-256 is shown only when pip reports one.
+Credentials, paths and query strings are omitted from origins. These values
+are not automatically retained as historical scan metadata. Use
+`--dependency-report FILE` with either command to save a JSON record; protect
+it because package names and source hosts can be sensitive. The file is
+overwritten if it already exists.
+
+Declared dependencies can include optional or environment-specific entries;
+the resolved output is a flat list for the current pip environment, not a
+graph of dependency edges or a lockfile. Resolution requires a virtual
+environment with pip supporting `--dry-run --report`. Package builds may execute
+untrusted code even during metadata preparation; use an appropriately isolated
+environment and trusted package sources.
+
 ### Visualization
 
 | Flag | Description |
@@ -146,6 +185,19 @@ All commands are executed as `python cli/main.py [options]`.
 | `-spdx`, `--spdx` | Generate SPDX report |
 | `-swid`, `--swid` | Generate SWID XML report |
 | `-oa`, `--output-all` | Generate all formats at once |
+| `--junit-xml FILE`, `--sarif FILE` | Generate CI reports at explicit paths |
+
+### Version comparison and portal
+
+| Flag | Description |
+|------|-------------|
+| `--compare-versions NAME==VERSION` | Compare an installed version |
+| `--target-versions VERSION ...` | Analyze one to five explicit target versions |
+| `--recommend-versions` | Analyze up to five recent stable releases from PyPI |
+| `--portal URL` | Run the comparison through the portal API |
+| `--push URL` | Upload scan results and coverage to the portal |
+| `--api-token TOKEN` | Portal token; prefer `VULNTHREE_API_TOKEN` in the environment |
+| `--fail-on LEVEL` | Fail CI on the configured severity threshold |
 
 ### License Analysis
 

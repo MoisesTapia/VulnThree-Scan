@@ -10,6 +10,13 @@ def _database_uri(value: str) -> str:
     return value
 
 
+def _session_lifetime_seconds() -> int:
+    try:
+        return int(os.environ.get("SESSION_LIFETIME_HOURS", "8")) * 3600
+    except ValueError as exc:
+        raise ValueError("SESSION_LIFETIME_HOURS must be an integer.") from exc
+
+
 class Config:
     """Base configuration."""
 
@@ -30,11 +37,9 @@ class Config:
     AWS_REGION = os.environ.get("AWS_REGION", "")
     SCAN_ASYNC_WEB_ENABLED = os.environ.get("SCAN_ASYNC_WEB_ENABLED", "false").lower() == "true"
 
-    # Session
-    SESSION_TYPE = "filesystem"
-    PERMANENT_SESSION_LIFETIME = int(
-        os.environ.get("SESSION_LIFETIME_HOURS", "8")
-    ) * 3600
+    # Flask's signed-cookie session expires after this period of inactivity.
+    PERMANENT_SESSION_LIFETIME = _session_lifetime_seconds()
+    SESSION_REFRESH_EACH_REQUEST = True
 
     # Rate limiting
     RATELIMIT_STORAGE_URI = os.environ.get("REDIS_URL", "redis://localhost:6379/0")

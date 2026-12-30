@@ -12,7 +12,10 @@ All commands are executed from the project root as `python cli/main.py [options]
 python cli/main.py -sl flask==2.0.0
 ```
 
-Queries all three vulnerability databases (OSV, NVD, and Snyk) for the specified library and version. Displays a table with all vulnerabilities found, including ID, severity, and associated CVEs. Does not require API keys to work (OSV is free, NVD and Snyk use public fallbacks). Results are displayed directly in the terminal. If the databases were already queried previously, it uses local cache to speed up the response.
+Queries OSV, NVD, and Snyk and displays findings and source coverage. NVD
+matches are candidates whose applicability is unverified, and Snyk public
+HTML coverage is unverified; these sources make the scan partial. Results can
+be cached. A response without findings does not prove a package is safe.
 
 Dependencies: None. Standalone command.
 
@@ -24,7 +27,9 @@ Dependencies: None. Standalone command.
 python cli/main.py -sl flask==2.0.0 django==3.2.0 requests==2.25.0
 ```
 
-Scans multiple libraries in a single execution. Each library is queried sequentially against OSV, NVD, and Snyk. Displays a results table per library with its vulnerabilities. Useful for quickly auditing a set of dependencies without needing a requirements.txt file. The input format is always `name==version`. If a library has no vulnerabilities, it is indicated with a clean message.
+Scans multiple libraries against OSV, NVD, and Snyk. The input format is
+`name==version`. Check each source's coverage before interpreting an empty
+result; incomplete scans exit nonzero.
 
 Dependencies: None. Standalone command.
 
@@ -53,7 +58,11 @@ Dependencies: Requires a `requirements.txt` file with pinned versions (format `n
 python cli/main.py -dt flask==2.0.0
 ```
 
-Downloads the package from PyPI (without installing it) and extracts the list of declared dependencies from its metadata (`Requires-Dist`). These are the direct dependencies as declared by the package author, without resolving versions or sub-dependencies. Useful for understanding what a package needs at the first level. Uses a temporary directory for the download and cleans it up automatically.
+Uses pip's configured sources to obtain the exact artifact's metadata without
+installing it, then lists declared dependency names. These may include optional
+or conditional entries; versions and sub-dependencies are not resolved. A
+temporary virtual environment is removed afterward. Preparing metadata may
+execute package build code.
 
 Dependencies: Requires internet connection to PyPI to download the package.
 
@@ -77,7 +86,19 @@ Dependencies: Requires internet connection to PyPI.
 python cli/main.py -rt flask==2.0.0
 ```
 
-Creates a temporary virtualenv, runs `pip install --dry-run --report` and extracts the complete tree of resolved dependencies with exact versions. Unlike `-dt`, this resolves the entire chain of sub-dependencies recursively, showing exactly what would be installed. The virtualenv is automatically deleted when done. Has a 300-second timeout to prevent hangs.
+Creates a temporary virtualenv and uses pip's dry-run report to list resolved
+versions, including transitive dependencies, for the current pip environment.
+The output is a flat list, not a graph or lockfile. Both virtualenv creation and
+resolution have 300-second timeouts.
+
+To retain the requested/effective versions and sanitized artifact origins:
+
+```bash
+python cli/main.py -rt flask==3.0.0 --dependency-report dependencies.json
+```
+
+The report contains package names and source hosts, so protect it as needed.
+It omits source URL credentials, paths and query strings.
 
 Dependencies: Requires internet connection to PyPI. Uses `pip` internally.
 
@@ -89,7 +110,9 @@ Dependencies: Requires internet connection to PyPI. Uses `pip` internally.
 python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan
 ```
 
-First resolves the complete dependency tree of the specified libraries (same as `-rt`), then scans vulnerabilities in ALL resolved dependencies (not just direct ones). This gives a complete view of the project's attack surface, including transitive dependencies that might be vulnerable. Displays results in a table.
+Resolves dependencies for the specified libraries and scans the resulting
+packages with OSV. This can include transitive dependencies but does not
+guarantee complete resolution or vulnerability coverage.
 
 Dependencies: Requires internet for PyPI and vulnerability databases. Combines `--scan` flag with `-rt`.
 
@@ -283,27 +306,18 @@ Dependencies: Requires internet connection to PyPI.
 
 ## AI Analysis (ChatGPT)
 
-### Analyze with API key from .env
+### Analyze with an API key from the environment
 
 ```bash
 python cli/main.py -sl flask==2.0.0 -gpt
 ```
 
-Scans the library and sends the results to the OpenAI API (ChatGPT) for detailed analysis. ChatGPT analyzes each vulnerability and provides: how it affects the application, potential risks, and suggested remediations. The API key is read from the `.env` file (variable `OPENAI_API_KEY`). Requires an OpenAI account with available credits.
+Scans the library and sends results to OpenAI for analysis. Set
+`OPENAI_API_KEY` through a secure environment mechanism. This sends package
+and vulnerability data externally and can incur charges.
 
-Dependencies: Requires `-sl` or `-sr` for data. Requires `OPENAI_API_KEY` in `.env`.
-
----
-
-### Analyze with explicit token
-
-```bash
-python cli/main.py -sl flask==2.0.0 -gpt -token sk-your-key-here
-```
-
-Same as above but passing the API key directly as an argument instead of reading it from `.env`. Useful in CI/CD or when you don't want to create a `.env` file. The token is passed with the `-token` or `--gpt-token` flag.
-
-Dependencies: Requires `-sl` or `-sr` for data. Requires a valid OpenAI token.
+Dependencies: Requires `-sl` or `-sr` for data and `OPENAI_API_KEY`. Avoid
+the supported `--gpt-token` argument: command arguments can expose credentials.
 
 ---
 
@@ -313,9 +327,28 @@ Dependencies: Requires `-sl` or `-sr` for data. Requires a valid OpenAI token.
 python cli/main.py -rt flask==2.0.0 --scan -gpt
 ```
 
-The most complete command: resolves the dependency tree, scans vulnerabilities in all dependencies (direct and transitive), and sends everything to ChatGPT for analysis. Provides a complete risk assessment with specific remediations for each vulnerability found across the entire dependency tree.
+Resolves dependencies, scans the resulting packages and sends the results to
+ChatGPT for analysis. The output depends on resolution and source coverage and
+should be reviewed rather than treated as a complete risk assessment.
 
-Dependencies: Combines `-rt`, `--scan`, and `-gpt`. Requires internet and `OPENAI_API_KEY`.
+Dependencies: Combines `-rt`, `--scan`, and `-gpt`. Requires internet and `OPENAI_API_KEY`. Output is not a complete risk assessment.
+
+---
+
+## Version comparison and CI
+
+```bash
+python cli/main.py --compare-versions django==3.2 --target-versions 4.2 5.0
+python cli/main.py --compare-versions django==3.2 --recommend-versions
+python cli/main.py -sr requirements.txt --junit-xml report.xml --sarif report.sarif --fail-on high
+```
+
+Comparison queries OSV and, for recommendations, PyPI; incomplete coverage exits
+with code 2. Add `--portal https://your-portal` to compare through the API with
+`VULNTHREE_API_TOKEN` supplied via the environment. Scan exit codes are 0 for
+success, 1 for the selected severity policy and 2 for incomplete coverage or
+handled errors. `--push URL` uploads scan results and coverage to the portal;
+use HTTPS outside local development.
 
 ---
 
@@ -384,6 +417,10 @@ Dependencies: Requires a requirements.txt file. Output flags (`-o`, `-cdx`, `-sp
 
 ## Web API Examples
 
+The HTTP addresses below are for local development only. Use HTTPS in
+production and supply an appropriately scoped API token securely. Do not copy
+real tokens into shell history or published logs. See [API documentation](API_DOCS.md).
+
 ### Scan packages via API
 
 ```bash
@@ -432,10 +469,13 @@ curl -X POST http://localhost:8080/api/v1/scans/push \
   }'
 ```
 
+This minimal request omits source coverage, so its status is unverified.
+The CLI `--push` option sends its recorded coverage with the results.
+
 ### List scans
 
 ```bash
-curl http://localhost:8080/api/v1/scans?page=1&per_page=10 \
+curl 'http://localhost:8080/api/v1/scans?page=1&per_page=10' \
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
@@ -457,9 +497,15 @@ curl -o report.pdf http://localhost:8080/api/v1/scans/15/report/pdf \
 ### Get package dependencies
 
 ```bash
-curl http://localhost:8080/scans/dependencies/flask?version=3.0.0 \
+curl 'http://localhost:8080/scans/dependencies/flask?version=3.0.0' \
+  --cookie cookies.txt \
   -H "Accept: application/json"
 ```
+
+This portal route requires an authenticated browser session; it does not use a
+Bearer API token. Protect `cookies.txt` as a credential. An exact version is
+required; the JSON includes the effective artifact version and source origin.
+The dependency names are declarations, not resolved version pins.
 
 ### Health check (no auth)
 

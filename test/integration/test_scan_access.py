@@ -1,5 +1,6 @@
 import re
 import json
+import secrets
 import tempfile
 import zipfile
 from io import BytesIO
@@ -21,6 +22,22 @@ from web.models.report import Report
 from web.models.user import APIToken, User
 
 
+class FakeBrowserSessionStore:
+    def __init__(self):
+        self.sessions = {}
+
+    def create(self, user_id, lifetime):
+        session_id = secrets.token_urlsafe(32)
+        self.sessions[session_id] = str(user_id)
+        return session_id
+
+    def is_active(self, session_id, user_id, lifetime):
+        return self.sessions.get(session_id) == user_id
+
+    def revoke(self, session_id):
+        self.sessions.pop(session_id, None)
+
+
 @pytest.fixture
 def portal(monkeypatch, tmp_path):
     monkeypatch.setattr(TestingConfig, "SQLALCHEMY_DATABASE_URI", "sqlite://")
@@ -29,6 +46,7 @@ def portal(monkeypatch, tmp_path):
     monkeypatch.setattr(TestingConfig, "BCRYPT_LOG_ROUNDS", 4, raising=False)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     app = create_app("testing")
+    app.extensions["browser_session_store"] = FakeBrowserSessionStore()
     app.config["RATELIMIT_ENABLED"] = False
 
     with app.app_context():
@@ -98,14 +116,54 @@ def portal(monkeypatch, tmp_path):
 
 
 def _login(client, user_id):
+    session_id = client.application.extensions["browser_session_store"].create(user_id, 8 * 3600)
     with client.session_transaction() as session:
         session["_user_id"] = str(user_id)
         session["_fresh"] = True
+        session["_browser_session_id"] = session_id
+
+
+def test_dependency_endpoint_reports_artifact_and_resolution_errors(portal, monkeypatch):
+    from core import dependencies
+
+    app, users, _ = portal
+    client = app.test_client()
+    _login(client, users["alice"])
+    artifact = dependencies.ResolvedArtifact("Demo", "1.0.0", "https://example.com", None)
+    resolution = dependencies.DependencyResolution("demo", "1.0", artifact, (), ("child>=2",))
+    calls = []
+
+    def resolve(pin, include_transitive=True):
+        calls.append((pin, include_transitive))
+        return resolution
+
+    monkeypatch.setattr(dependencies, "resolve_dependencies", resolve)
+    response = client.get("/scans/dependencies/demo?version=1.0")
+    assert response.status_code == 200
+    assert response.json["dependencies"] == ["child"]
+    assert response.json["resolution"]["artifact"]["version"] == "1.0.0"
+    assert response.json["resolution"]["artifact"]["source"] == "https://example.com"
+    assert calls == [("demo==1.0", False)]
+    html = client.get("/scans/dependencies/demo?version=1.0", headers={"HX-Request": "true"})
+    assert b"Resolved: Demo==1.0.0" in html.data
+    assert b"Choose an exact version to scan" in html.data
+    assert b'hx-post="/scans/single"' not in html.data
+    assert client.get("/scans/dependencies/demo").status_code == 400
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("Could not resolve demo==1.0: provider unavailable.")
+
+    monkeypatch.setattr(dependencies, "resolve_dependencies", fail)
+    response = client.get("/scans/dependencies/demo?version=1.0")
+    assert response.status_code == 502 and "provider unavailable" in response.json["error"]
+    html = client.get("/scans/dependencies/demo?version=1.0", headers={"HX-Request": "true"})
+    assert html.status_code == 502 and b"provider unavailable" in html.data
+    assert b"No dependencies found" not in html.data
 
 
 @pytest.mark.parametrize("fmt", ["json", "html", "pdf", "sarif", "junit"])
 @pytest.mark.parametrize("via_api", [False, True])
-def test_report_downloads_are_ephemeral_and_preserve_zero_cvss(portal, monkeypatch, fmt, via_api):
+def test_report_downloads_are_ephemeral_and_preserve_zero_cvss(portal, monkeypatch, caplog, fmt, via_api):
     from web.reports import service
 
     app, users, scans = portal
@@ -139,6 +197,10 @@ def test_report_downloads_are_ephemeral_and_preserve_zero_cvss(portal, monkeypat
             assert "<td>0.0</td>" in _build_html(service.scan_report_data(scan))
     response.close()
     assert len(streams) == 1 and streams[0].closed
+    audit = [record.getMessage() for record in caplog.records if "action=report_prepared" in record.getMessage()]
+    assert len(audit) == 1 and "user=alice" in audit[0]
+    assert f"scan_id={scans['alice_new']}" in audit[0] and f"format='{fmt}'" in audit[0]
+    assert "token-alice" not in audit[0]
     with app.app_context():
         report = Report.query.order_by(Report.id.desc()).first()
         assert report.file_path is None
@@ -146,7 +208,7 @@ def test_report_downloads_are_ephemeral_and_preserve_zero_cvss(portal, monkeypat
         assert report.generated_by == users["alice"]
 
 
-def test_report_generation_error_closes_temporary_stream(portal, monkeypatch):
+def test_report_generation_error_closes_temporary_stream(portal, monkeypatch, caplog):
     from web.reports import service
     from web.reports import pdf_generator
 
@@ -169,8 +231,43 @@ def test_report_generation_error_closes_temporary_stream(portal, monkeypatch):
     with pytest.raises(ValueError, match="PDF generation failed"):
         client.get(f"/reports/scan/{scans['alice_new']}/pdf")
     assert len(streams) == 1 and streams[0].closed
+    assert any("[FAILURE]" in r.getMessage() and "action=report_prepare_failed" in r.getMessage()
+               for r in caplog.records)
     with app.app_context():
         assert Report.query.count() == 0
+
+
+def test_scan_json_endpoints_preserve_zero_cvss(portal):
+    app, users, scans = portal
+    with app.app_context():
+        finding = ScanResult.query.filter_by(scan_id=scans["alice_new"]).one()
+        finding.cvss_score = 0.0
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    web = client.get(f"/scans/{scans['alice_new']}", headers={"Accept": "application/json"})
+    api = client.get(f"/api/v1/scans/{scans['alice_new']}", headers={"Authorization": "Bearer token-alice"})
+    assert web.json["packages"][0]["vulnerabilities"][0]["cvss_score"] == 0.0
+    assert api.json["results"][0]["cvss_score"] == 0.0
+
+
+@pytest.mark.parametrize(("severity", "expected_label", "expected_score"), [
+    ([{"score": 0.0}], "unknown", 0.0),
+    ([{}, {"score": "7.5"}], "high", 7.5),
+])
+def test_cli_and_persisted_web_findings_share_severity(portal, severity, expected_label, expected_score):
+    from cli.main import _build_scan_data_for_reports
+    from web.scans.tasks import _store_scan_results
+
+    app, _, scans = portal
+    results = {"demo": {"version": "1", "vulnerabilities": [{"id": "TEST-SEVERITY", "severity": severity}]}}
+    cli_result = _build_scan_data_for_reports(results)["results"][0]
+    with app.app_context():
+        scan = db.session.get(Scan, scans["alice_new"])
+        _store_scan_results(scan, results)
+        stored = ScanResult.query.filter_by(scan_id=scan.id, vuln_id="TEST-SEVERITY").one()
+        assert stored.severity == cli_result["severity"] == expected_label
+        assert float(stored.cvss_score) == cli_result["cvss_score"] == expected_score
 
 
 def test_openapi_documents_exactly_the_implemented_v1_operations(portal):
@@ -1193,5 +1290,89 @@ def test_login_session_expires_after_configured_inactivity(portal, monkeypatch):
     assert response.status_code == 302
     with client.session_transaction() as session:
         assert session.permanent
+    clock[0] += 7 * 3600
+    assert client.get("/dashboard/").status_code == 200
+    clock[0] += 2 * 3600
+    assert client.get("/dashboard/").status_code == 200
     clock[0] += 8 * 3600 + 1
     assert client.get("/dashboard/").status_code == 302
+
+
+def test_logout_revokes_only_current_session_even_if_cookie_is_copied(portal):
+    app, _, _ = portal
+    first = app.test_client()
+    second = app.test_client()
+    for client in (first, second):
+        response = client.post(
+            "/auth/login", data={"username": "alice", "password": "Test!Password2026"},
+        )
+        assert response.status_code == 302
+    copied_cookie = first.get_cookie(app.config["SESSION_COOKIE_NAME"]).value
+
+    assert first.post("/auth/logout").status_code == 302
+    replay = app.test_client()
+    replay.set_cookie(app.config["SESSION_COOKIE_NAME"], copied_cookie)
+    assert replay.get("/dashboard/").status_code == 302
+    assert second.get("/dashboard/").status_code == 200
+
+
+def test_legacy_cookie_without_session_identifier_is_not_authenticated(portal):
+    app, users, _ = portal
+    client = app.test_client()
+    _login(client, users["alice"])
+    with client.session_transaction() as session:
+        session.pop("_browser_session_id")
+    assert client.get("/dashboard/").status_code == 302
+
+
+def test_session_store_failure_does_not_authenticate(portal, monkeypatch):
+    app, users, _ = portal
+    client = app.test_client()
+    _login(client, users["alice"])
+
+    def unavailable(*args):
+        raise ConnectionError("session store unavailable")
+
+    monkeypatch.setattr(app.extensions["browser_session_store"], "is_active", unavailable)
+    with pytest.raises(ConnectionError, match="session store unavailable"):
+        client.get("/dashboard/")
+
+
+def test_production_login_uses_secure_permanent_cookie_and_csrf(monkeypatch):
+    from web.config import ProductionConfig
+
+    monkeypatch.setattr(ProductionConfig, "SECRET_KEY", "a" * 32)
+    monkeypatch.setattr(ProductionConfig, "SQLALCHEMY_DATABASE_URI", "sqlite://")
+    monkeypatch.setattr(ProductionConfig, "RATELIMIT_STORAGE_URI", "memory://")
+    monkeypatch.setattr(ProductionConfig, "BCRYPT_LOG_ROUNDS", 4, raising=False)
+    app = create_app("production")
+    app.config["TESTING"] = True
+    app.extensions["browser_session_store"] = FakeBrowserSessionStore()
+    with app.app_context():
+        db.create_all()
+        user = User(username="alice", role="viewer")
+        user.set_password("Test!Password2026")
+        db.session.add(user)
+        db.session.commit()
+        try:
+            client = app.test_client()
+            page = client.get("/auth/login", base_url="https://localhost")
+            token = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+            denied = client.post(
+                "/auth/login", base_url="https://localhost",
+                headers={"Referer": "https://localhost/auth/login"},
+                data={"username": "alice", "password": "Test!Password2026"},
+            )
+            assert denied.status_code == 400
+            response = client.post(
+                "/auth/login", base_url="https://localhost",
+                headers={"Referer": "https://localhost/auth/login"},
+                data={"username": "alice", "password": "Test!Password2026", "csrf_token": token},
+            )
+            assert response.status_code == 302
+            cookie = response.headers["Set-Cookie"]
+            assert all(flag in cookie for flag in ("Secure", "HttpOnly", "SameSite=Lax", "Expires="))
+            assert client.get("/dashboard/", base_url="https://localhost").status_code == 200
+        finally:
+            db.session.remove()
+            db.drop_all()

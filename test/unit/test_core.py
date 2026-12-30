@@ -34,19 +34,21 @@ class TestScannerInputValidation:
     @pytest.mark.parametrize("function", ["get_dependency_tree", "extract_dependency_list"])
     def test_download_failure_never_substitutes_latest_version(self, monkeypatch, function):
         from core import scanner
-        from types import SimpleNamespace
+        import subprocess
 
         calls = []
 
         def fail_download(args, **kwargs):
             calls.append(args)
-            return SimpleNamespace(returncode=1, stderr="version not found")
+            if "--report" in args:
+                raise subprocess.CalledProcessError(1, args, stderr=b"version not found")
+            return subprocess.CompletedProcess(args, 0)
 
         monkeypatch.setattr(scanner.subprocess, "run", fail_download)
-        with pytest.raises(RuntimeError, match="Could not download pip==23.0"):
+        with pytest.raises(RuntimeError, match="Could not resolve pip==23.0"):
             getattr(scanner, function)("pip==23.0")
-        assert len(calls) == 1
-        assert "pip==23.0" in calls[0]
+        assert sum("--report" in call for call in calls) == 1
+        assert "pip==23.0" in calls[-1]
 
 
 class TestScannerRequirementsFile:

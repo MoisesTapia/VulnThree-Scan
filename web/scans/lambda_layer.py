@@ -5,6 +5,8 @@ import zipfile
 import zlib
 from typing import List, Tuple
 
+from packaging.utils import canonicalize_name
+
 from web.security import MAX_REQUIREMENTS_LENGTH
 
 
@@ -29,14 +31,14 @@ def _extract_packages(entries):
         name = info.filename
         match = re.search(r"([^/]+)-([^/]+)\.dist-info/METADATA$", name)
         if match:
-            pkg_name = _normalize_package_name(match.group(1))
+            pkg_name = canonicalize_name(match.group(1))
             version = match.group(2)
             packages[pkg_name] = version
             continue
 
         match = re.search(r"([^/]+)-([^/]+)\.egg-info/PKG-INFO$", name)
         if match:
-            pkg_name = _normalize_package_name(match.group(1))
+            pkg_name = canonicalize_name(match.group(1))
             version = match.group(2)
             if pkg_name not in packages:
                 packages[pkg_name] = version
@@ -82,8 +84,3 @@ def extract_requirements_from_layer(zip_path: str) -> str:
             return ""
     except (zipfile.BadZipFile, EOFError, UnicodeDecodeError, RuntimeError, NotImplementedError, zlib.error) as exc:
         raise ValueError("Invalid or corrupt Lambda Layer ZIP.") from exc
-
-
-def _normalize_package_name(name: str) -> str:
-    """Normalize package name (replace - and _ with -, lowercase)."""
-    return re.sub(r"[-_.]+", "-", name).lower()

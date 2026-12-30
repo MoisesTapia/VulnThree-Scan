@@ -1,11 +1,15 @@
 # test_config_nvd_snyk.py - Moved from test/ root
 
+import pytest
+
 from core.config import config
 from core.scanner import nvd_vuln_check, snyk_vuln_check
 
 
 def test_config():
     """Prueba la configuración."""
+    assert isinstance(config.output_dir, str) and config.output_dir
+    assert isinstance(config.default_format, str) and config.default_format
     print("=== Prueba de Configuración ===")
     print(f"NVD API Key: {'Configurada' if config.get_nvd_api_key() else 'No configurada'}")
     print(f"Snyk API Key: {'Configurada' if config.get_snyk_api_key() else 'No configurada'}")
@@ -14,6 +18,7 @@ def test_config():
     print()
 
 
+@pytest.mark.external
 def test_nvd_integration():
     """Prueba la integración con NVD."""
     print("=== Prueba de Integración con NVD ===")
@@ -36,6 +41,7 @@ def test_nvd_integration():
     print()
 
 
+@pytest.mark.external
 def test_snyk_integration():
     """Prueba la integración con Snyk."""
     print("=== Prueba de Integración con Snyk ===")

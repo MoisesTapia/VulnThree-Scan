@@ -2,8 +2,16 @@
 
 import os
 import json
+import pytest
 
 from core.notifier import Notifier
+
+
+@pytest.fixture(autouse=True)
+def isolate_notifications(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("core.notifier.config.output_dir", str(tmp_path / "output"))
+    monkeypatch.setattr(Notifier, "send_email_notification", lambda *args, **kwargs: False)
 
 
 def test_basic_notifications():
@@ -20,6 +28,7 @@ def test_basic_notifications():
 
     print(notifier.get_summary())
     notifier.save_notifications()
+    assert [item["type"] for item in notifier.notifications] == ["INFO", "WARNING", "CRITICAL"]
     print("Notificaciones básicas probadas exitosamente.")
 
 
@@ -39,6 +48,7 @@ def test_vulnerability_alerts():
     }
 
     notifier.generate_vulnerability_alert("django", "3.2.0", vuln_data)
+    assert notifier.notifications[0]["details"]["vulnerability_id"] == "CVE-2021-1234"
     print(notifier.get_summary())
     notifier.save_notifications("output/test_vuln_alerts.json")
     print("Alertas de vulnerabilidad probadas exitosamente.")
@@ -96,6 +106,8 @@ def test_new_vulnerability_detection():
         json.dump(previous_results, f, indent=2, ensure_ascii=False)
 
     new_count = notifier.check_for_new_vulnerabilities(current_results, temp_file)
+    assert new_count == 1
+    assert notifier.notifications[0]["details"]["vulnerability_id"] == "CVE-2021-1234"
 
     print(f"Se detectaron {new_count} nuevas vulnerabilidades.")
     print(notifier.get_summary())
@@ -148,6 +160,7 @@ def test_multi_db_notification():
     }
 
     new_count = notifier.check_for_new_vulnerabilities(multi_db_results)
+    assert new_count == 2
 
     print(f"Se detectaron {new_count} nuevas vulnerabilidades.")
     print(notifier.get_summary())

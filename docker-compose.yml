@@ -38,10 +38,22 @@ services:
       DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-8}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       SCAN_ASYNC_WEB_ENABLED: ${SCAN_ASYNC_WEB_ENABLED:-false}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      SNYK_API_KEY: ${SNYK_API_KEY:-}
+      AI_EXTERNAL_ANALYSIS_ENABLED: ${AI_EXTERNAL_ANALYSIS_ENABLED:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
     depends_on:
       db:
         condition: service_healthy
@@ -61,6 +73,10 @@ services:
       DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-8}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      SNYK_API_KEY: ${SNYK_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +96,8 @@ services:
       DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-8}
     depends_on:
       db:
         condition: service_healthy

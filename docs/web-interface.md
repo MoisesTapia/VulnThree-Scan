@@ -7,8 +7,8 @@ VulnThree incluye un portal web completo con autenticación, RBAC, escaneo de vu
 ```bash
 # Crear la configuración solo si aún no existe
 cp -n .env.example .env
-# Configurar SECRET_KEY y PostgreSQL; revisar FLASK_ENV antes de arrancar.
-# Proporcionar ADMIN_USERNAME y ADMIN_PASSWORD mediante un canal seguro.
+# Inyectar SECRET_KEY, POSTGRES_PASSWORD, ADMIN_USERNAME y ADMIN_PASSWORD
+# mediante un canal seguro; revisar FLASK_ENV antes de arrancar.
 
 # Levantar todos los servicios
 docker compose up -d
@@ -29,10 +29,11 @@ el primer arranque; `ADMIN_EMAIL` es opcional. Elegir una contraseña única de
 72 bytes UTF-8. Las contraseñas de ejemplo y predeterminadas antiguas se
 rechazan.
 
-El archivo `.env` está rastreado en este repositorio: no guardar ni confirmar
-secretos en él. Inyectar los valores sensibles mediante el mecanismo seguro
-del entorno. Los reinicios con un administrador existente no crean otro ni
-cambian su contraseña, aunque cambien o se retiren esas variables.
+El archivo `.env` está excluido del seguimiento actual, pero podría permanecer
+en el historial: no guardar ni confirmar secretos en él. Inyectar los valores
+sensibles mediante el mecanismo seguro del entorno. Los reinicios con un
+administrador existente no crean otro ni cambian su contraseña, aunque cambien
+o se retiren esas variables.
 
 Si un administrador existente conserva una contraseña predeterminada antigua,
 el arranque se detiene. Para cambiarla, o para una rotación posterior, ejecutar
@@ -87,8 +88,70 @@ Las solicitudes a escaneos inexistentes o fuera de ese ámbito devuelven 404.
 - Contraseñas: bcrypt hash, mínimo 12 chars con mayúscula, número y especial
 - Bloqueo de cuenta: 5 intentos fallidos → lockout 15 minutos
 - Rate limiting: 200 req/hora por defecto
-- Sesiones: 8 horas de duración
+- Sesiones autenticadas: expiran tras ocho horas de inactividad por defecto;
+  la actividad renueva el plazo. `SESSION_LIFETIME_HOURS` configura un número
+  entero positivo de horas en producción.
 - CSRF: formularios y solicitudes con sesión requieren un token; el cierre de sesión usa POST.
+
+Las sesiones usan cookies firmadas por Flask, almacenadas en el navegador; su
+contenido no está cifrado. En producción incluyen `Secure`, `HttpOnly` y
+`SameSite=Lax`. Cada inicio de sesión tiene un registro temporal en Redis:
+cerrar sesión revoca ese registro, incluso para copias de la cookie, sin cerrar
+las demás sesiones del usuario. La primera actualización con este mecanismo
+requiere que los usuarios vuelvan a iniciar sesión. No existe una interfaz para
+listar o revocar otras sesiones; los tokens de API se gestionan por separado.
+Rotar `SECRET_KEY` invalida todas las cookies de sesión existentes.
+
+Redis debe estar disponible para autenticar sesiones web y compartirse entre
+las instancias del portal. Si se pierden sus registros (por ejemplo, al vaciar
+la base o al reiniciar un Redis sin persistencia), las sesiones afectadas se
+cierran. Si Redis falla, no se acepta la sesión y se registra el error. La
+renovación y el vencimiento del registro siguen el intervalo de inactividad.
+
+En producción, usa una `SECRET_KEY` aleatoria y única por instalación,
+compartida de forma segura entre las instancias. El arranque rechaza claves
+vacías, solo con espacios, con prefijos de ejemplo o de menos de 32 bytes,
+pero no verifica su aleatoriedad ni unicidad. Docker configura producción por
+defecto; fuera de Docker, establece explícitamente `FLASK_ENV=production`,
+pues la fábrica usa `development` si no se define.
+
+Para que Flask reconozca HTTPS detrás de un proxy, configura Gunicorn con
+`FORWARDED_ALLOW_IPS` indicando únicamente las direcciones IP confiables del
+proxy, y haz que este sobrescriba `X-Forwarded-Proto` con `https` y elimine las
+demás cabeceras de esquema reenviado suministradas por el cliente. Restringe el
+acceso al puerto de Gunicorn para que solo lo alcance el proxy; el puerto web
+publicado por Compose no está restringido de esa manera por defecto. No confíes
+en cabeceras enviadas directamente por clientes. Sin esta configuración,
+Flask puede tratar la solicitud como HTTP y omitir la comprobación estricta del
+referente HTTPS de CSRF. Verifica certificados, conectividad y aislamiento en
+el entorno real antes de publicarlo.
+
+### Retención y auditoría de reportes
+
+Los reportes nuevos se generan en archivos temporales privados y se cierran
+después de la respuesta; su metadata se conserva hasta borrar el escaneo.
+Se audita la preparación exitosa o fallida con actor, IP, escaneo, formato y,
+en caso de éxito, tamaño. `report_prepared` indica que la respuesta está lista,
+no que el navegador haya recibido todos los bytes. Define la retención de logs
+en la plataforma y protege su acceso.
+
+Para inventariar sin borrar rutas heredadas registradas en la base de datos,
+ejecuta en la instancia que generó los reportes:
+
+```bash
+docker compose exec web flask inventory-legacy-reports --root /tmp
+```
+
+Cada línea JSON incluye la ruta y un estado: `present`, `missing`,
+`outside_root`, `not_regular_file` o `error`. Las rutas se clasifican por su
+destino resuelto; los destinos fuera de la raíz se marcan como tales, sin leer
+su contenido ni modificar archivos. La salida puede contener rutas sensibles:
+no la publiques. `missing` solo describe el sistema
+de archivos de esa instancia; otros contenedores pueden tener archivos
+distintos. No se buscan archivos sin metadata, ni se borra nada. Antes de
+cualquier limpieza, revisa el inventario y acuerda una política de retención.
+Los 90 días considerados para la vista previa son una referencia de revisión,
+no una autorización ni una política de eliminación.
 
 ## Funcionalidades
 
@@ -161,7 +224,7 @@ python/
 
 - Resumen con métricas y severidades
 - Vulnerabilidades agrupadas por paquete (collapsible)
-- **Árbol de dependencias**: Botón "Dependencies" por paquete que muestra sus dependencias transitivas inline, con opción de escanear cada una
+- **Dependencias declaradas**: el botón "Dependencies" muestra declaraciones y procedencia; no resuelve versiones ni inicia escaneos de ellas.
 - **Análisis AI**: Botón "Analyze with AI" por paquete y para el reporte completo
 - **Exportación**: JSON, HTML, PDF, SARIF, JUnit
 
@@ -221,7 +284,7 @@ curl -X POST http://localhost:8080/api/v1/scans \
 | `GET /dashboard/` | Dashboard | viewer |
 | `GET /scans/` | Historial + nuevo escaneo | viewer |
 | `GET /scans/<id>` | Detalle de escaneo | viewer |
-| `GET /scans/dependencies/<pkg>` | Árbol de dependencias | viewer |
+| `GET /scans/dependencies/<pkg>?version=<version>` | Dependencias declaradas y procedencia | viewer |
 | `GET /admin/settings` | Configuración AI | admin |
 
 ### Endpoints de Escaneo (HTMX/JSON)
@@ -231,6 +294,17 @@ curl -X POST http://localhost:8080/api/v1/scans \
 | `POST /scans/single` | Escaneo de paquete individual | analyst |
 | `POST /scans/requirements` | Escaneo de requirements.txt | analyst |
 | `POST /scans/lambda-layer` | Upload y escaneo de Lambda Layer | analyst |
+
+La consulta de dependencias requiere una versión exacta. La respuesta incluye
+la versión solicitada y la efectiva, el origen del artefacto y su SHA-256 cuando
+pip lo proporciona. Solo se muestra el origen, sin credenciales, ruta ni
+parámetros; el portal no guarda estos datos como historial. El CLI permite
+guardarlos con `--dependency-report ARCHIVO`. Las dependencias son
+declaraciones, pueden incluir extras o condiciones y no tienen versiones
+resueltas. Para escanear una dependencia se debe indicar una versión exacta.
+Una entrada inválida devuelve 400 y un fallo de resolución devuelve 502, no una
+lista vacía. Resolver paquetes puede ejecutar código de construcción: configura
+fuentes confiables y aislamiento apropiado.
 
 ### Endpoints AI
 

@@ -3,11 +3,13 @@ import sys
 import os
 import subprocess
 import tempfile
+import pytest
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 
+@pytest.mark.external
 def test_license_analysis_pk_option():
     """Test license analysis with --check-licenses-pk option"""
     # Run the CLI with license analysis for a common package using --check-licenses-pk
@@ -24,6 +26,7 @@ def test_license_analysis_pk_option():
     print("✓ License analysis with --check-licenses-pk test passed")
 
 
+@pytest.mark.external
 def test_license_analysis_pk_with_version():
     """Test license analysis with --check-licenses-pk option and specific version"""
     # Run the CLI with license analysis for a specific package version using --check-licenses-pk

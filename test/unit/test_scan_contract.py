@@ -50,10 +50,10 @@ def test_requirements_report_all_invalid_lines_and_duplicates():
 
 
 def test_dependency_resolution_rejects_unsupported_input_before_subprocess(monkeypatch):
-    from core import utils
+    from core import dependencies, utils
 
     calls = []
-    monkeypatch.setattr(utils.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(dependencies.subprocess, "run", lambda *args, **kwargs: calls.append(args))
     with pytest.raises(ValueError):
         utils.get_resolved_dependencies_list("django==3.0; python_version>='3.10'")
     assert not calls
@@ -156,10 +156,13 @@ def test_scan_lib_export_flags_produce_real_reports(tmp_path, monkeypatch, flag,
 
 def test_resolved_tree_scan_exports_results_without_temporary_report(tmp_path, monkeypatch):
     from cli import main
+    from core.dependencies import DependencyResolution, ResolvedArtifact
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["vulnthree", "-rt", "demo==1.0", "--scan", "-o"])
-    monkeypatch.setattr(main, "get_resolved_dependencies_list", lambda _: [])
+    monkeypatch.setattr(main, "resolve_dependencies", lambda _: DependencyResolution(
+        "demo", "1.0", ResolvedArtifact("demo", "1.0", "https://example.com", None), (), (),
+    ))
     monkeypatch.setattr(main.scanner, "scan_specific_libs", lambda _: {
         "demo": {"version": "1.0", "vulnerabilities": []},
     })
@@ -403,6 +406,7 @@ def test_nvd_preserves_findings_without_cvss(monkeypatch):
 @pytest.mark.parametrize("mode", ["library", "requirements", "resolved"])
 def test_cli_modes_preserve_findings_in_json_ci_reports_and_push(tmp_path, monkeypatch, mode):
     import cli.main as cli
+    from core.dependencies import DependencyResolution, ResolvedArtifact
 
     flat = {"django": {"version": "3.0.0", "vulnerabilities": [
         {"id": "TEST-1", "severity": "high", "summary": "Example"},
@@ -411,7 +415,9 @@ def test_cli_modes_preserve_findings_in_json_ci_reports_and_push(tmp_path, monke
     monkeypatch.setattr(cli, "scan_multiple_libraries", lambda _: multi)
     monkeypatch.setattr(cli.scanner, "scan_from_requirements", lambda _: flat)
     monkeypatch.setattr(cli.scanner, "scan_specific_libs", lambda _: flat)
-    monkeypatch.setattr(cli, "get_resolved_dependencies_list", lambda _: [])
+    monkeypatch.setattr(cli, "resolve_dependencies", lambda _: DependencyResolution(
+        "django", "3.0.0", ResolvedArtifact("django", "3.0.0", "https://example.com", None), (), (),
+    ))
     pushed = []
     monkeypatch.setattr(cli, "_push_to_portal", lambda args, result: pushed.extend(cli._results_to_push_payload(result)[0]))
     monkeypatch.chdir(tmp_path)

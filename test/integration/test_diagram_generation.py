@@ -3,11 +3,13 @@ import sys
 import os
 import subprocess
 import tempfile
+import pytest
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 
+@pytest.mark.external
 def test_diagram_three_generation():
     """Test dependency diagram generation"""
     # Run the CLI with diagram generation option
@@ -21,6 +23,7 @@ def test_diagram_three_generation():
     print("✓ Dependency diagram generation test passed")
 
 
+@pytest.mark.external
 def test_diagram_vuln_three_generation():
     """Test vulnerability diagram generation"""
     # Run the CLI with vulnerability diagram generation option

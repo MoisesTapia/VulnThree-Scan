@@ -125,7 +125,8 @@
 
     <script>
         document.body.addEventListener("htmx:beforeSwap", function (event) {
-            if (event.detail.xhr.status === 400 && event.detail.target.id === "scan-results") {
+            if ((event.detail.xhr.status === 400 && event.detail.target.id === "scan-results") ||
+                ([400, 502].includes(event.detail.xhr.status) && event.detail.target.id.startsWith("deps-"))) {
                 event.detail.shouldSwap = true;
                 event.detail.isError = false;
             }

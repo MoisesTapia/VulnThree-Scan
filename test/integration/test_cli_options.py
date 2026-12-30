@@ -39,8 +39,8 @@ def test_cli_version_option():
         sys.executable, "vulnthree.py", "--version"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
-    # Either succeeds or fails gracefully (version option may not exist)
-    assert result.returncode in [0, 1, 2], f"Unexpected return code: {result.returncode}"
+    assert result.returncode == 2
+    assert "unrecognized arguments: --version" in result.stderr
     print("✓ CLI version option test passed")
 
 

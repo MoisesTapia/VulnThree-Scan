@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Test script for PyPI license fetching functionality"""
 
+import pytest
+
 from core.license_analyzer import get_package_license_from_pypi, analyze_single_package
+
+pytestmark = pytest.mark.external
 
 
 def test_pypi_license_fetching():

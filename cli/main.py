@@ -1,14 +1,19 @@
 import sys
 import os
 import argparse
+import json
+from dataclasses import asdict
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from core import scanner, formatter, analyzer, diagram
-from core.utils import get_resolved_dependencies_list, generate_html_from_diagram_data, generate_dependency_diagram
+from core.utils import generate_html_from_diagram_data, generate_dependency_diagram
+from core.dependencies import declared_dependency_names, describe_artifact, resolve_dependencies
 from core.vulnerability_scanner import scan_multiple_libraries
 from core.multi_db_formatter import mostrar_resumen_breve, mostrar_resultados_detallados
 from core.scan_contract import coverage_status, flatten_results, result_coverage
+from core.severity import normalize_severity as _normalize_severity_cli, extract_cvss_score as _extract_cvss_cli
 from dotenv import load_dotenv
 
 
@@ -42,6 +47,21 @@ def _detect_ci_environment():
     return None
 
 
+def _write_dependency_report(path, resolutions, kind):
+    records = [{
+        "kind": kind,
+        "requested": {"name": result.requested_name, "version": result.requested_version},
+        "artifact": asdict(result.root),
+        "declared_dependencies": declared_dependency_names(result),
+        "dependencies": [asdict(item) for item in result.dependencies],
+    } for result in resolutions]
+    with open(path, "w", encoding="utf-8") as report:
+        json.dump({"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
+                   "resolutions": records}, report, ensure_ascii=False, indent=2)
+        report.write("\n")
+    print(f"Dependency report written to: {path}")
+
+
 def _results_to_push_payload(results):
     """Convert multi-source scan results to the flat list format expected by the push API."""
     payload_results = _build_scan_data_for_reports(results)["results"]
@@ -54,66 +74,6 @@ def _results_to_push_payload(results):
         )
 
     return payload_results, "\n".join(packages_input_parts)
-
-
-def _normalize_severity_cli(severity_value):
-    """Normalize severity to standard string for CLI push."""
-    if severity_value is None:
-        return "unknown"
-    if isinstance(severity_value, dict):
-        score = severity_value.get("score")
-        if isinstance(score, str):
-            s = score.lower()
-            if s in ("critical", "high", "medium", "low"):
-                return s
-            try:
-                score = float(score)
-            except (ValueError, TypeError):
-                return s if s else "unknown"
-        if isinstance(score, (int, float)):
-            if score >= 9.0:
-                return "critical"
-            elif score >= 7.0:
-                return "high"
-            elif score >= 4.0:
-                return "medium"
-            elif score > 0:
-                return "low"
-        return "unknown"
-    if isinstance(severity_value, list):
-        for item in severity_value:
-            if isinstance(item, dict):
-                return _normalize_severity_cli(item)
-        return "unknown"
-    if isinstance(severity_value, str):
-        s = severity_value.lower()
-        if s in ("critical", "high", "medium", "low"):
-            return s
-        try:
-            return _normalize_severity_cli({"score": float(s)})
-        except (ValueError, TypeError):
-            return "unknown"
-    return "unknown"
-
-
-def _extract_cvss_cli(severity_value):
-    """Extract numeric CVSS score from severity data."""
-    if isinstance(severity_value, dict):
-        score = severity_value.get("score")
-        if isinstance(score, (int, float)):
-            return float(score)
-        if isinstance(score, str):
-            try:
-                return float(score)
-            except (ValueError, TypeError):
-                return None
-    if isinstance(severity_value, list):
-        for item in severity_value:
-            if isinstance(item, dict):
-                result = _extract_cvss_cli(item)
-                if result is not None:
-                    return result
-    return None
 
 
 def _generate_ci_reports(args, results):
@@ -403,6 +363,9 @@ def _main():
     parser.add_argument("-rt", "--resolved-tree", nargs='+',
                         help="Resolves and prints final dependencies of multiple libraries")
 
+    parser.add_argument("--dependency-report", metavar="FILE",
+                        help="Write dependency resolution and artifact provenance as JSON.")
+
     parser.add_argument("--scan", action="store_true",
                         help="Scan vulnerabilities in resolved dependencies (to be used with --resolved-tree)")
 
@@ -438,6 +401,13 @@ def _main():
     parser.add_argument("--check-licenses-pk", nargs='+', help="Analyze software licenses by fetching directly from PyPI (format: package==version or package).")
 
     args = parser.parse_args()
+
+    if args.dependency_report:
+        if bool(args.dependency_tree) == bool(args.resolved_tree):
+            parser.error("--dependency-report requires exactly one of --dependency-tree or --resolved-tree")
+        if any((args.compare_versions, args.check_licenses is not None,
+                args.check_licenses_file, args.check_licenses_pk)):
+            parser.error("--dependency-report cannot be combined with comparison or license analysis")
 
     if args.compare_versions:
         if not (args.target_versions or args.recommend_versions):
@@ -544,69 +514,68 @@ def _main():
     
     # Dependency tree (declared)
     if args.dependency_tree:
+        resolutions = []
         for lib in args.dependency_tree:
-            if '==' in lib:
-                name, version = lib.split('==', 1)
-                print(f"{name}=={version}:")
-                deps = scanner.extract_dependency_list(lib)
-                for dep in deps:
-                    print(f"  {dep}")
-            else:
-                print(f"{lib}:")
-                deps = scanner.extract_dependency_list(lib)
-                for dep in deps:
-                    print(f"  {dep}")
+            result = resolve_dependencies(lib, include_transitive=False)
+            deps = declared_dependency_names(result)
+            resolutions.append(result)
+            print(f"Requested: {result.requested_name}=={result.requested_version}")
+            print(f"Resolved: {describe_artifact(result.root)}")
+            for dep in deps:
+                print(f"  {dep}")
+
+        if args.dependency_report:
+            _write_dependency_report(args.dependency_report, resolutions, "declared")
         
         # Generate diagram if requested
         if args.diagram_three:
-            for lib in args.dependency_tree:
-                print(f"Generating diagram for {lib}...")
-                generate_dependency_diagram(lib)
+            for result in resolutions:
+                root = f"{result.root.name}=={result.root.version}"
+                print(f"Generating diagram for {root}...")
+                generate_dependency_diagram(root, declared_dependency_names(result))
         return
     
     # Resolved tree
     if args.resolved_tree:
         all_deps = []
+        resolutions = []
 
         for lib in args.resolved_tree:
             print(f"\nResolving dependency tree {lib}...\n")
-            resolved = get_resolved_dependencies_list(lib)
+            resolution = resolve_dependencies(lib)
+            resolutions.append(resolution)
+            print(f"Requested: {resolution.requested_name}=={resolution.requested_version}")
+            print(f"Resolved: {describe_artifact(resolution.root)}")
+            root = f"{resolution.root.name}=={resolution.root.version}"
+            resolved_list = [f"{item.name}=={item.version}" for item in resolution.dependencies]
 
-            if not resolved:
+            if not resolved_list:
                 print(f"No dependencies were found for {lib}.")
-                if lib not in all_deps:
-                    all_deps.append(lib)
+                if root not in all_deps:
+                    all_deps.append(root)
                 continue
-
-            # Verify if resolved is a dictionary or a list
-            if isinstance(resolved, dict):
-                # Convert the dictionary of dependencies into a list
-                resolved_list = []
-                for dep_name, dep_info in resolved.items():
-                    if dep_name != lib:  # Skip the root package
-                        resolved_list.append(f"{dep_name}=={dep_info['version']}")
-            else:
-                # If it's already a list, use it directly
-                resolved_list = resolved
 
             # Show resolved dependencies
             if resolved_list:
                 print(f"\nResolved dependencies found for {lib}:")
-                for dep in resolved_list:
-                    print(f"  {dep}")
+                for artifact in resolution.dependencies:
+                    print(f"  {describe_artifact(artifact)}")
             else:
                 print(f"\nNo resolved dependencies found for {lib}.")
 
             # Add the main library and its dependencies to the list
             # Only if they are not already in the list to avoid duplicates
-            if lib not in all_deps:
-                all_deps.append(lib)
+            if root not in all_deps:
+                all_deps.append(root)
             for dep in resolved_list:
                 if dep not in all_deps:
                     all_deps.append(dep)
 
         # Sort alphabetically
         all_deps = sorted(all_deps)
+
+        if args.dependency_report:
+            _write_dependency_report(args.dependency_report, resolutions, "resolved")
 
         # If vulnerability scanning was requested, do it now
         if args.scan:

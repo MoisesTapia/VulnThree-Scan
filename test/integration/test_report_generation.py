@@ -4,11 +4,13 @@ import os
 import subprocess
 import tempfile
 import json
+import pytest
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 
+@pytest.mark.external
 def test_json_report_generation():
     """Test JSON report generation"""
     # Run the CLI with JSON output option
@@ -22,6 +24,7 @@ def test_json_report_generation():
     print("✓ JSON report generation test passed")
 
 
+@pytest.mark.external
 def test_cyclonedx_report_generation():
     """Test CycloneDX report generation"""
     # Run the CLI with CycloneDX output option
@@ -35,6 +38,7 @@ def test_cyclonedx_report_generation():
     print("✓ CycloneDX report generation test passed")
 
 
+@pytest.mark.external
 def test_spdx_report_generation():
     """Test SPDX report generation"""
     # Run the CLI with SPDX output option
@@ -48,6 +52,7 @@ def test_spdx_report_generation():
     print("✓ SPDX report generation test passed")
 
 
+@pytest.mark.external
 def test_swid_report_generation():
     """Test SWID report generation"""
     # Run the CLI with SWID output option
@@ -61,6 +66,7 @@ def test_swid_report_generation():
     print("✓ SWID report generation test passed")
 
 
+@pytest.mark.external
 def test_output_all_report_generation():
     """Test all reports generation"""
     # Run the CLI with all output option

@@ -76,8 +76,8 @@ Tabla paginada con todos los escaneos.
 
 Por cada paquete:
 - **Vulnerabilidades**: tabla con ID, severity, CVSS, source, summary
-- **Dependencies**: botón que carga árbol de dependencias inline (HTMX GET)
-  - Cada dependencia tiene botón "Scan" para escaneo inmediato
+- **Dependencies**: botón que carga dependencias declaradas y procedencia inline (HTMX GET).
+  Para escanear una dependencia debe proporcionarse una versión exacta.
 - **AI Analysis**: botón que ejecuta análisis inline (HTMX POST)
 - **Export**: JSON, HTML, PDF, SARIF, JUnit
 
@@ -98,7 +98,7 @@ Fragmentos HTML devueltos por el server cuando detecta `HX-Request` header.
 | `scan_result.html` | POST `/scans/single`, `/scans/requirements`, `/scans/lambda-layer` | Resultado inline tras escaneo |
 | `ai_analysis.html` | POST `/ai/analyze/library`, `/ai/analyze/report` | Análisis AI inline |
 | `ai_status.html` | GET `/ai/status` | Check de disponibilidad + botón full report |
-| `dependency_tree.html` | GET `/scans/dependencies/<pkg>` | Lista de deps con botón scan cada una |
+| `dependency_tree.html` | GET `/scans/dependencies/<pkg>` | Declaraciones y procedencia del artefacto |
 
 ### Patrón de detección
 
@@ -122,7 +122,7 @@ return jsonify(_serialize_scan(scan)), 201
 ### Árbol de Dependencias
 ```
 [Botón "Dependencies"] → GET /scans/dependencies/flask?version=2.2.5
-                       → Backend llama extract_dependency_list()
+                       → Backend resuelve y valida el artefacto raíz
                        → Devuelve partials/dependency_tree.html
                        → HTMX inserta inline bajo el paquete
                        → Cada dep tiene botón "Scan" → POST /scans/single

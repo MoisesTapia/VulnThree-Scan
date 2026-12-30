@@ -2,11 +2,13 @@ import sys
 import os
 import subprocess
 import tempfile
+import pytest
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 
+@pytest.mark.external
 def test_license_analysis_single_package():
     """Test license analysis for a single package"""
     # Run the CLI with license analysis for a common package
@@ -21,6 +23,7 @@ def test_license_analysis_single_package():
     print("✓ License analysis for single package test passed")
 
 
+@pytest.mark.external
 def test_license_analysis_requirements_file():
     """Test license analysis from requirements file"""
     # Create a temporary requirements file

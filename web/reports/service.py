@@ -2,11 +2,12 @@
 
 import tempfile
 
-from flask import send_file
+from flask import request, send_file
 
 from web.extensions import db
 from web.models.report import Report
 from web.models.scan import ScanResult
+from web.security import audit_log
 
 
 def scan_report_data(scan):
@@ -44,6 +45,17 @@ def scan_report_data(scan):
 
 
 def report_download(scan, fmt, user_id):
+    details = f"scan_id={scan.id} format={fmt!r} channel={request.blueprint}"
+    try:
+        response = _prepare_report_download(scan, fmt, user_id)
+    except Exception:
+        audit_log("report_prepare_failed", details, success=False)
+        raise
+    audit_log("report_prepared", f"{details} bytes={response.content_length}")
+    return response
+
+
+def _prepare_report_download(scan, fmt, user_id):
     data = scan_report_data(scan)
     if fmt == "json":
         from web.reports.json_generator import generate_json_report

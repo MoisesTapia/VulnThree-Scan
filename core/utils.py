@@ -1,7 +1,4 @@
 from tabulate import tabulate
-import tempfile
-import subprocess
-import sys
 import os
 import json
 import matplotlib.pyplot as plt
@@ -115,79 +112,15 @@ def sanitize_file_path(path):
 
 
 def get_resolved_dependencies_list(package):
-    """Get the list of resolved dependencies for a given package."""
-    from .requirements import parse_pinned_requirements
+    """Return resolved dependencies, preserving the legacy list contract."""
+    from .dependencies import describe_artifact, resolve_dependencies
 
-    packages = parse_pinned_requirements(package)
-    if len(packages) != 1:
-        raise ValueError("Dependency resolution requires exactly one pinned package.")
-    lib_name, lib_version = packages[0]
-    package = f"{lib_name}=={lib_version}"
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        # Verify permissions for temporary directory
-        if not os.access(tmpdir, os.R_OK | os.W_OK | os.X_OK):
-            raise PermissionError("Insufficient permissions for temporary directory.")
-        
-        venv_path = os.path.join(tmpdir, "venv")
-        report_path = os.path.join(tmpdir, "resolved.json")
-
-        # Validate that the paths are safe
-        if not venv_path or not report_path:
-            raise ValueError("Invalid paths")
-        subprocess.run([sys.executable, "-m", "venv", venv_path], check=True, timeout=300)
-        # Platform compatibility for pip path
-        if os.name == "nt":  # Windows
-            pip_path = os.path.join(venv_path, "Scripts", "pip.exe")
-        else:  # Unix/Linux/macOS
-            pip_path = os.path.join(venv_path, "bin", "pip")
-
-        try:
-            print(f"\n📥 Resolving dependencies for {package}...")
-            subprocess.run(
-                [pip_path, "install", package, "--dry-run", "--report", report_path],
-                check=True,
-                capture_output=True,
-                timeout=300
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("Dependency resolution timed out after 300 seconds.") from exc
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError("Dependency resolution failed; pip could not resolve the package.") from e
-
-        if not os.path.exists(report_path):
-            raise RuntimeError("Dependency resolution did not produce a report.")
-
-        # Verify read permissions for the report file
-        if not os.access(report_path, os.R_OK):
-            raise PermissionError("Dependency resolution report is not readable.")
-
-        with open(report_path, encoding='utf-8') as f:
-            data = json.load(f)
-
-        installs = data.get("install", [])
-        if not installs:
-            print("  No dependencies found.")
-            return []
-
-
-        resolved = []
-        for pkg in installs:
-            metadata = pkg.get("metadata", {})
-            name = metadata.get("name", "").strip()
-            version = metadata.get("version", "").strip()
-
-            if not name or not version:
-                raise RuntimeError("Dependency resolution returned an entry without name or version.")
-
-            # Omit the root package
-            if name.lower() == lib_name.lower() and version == lib_version:
-                continue
-
-            resolved.append(f"{name}=={version}")
-
-        return resolved
-    # The resolved.json file is automatically deleted when exiting the with tempfile.TemporaryDirectory() block
+    result = resolve_dependencies(package)
+    print(f"Requested: {result.requested_name}=={result.requested_version}")
+    print(f"Resolved: {describe_artifact(result.root)}")
+    for artifact in result.dependencies:
+        print(f"  {describe_artifact(artifact)}")
+    return [f"{item.name}=={item.version}" for item in result.dependencies]
 
 def resolve_dependency_tree(lib_with_version):
     """Resolve the dependency tree for a given package and display the result.

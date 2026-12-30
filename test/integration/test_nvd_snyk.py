@@ -1,6 +1,10 @@
 # test_nvd_snyk.py - Moved from test/ root
 
+import pytest
+
 from core.scanner import nvd_vuln_check, snyk_vuln_check
+
+pytestmark = pytest.mark.external
 
 
 def test_nvd_query():

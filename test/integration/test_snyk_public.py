@@ -1,6 +1,10 @@
 """Test script for Snyk public vulnerability check"""
 
+import pytest
+
 from core.scanner import snyk_public_vuln_check
+
+pytestmark = pytest.mark.external
 
 
 def test_snyk_public_check():
