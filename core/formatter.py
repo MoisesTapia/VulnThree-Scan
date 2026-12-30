@@ -19,7 +19,7 @@ import re
 import html
 
 def sanitize_xml_input(input_str):
-    """Sanitiza las entradas para prevenir inyecciones XML."""
+    """Sanitizes inputs to prevent XML injections."""
     if not isinstance(input_str, str):
         return ""
     
@@ -43,7 +43,7 @@ def sanitize_xml_input(input_str):
 
 
 def generate_consistent_filename(base_name, extension, output_dir="reports"):
-    """Genera un nombre de archivo consistente para todos los reportes."""
+    """Generates a consistent filename for all reports."""
     # Sanitizar el nombre base
     safe_base_name = re.sub(r'[^a-zA-Z0-9_.-]', '_', base_name)[:50]
     # Remover dobles guiones bajos
@@ -59,41 +59,25 @@ def generate_consistent_filename(base_name, extension, output_dir="reports"):
     filename = f"{safe_base_name}.{extension}"
     return os.path.join(output_dir, filename)
 
-def to_json(data, output_dir="reports"):
-    """Guarda los resultados en formato JSON plano."""
-    # Verificar si el directorio de salida existe, si no, crearlo
+
+def _ensure_output_dir(output_dir):
+    if os.path.exists(output_dir) and not os.path.isdir(output_dir):
+        raise NotADirectoryError(f"The specified path is not a directory: {output_dir}")
     if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Directorio de salida creado: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error al crear el directorio de salida: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ El path especificado no es un directorio: {output_dir}")
-        return
-    
-    # Generar nombre de archivo consistente
+        os.makedirs(output_dir, exist_ok=True)
+        print(f"📁 Output directory created: {output_dir}")
+
+
+def to_json(data, output_dir="reports"):
+    """Saves results in plain JSON format."""
+    _ensure_output_dir(output_dir)
     path = generate_consistent_filename("vulnthree_report", "json", output_dir)
-    try:
-        with open(path, "w") as f:
-            json.dump(data, f, indent=4)
-        print(f"✅ Reporte JSON guardado en: {path}")
-    except Exception as e:
-        print(f"❌ Error al guardar el reporte JSON: {e}")
+    with open(path, "w") as f:
+        json.dump(data, f, indent=4)
+    print(f"✅ JSON report saved in: {path}")
 
 def to_cyclonedx(data, output_dir="reports"):
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Directorio de salida creado: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error al crear el directorio de salida: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ El path especificado no es un directorio: {output_dir}")
-        return
+    _ensure_output_dir(output_dir)
 
     # Crear BOM con serial y timestamp manual (sin usar Metadata)
     bom = Bom()
@@ -124,7 +108,7 @@ def to_cyclonedx(data, output_dir="reports"):
 
         for vuln in info.get("vulnerabilities", []):
             vuln_id = vuln.get("id", "N/A")
-            summary = vuln.get("summary") or "Sin descripción"
+            summary = vuln.get("summary") or "No description"
             severity_raw = vuln.get("severity", "").lower()
 
             severity = VulnerabilitySeverity.UNKNOWN
@@ -175,18 +159,8 @@ def to_cyclonedx(data, output_dir="reports"):
     print(f"✅ Reporte CycloneDX guardado en: {path}")
 
 def to_spdx(data, output_dir="reports"):
-    """Genera un reporte en formato SPDX (JSON v2.2 real)."""
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Directorio de salida creado: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error al crear el directorio de salida: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ El path especificado no es un directorio: {output_dir}")
-        return
+    """Generates a report in SPDX format (real JSON v2.2)."""
+    _ensure_output_dir(output_dir)
     
     # Generar nombre de archivo consistente
     path = generate_consistent_filename("vulnthree_spdx", "spdx.json", output_dir)
@@ -241,25 +215,12 @@ def to_spdx(data, output_dir="reports"):
 
         spdx_document["packages"].append(pkg)
 
-    try:
-        with open(path, "w") as f:
-            json.dump(spdx_document, f, indent=4)
-        print(f"✅ Reporte SPDX guardado en: {path}")
-    except Exception as e:
-        print(f"❌ Error al guardar el reporte SPDX: {e}")
+    with open(path, "w") as f:
+        json.dump(spdx_document, f, indent=4)
+    print(f"✅ SPDX report saved in: {path}")
 
 def to_swid(data, output_dir="reports"):
-    # Verificar si el directorio de salida existe, si no, crearlo
-    if not os.path.exists(output_dir):
-        try:
-            os.makedirs(output_dir, exist_ok=True)
-            print(f"📁 Directorio de salida creado: {output_dir}")
-        except Exception as e:
-            print(f"❌ Error al crear el directorio de salida: {e}")
-            return
-    elif not os.path.isdir(output_dir):
-        print(f"❌ El path especificado no es un directorio: {output_dir}")
-        return
+    _ensure_output_dir(output_dir)
     
     # Generar nombre de archivo consistente
     path = generate_consistent_filename("vulnthree_swid", "swid.xml", output_dir)
@@ -299,13 +260,10 @@ def to_swid(data, output_dir="reports"):
                 "rel": "vulnerability",
                 "href": f"https://cve.mitre.org/cgi-bin/cvename.cgi?name={cve}"
             })
-            note.tail = f" Vulnerabilidad identificada: {cve}"
+            note.tail = f" Identified vulnerability: {cve}"
 
     # Escribir XML bonito
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ", level=0)
-    try:
-        tree.write(path, encoding="utf-8", xml_declaration=True)
-        print(f"✅ Reporte SWID guardado en: {path}")
-    except Exception as e:
-        print(f"❌ Error al guardar el reporte SWID: {e}")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+    print(f"✅ SWID report saved in: {path}")

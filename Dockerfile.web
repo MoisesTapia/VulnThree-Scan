@@ -1,0 +1,64 @@
+# ============================================================
+# VulnThree Web Portal - Multi-stage Dockerfile
+# ============================================================
+
+# Stage 1: Install dependencies
+FROM python:3.11-slim AS builder
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends gcc python3-dev libpq-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+COPY requirements.txt .
+
+RUN python -m venv /app/venv && \
+    /app/venv/bin/pip install --no-cache-dir --upgrade pip && \
+    /app/venv/bin/pip install --no-cache-dir -r requirements.txt && \
+    /app/venv/bin/pip install --no-cache-dir gunicorn
+
+# Stage 2: Runtime image
+FROM python:3.11-slim AS runtime
+
+RUN rm -rf /var/lib/apt/lists/* && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        graphviz \
+        libpq5 \
+        libpango-1.0-0 \
+        libpangocairo-1.0-0 \
+        libgdk-pixbuf-2.0-0 \
+        libffi-dev \
+        shared-mime-info && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd -r vulnuser && \
+    useradd -r -g vulnuser -d /app -s /sbin/nologin vulnuser
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/venv/bin:$PATH" \
+    FLASK_APP="web:create_app()" \
+    FLASK_ENV=production
+
+WORKDIR /app
+
+# Copy virtualenv from builder (created at /app/venv so shebangs match)
+COPY --from=builder /app/venv /app/venv
+
+# Copy application code
+COPY --chown=vulnuser:vulnuser core/ ./core/
+COPY --chown=vulnuser:vulnuser cli/ ./cli/
+COPY --chown=vulnuser:vulnuser web/ ./web/
+COPY --chown=vulnuser:vulnuser migrations/ ./migrations/
+COPY --chown=vulnuser:vulnuser entrypoint.sh ./entrypoint.sh
+
+RUN chmod +x /app/entrypoint.sh && \
+    mkdir -p /app/reports && \
+    chown -R vulnuser:vulnuser /app
+
+USER vulnuser
+
+EXPOSE 8080
+
+ENTRYPOINT ["./entrypoint.sh"]

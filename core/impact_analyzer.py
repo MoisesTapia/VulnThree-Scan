@@ -6,7 +6,7 @@ from .scanner import get_installed_version
 from .config import config
 
 def analyze_vulnerability_impact(lib, version, vuln_data):
-    """Analiza el impacto de una vulnerabilidad en el contexto del proyecto."""
+    """Analyzes the impact of a vulnerability in the context of the project."""
     impact = {
         "lib": lib,
         "version": version,
@@ -18,16 +18,16 @@ def analyze_vulnerability_impact(lib, version, vuln_data):
         "recommendation": "MONITOR"
     }
     
-    # Verificar si la librería está instalada
+    # Check if the library is installed
     try:
         installed_version = get_installed_version(lib)
         if installed_version:
             impact["is_installed"] = True
             impact["installed_version"] = installed_version
-    except:
-        pass
+    except Exception as e:
+        print(f"⚠️  Could not determine installed version for {lib}: {e}")
     
-    # Extraer severidad y score CVSS
+    # Extract severity and CVSS score
     if "severity" in vuln_data:
         severity_data = vuln_data["severity"]
         if isinstance(severity_data, dict):
@@ -38,7 +38,7 @@ def analyze_vulnerability_impact(lib, version, vuln_data):
         elif isinstance(severity_data, str):
             impact["severity"] = severity_data
     
-    # Determinar nivel de impacto basado en el score CVSS
+    # Determine impact level based on CVSS score
     cvss_score = impact["cvss_score"]
     if cvss_score >= 9.0:
         impact["impact_level"] = "CRITICAL"
@@ -56,7 +56,7 @@ def analyze_vulnerability_impact(lib, version, vuln_data):
     return impact
 
 def analyze_project_vulnerabilities(vuln_results):
-    """Analiza el impacto de todas las vulnerabilidades encontradas en el proyecto."""
+    """Analyzes the impact of all vulnerabilities found in the project."""
     impact_analysis = {
         "summary": {
             "total_vulnerabilities": 0,
@@ -69,12 +69,12 @@ def analyze_project_vulnerabilities(vuln_results):
         "vulnerabilities": []
     }
     
-    # Procesar resultados de vulnerabilidades
+    # Process vulnerability results
     for lib, data in vuln_results.items():
-        # Manejar diferentes formatos de resultados
+        # Handle different result formats
         sources = data.get("sources", {})
         if not sources:
-            # Formato directo de scanner.py
+            # Direct format from scanner.py
             vulns = data.get("vulnerabilities", [])
             for vuln in vulns:
                 impact = analyze_vulnerability_impact(lib, data.get("version", "unknown"), vuln)
@@ -92,7 +92,7 @@ def analyze_project_vulnerabilities(vuln_results):
                 if impact["is_installed"]:
                     impact_analysis["summary"]["installed_libs_affected"] += 1
         else:
-            # Formato de vulnerabilidad_scanner.py
+            # Format from vulnerability_scanner.py
             for source_name, source_data in sources.items():
                 vulns = source_data.get("vulnerabilities", [])
                 for vuln in vulns:
@@ -114,29 +114,29 @@ def analyze_project_vulnerabilities(vuln_results):
     return impact_analysis
 
 def generate_impact_report(impact_analysis, output_file=None):
-    """Genera un informe de impacto de vulnerabilidades."""
+    """Generates a vulnerability impact report."""
     if output_file:
-        # Guardar informe en archivo
+        # Save report to file
         with open(output_file, 'w', encoding='utf-8') as f:
             json.dump(impact_analysis, f, indent=2, ensure_ascii=False)
-        print(f"Informe de impacto guardado en: {output_file}")
+        print(f"Impact report saved in: {output_file}")
     else:
-        # Imprimir resumen en consola
+        # Print summary to console
         summary = impact_analysis["summary"]
-        print("\n=== Análisis de Impacto de Vulnerabilidades ===")
-        print(f"Total de vulnerabilidades: {summary['total_vulnerabilities']}")
-        print(f"Vulnerabilidades críticas: {summary['critical']}")
-        print(f"Vulnerabilidades de alto impacto: {summary['high']}")
-        print(f"Vulnerabilidades de impacto medio: {summary['medium']}")
-        print(f"Vulnerabilidades de bajo impacto: {summary['low']}")
-        print(f"Librerías instaladas afectadas: {summary['installed_libs_affected']}")
+        print("\n=== Vulnerability Impact Analysis ===")
+        print(f"Total vulnerabilities: {summary['total_vulnerabilities']}")
+        print(f"Critical vulnerabilities: {summary['critical']}")
+        print(f"High-impact vulnerabilities: {summary['high']}")
+        print(f"Medium impact vulnerabilities: {summary['medium']}")
+        print(f"Low-impact vulnerabilities: {summary['low']}")
+        print(f"Affected installed libraries: {summary['installed_libs_affected']}")
         
-        # Mostrar detalles de vulnerabilidades críticas
+        # Show details of critical vulnerabilities
         critical_vulns = [v for v in impact_analysis["vulnerabilities"] if v["impact_level"] == "CRITICAL"]
         if critical_vulns:
-            print("\n⚠️  VULNERABILIDADES CRÍTICAS DETECTADAS:")
+            print("\n⚠️  CRITICAL VULNERABILITIES DETECTED:")
             for vuln in critical_vulns:
                 print(f"  - {vuln['lib']} v{vuln['version']} (CVSS: {vuln['cvss_score']})")
                 if vuln["is_installed"]:
-                    print(f"    📦 Librería instalada: v{vuln['installed_version']}")
-                print(f"    📋 Recomendación: {vuln['recommendation']}")
+                    print(f"    📦 Installed library: v{vuln['installed_version']}")
+                print(f"    📋 Recommendation: {vuln['recommendation']}")

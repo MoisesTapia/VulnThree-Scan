@@ -1,5 +1,9 @@
 # test/integration/test_get_resolved.py
+import pytest
+
 from core.utils import get_resolved_dependencies_list
+
+pytestmark = pytest.mark.external
 
 
 def test_get_resolved_dependencies_list_real():

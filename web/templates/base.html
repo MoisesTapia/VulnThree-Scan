@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}VulnThree{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-full flex flex-col" x-data="{ mobileMenu: false }"
+      hx-headers='{"X-CSRFToken": "{{ csrf_token() }}"}'>
+    {% set active_page = request.endpoint or '' %}
+    {% macro nav_link(href, label, icon, active) %}
+    <a href="{{ href }}"{% if active %} aria-current="page"{% endif %}
+       class="flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition
+              {% if active %}bg-blue-600/20 text-blue-200 ring-1 ring-inset ring-blue-500/40{% else %}text-gray-300 hover:bg-gray-700 hover:text-white{% endif %}">
+        <i class="{{ icon }} w-4 text-center" aria-hidden="true"></i><span>{{ label }}</span>
+    </a>
+    {% endmacro %}
+    {% macro nav_links() %}
+        {{ nav_link(url_for('dashboard.index'), 'Dashboard', 'fas fa-gauge-high', active_page == 'dashboard.index') }}
+        {{ nav_link(url_for('scans.scan_history'), 'Scans', 'fas fa-magnifying-glass', request.blueprint == 'scans' and active_page != 'scans.compare_package_versions') }}
+        {% if current_user.role in ('analyst', 'admin') %}
+        {{ nav_link(url_for('scans.compare_package_versions'), 'Compare versions', 'fas fa-code-compare', active_page == 'scans.compare_package_versions') }}
+        {{ nav_link(url_for('inspector.index'), 'AWS Inspector', 'fas fa-cloud', request.blueprint == 'inspector') }}
+        {% endif %}
+        {% if current_user.role == 'admin' %}
+        {{ nav_link(url_for('admin.settings'), 'Settings', 'fas fa-gear', active_page == 'admin.settings') }}
+        {{ nav_link(url_for('admin.tokens'), 'Tokens', 'fas fa-key', active_page == 'admin.tokens') }}
+        {{ nav_link('/api/docs', 'API Docs', 'fas fa-book', request.path == '/api/docs') }}
+        {% endif %}
+    {% endmacro %}
+    <nav class="bg-gray-800 border-b border-gray-700 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex h-16 items-center justify-between gap-4">
+                <a href="{{ url_for('dashboard.index') }}" class="flex items-center gap-2 shrink-0">
+                    <i class="fas fa-shield-alt text-blue-500 text-2xl" aria-hidden="true"></i>
+                    <span class="text-xl font-bold text-white">VulnThree</span>
+                </a>
+                {% if current_user.is_authenticated %}
+                <div class="hidden lg:flex items-center gap-4">
+                    <span class="text-gray-300 text-sm">
+                        <i class="fas fa-user-circle mr-1 text-gray-400" aria-hidden="true"></i>
+                        {{ current_user.username }} <span class="text-gray-500">· {{ current_user.role }}</span>
+                    </span>
+                    <form method="POST" action="{{ url_for('auth.logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="border border-gray-600 hover:border-red-500 hover:text-red-300 text-gray-200 px-3 py-2 rounded-lg text-sm font-medium transition">
+                            <i class="fas fa-sign-out-alt mr-1"></i> Logout
+                        </button>
+                    </form>
+                </div>
+                <div class="lg:hidden">
+                    <button @click="mobileMenu = !mobileMenu" type="button" :aria-expanded="mobileMenu.toString()"
+                            class="inline-flex items-center justify-center p-2 rounded-md text-gray-300 hover:text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            aria-label="Toggle navigation menu" aria-controls="mobile-navigation">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+            {% if current_user.is_authenticated %}
+            <div class="hidden lg:flex items-center gap-1 overflow-x-auto pb-2" aria-label="Main navigation">
+                {{ nav_links() }}
+            </div>
+            {% endif %}
+        </div>
+
+        {% if current_user.is_authenticated %}
+        <div id="mobile-navigation" x-show="mobileMenu" x-cloak class="lg:hidden border-t border-gray-700">
+            <div class="px-3 py-3 space-y-1">
+                {{ nav_links() }}
+            </div>
+            <div class="pt-2 pb-3 border-t border-gray-700 px-4">
+                <span class="text-gray-400 text-sm block mb-2">{{ current_user.username }} ({{ current_user.role }})</span>
+                <form method="POST" action="{{ url_for('auth.logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">
+                        <i class="fas fa-sign-out-alt mr-1"></i> Logout
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </nav>
+
+    <!-- Flash messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 space-y-2">
+        {% for category, message in messages %}
+        <div x-data="{ show: true }" x-show="show" x-transition
+             class="{% if category == 'error' %}bg-red-900/50 border-red-700 text-red-200{% elif category == 'success' %}bg-green-900/50 border-green-700 text-green-200{% else %}bg-blue-900/50 border-blue-700 text-blue-200{% endif %} border rounded-lg px-4 py-3 flex items-center justify-between"
+             role="alert">
+            <span>{{ message }}</span>
+            <button @click="show = false" class="ml-4 text-current opacity-70 hover:opacity-100" aria-label="Dismiss">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <!-- Main content -->
+    <main class="flex-grow">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 border-t border-gray-700 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-gray-500 text-sm">
+            &copy; 2024 VulnThree &mdash; Vulnerability Analysis Platform
+        </div>
+    </footer>
+
+    <script>
+        document.body.addEventListener("htmx:beforeSwap", function (event) {
+            if ((event.detail.xhr.status === 400 && event.detail.target.id === "scan-results") ||
+                ([400, 502].includes(event.detail.xhr.status) && event.detail.target.id.startsWith("deps-"))) {
+                event.detail.shouldSwap = true;
+                event.detail.isError = false;
+            }
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -2,16 +2,18 @@ import sys
 import os
 import subprocess
 import tempfile
+import pytest
 
 # Add the project root to the path so we can run the CLI
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 
+@pytest.mark.external
 def test_license_analysis_single_package():
     """Test license analysis for a single package"""
     # Run the CLI with license analysis for a common package
     result = subprocess.run([
-        sys.executable, "cli/main.py", "--check-licenses", "-sl", "requests"
+        sys.executable, "vulnthree.py", "--check-licenses", "-sl", "requests"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully
@@ -21,6 +23,7 @@ def test_license_analysis_single_package():
     print("✓ License analysis for single package test passed")
 
 
+@pytest.mark.external
 def test_license_analysis_requirements_file():
     """Test license analysis from requirements file"""
     # Create a temporary requirements file
@@ -32,7 +35,7 @@ def test_license_analysis_requirements_file():
     try:
         # Run the CLI with license analysis from requirements file
         result = subprocess.run([
-            sys.executable, "cli/main.py", "--check-licenses-file", requirements_file
+            sys.executable, "vulnthree.py", "--check-licenses-file", requirements_file
         ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
         
         # Check that the command executed successfully
@@ -49,7 +52,7 @@ def test_license_analysis_help():
     """Test that license analysis options appear in help"""
     # Run the CLI with help option
     result = subprocess.run([
-        sys.executable, "cli/main.py", "--help"
+        sys.executable, "vulnthree.py", "--help"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully

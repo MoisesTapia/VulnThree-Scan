@@ -1,297 +1,301 @@
+![VulnThree-Scan Logo](web/static/images/vulnthree_main.png)
 
 # 🔍 vulnthree
 
-`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID.
+`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID. It also includes a web interface with user authentication.
 
 ## 🚀 Installation
 
-### Option 1: Local Installation
+### Local Installation
 
-Clone the repository and make sure you are using Python 3.8+:
+For the complete web installation, use Python 3.11 (the Docker-tested version):
 
 ```bash
 git clone https://github.com/MoisesTapia/VulnThree-Scan.git
 cd VulnThree-Scan
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Option 2: Using Docker
-
-Build the Docker image:
+### Docker
 
 ```bash
-docker build -t vulnthree-scan .
-```
-
-Or pull the latest version from GitHub Container Registry (if available):
-
-```bash
-docker pull ghcr.io/moisestapia/vulnthree-scan:latest
-```
-
-## 🐳 Using with Docker
-
-### 🔒 Security Considerations
-
-The Docker image follows security best practices:
-- Runs as non-root user by default
-- Uses a minimal distroless base image
-- Implements strict file permissions
-- No shell or unnecessary tools in the runtime environment
-
-### 🔄 Getting the Image
-
-```bash
-# Build locally (from the project directory)
+# CLI
 docker build -t vulnthree-scan .
 
-# Or pull the latest stable version
-docker pull ghcr.io/moisestapia/vulnthree-scan:latest
+# Web interface
+docker build -f Dockerfile.web -t vulnthree-scan-web .
 ```
 
-### 📋 Basic Usage Examples
-
-#### Scan a Single Library
-```bash
-docker run --rm \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl flask==2.0.0
-```
-
-#### Scan a requirements.txt File
-```bash
-# Make sure requirements.txt is in the current directory
-docker run --rm \
-  -v $(pwd):/app \
-  vulnthree-scan -sr requirements.txt
-```
-
-#### Specify Custom Output Directory
-```bash
-mkdir -p ./results
-docker run --rm \
-  -v $(pwd)/results:/app/reports \
-  vulnthree-scan -sl django==3.2 -o json
-```
-
-### 🔑 Using Environment Variables
-
-#### Configure API Keys
-```bash
-docker run --rm \
-  -e NVD_API_KEY=your_nvd_key \
-  -e SNYK_API_KEY=your_snyk_key \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl requests==2.28.0
-```
-
-#### Use a .env File
-```bash
-echo "NVD_API_KEY=your_nvd_key" > .env
-echo "SNYK_API_KEY=your_snyk_key" >> .env
-
-docker run --rm \
-  --env-file .env \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl requests==2.28.0
-```
-
-### 🏷️ Available Tags
-
-- `latest` - Latest stable version (default)
-- `slim` - Smaller image with minimal dependencies
-- `dev` - Development version with additional tools
-
-### 🛠️ Advanced Usage
-
-#### Generate Dependency Diagram
-```bash
-docker run --rm \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl django==3.2 -d
-```
-
-#### Scan with Multiple Output Formats
-```bash
-docker run --rm \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl flask==2.0.0 -o json -o html
-```
-
-#### Use a Corporate Proxy
-```bash
-docker run --rm \
-  -e http_proxy=http://proxy.corp.com:8080 \
-  -e https_proxy=http://proxy.corp.com:8080 \
-  -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl requests==2.28.0
-```
-
-### 🔍 Troubleshooting
-
-#### Check Installed Version
-```bash
-docker run --rm vulnthree-scan --version
-```
-
-#### Check Dependencies
-```bash
-docker run --rm vulnthree-scan -dt django==3.2
-```
-
-#### Run in Debug Mode
-```bash
-docker run --rm -e DEBUG=1 vulnthree-scan -sl flask==2.0.0 -v
-```
-
-## 🧪 Complete Command Reference
-
-### 🔍 Scanning Commands
-
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-sl SCAN_LIB`, `--scan-lib SCAN_LIB` | Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sl flask==2.0 django==3.0` |
-| `-sr SCAN_REQ`, `--scan-req SCAN_REQ` | Scan a requirements.txt file using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py -sr requirements.txt` |
-| `--scan-resolved SCAN_RESOLVED` | Resolves dependencies and identifies vulnerabilities in each package using multiple vulnerability databases (OSV, NVD, Snyk) | `python3 vulnthree.py --scan-resolved flask==2.0` |
-
-### 🔐 API Integration
-
-VulnThree-Scan now integrates with multiple vulnerability databases:
-
-1. **OSV.dev** (default) - Open Source Vulnerabilities database
-2. **NVD** (National Vulnerability Database) - Requires API key in `.env` file
-3. **Snyk** - Requires API key in `.env` file
-
-To use NVD and Snyk integrations, add your API keys to the `.env` file:
+## ⚡ Quick Start
 
 ```bash
-NVD_API_KEY=your_nvd_api_key_here
-SNYK_API_KEY=your_snyk_api_key_here
+# Activate virtualenv
+source .venv/bin/activate
+
+# Scan a library
+python cli/main.py -sl flask==2.0.0
+
+# Scan from requirements.txt
+python cli/main.py -sr requirements.txt
+
+# Compare versions locally, or use --portal to call the web API
+python cli/main.py --compare-versions django==3.2 --target-versions 4.2 5.0
+python cli/main.py --compare-versions django==3.2 --recommend-versions
+
+# Show help
+python cli/main.py -h
 ```
 
-When API keys are provided, VulnThree-Scan will automatically query all three databases for comprehensive vulnerability coverage.
+Scans require exact versions (`name==version`). Requirements files accept
+comments and exact pins; ranges, markers, extras, URLs, pip options, duplicate
+packages and empty inputs are rejected before scanning. `-sr` and resolved
+dependency scans query OSV; `-sl` queries OSV, NVD and Snyk. A failed source
+marks the scan incomplete and the CLI exits nonzero; a successful response
+only describes the sources queried, not a guarantee of complete vulnerability
+coverage. Historical web scans without source coverage are shown as unverified.
+NVD results are candidates whose applicability to the requested version is not
+verified, and Snyk's public HTML integration cannot verify completeness. Scans
+using either are therefore partial until those integrations are improved.
 
-### 📚 Dependency Analysis Commands
+The CLI distribution targets Python 3.8+. Clean Docker installations and 28
+focused CLI/comparison tests passed on Python 3.8 through 3.15; this is not a
+full-suite certification. The web application is tested separately on Python
+3.11. Run the focused matrix with `sh scripts/test-python-matrix.sh` (Docker
+and access to PyPI are required). CI can use `--fail-on all|low|medium|high|critical`
+to exit with code 1 when findings meet the policy; the default `none` preserves
+the previous behavior. Unknown severities trigger `all` only. Incomplete scans
+or handled execution errors exit with code 2, regardless of the findings policy.
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-dt DEPENDENCY_TREE`, `--dependency-tree DEPENDENCY_TREE` | Displays declared dependencies of multiple libraries | `python3 vulnthree.py -dt flask==2.0 urllib3==1.23` |
-| `-rt RESOLVED_TREE`, `--resolved-tree RESOLVED_TREE` | Resolves and prints final dependencies of multiple libraries | `python3 vulnthree.py -rt flask==2.0 urllib3==1.23` |
-| `--scan-after-resolve` | After --resolved-tree, scan all resolved dependencies for vulnerabilities | `python3 vulnthree.py -rt flask==2.0 --scan-after-resolve` |
+`--junit-xml report.xml` writes one failed test per finding and a source-coverage
+test that errors when the scan is incomplete or unverified. Names include the
+package version and source, with suffixes for duplicates. Invalid XML characters
+are replaced with U+FFFD. Suite timestamps indicate report generation time;
+hostname `not-recorded` and durations of zero are placeholders, not measurements.
+The XML was validated against the public Apache Ant JUnit schema. GitLab CI can
+publish it with `artifacts:reports:junit`, and GitHub Actions can upload it as
+an artifact; AWS CodeBuild supports `JUNITXML` reports. These hosted consumers
+have not been tested here. Respect GitLab's report size and test-case limits.
 
-### 📋 License Analysis Commands
+Web and API report downloads are generated on demand in private temporary
+files and removed when the response closes; only metadata is retained in the
+database, until the associated scan is deleted. This does not clean up files
+created by older versions.
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `--check-licenses` | Analyalyze software licenses of dependencies for compliance | `python3 vulnthree.py --check-licenses -sl flask==2.0` |
-| `--check-licenses-file CHECK_LICENSES_FILE` | Analyze software licenses from a requirements file | `python3 vulnthree.py --check-licenses-file requirements.txt` |
-| `--check-licenses-pk CHECK_LICENSES_PK` | Analyze software licenses by fetching directly from PyPI (supports version specification) | `python3 vulnthree.py --check-licenses-pk flask==2.0.0` |
+Before committing, scan staged changes locally with
+`sh scripts/check-staged-secrets.sh` (requires Gitleaks). This is a preventive
+check, not proof that the repository or its history contains no secrets. The
+prepared CI workflow scans introduced commits without publishing tool output;
+it has no effect until Actions and required branch checks are enabled.
 
-### 📊 Visualization Commands
+### Tests
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-d`, `--diagram-three` | Generate a diagram with library and dependencies using multiple vulnerability databases | `python3 vulnthree.py -sl flask==2.0 -d` |
-| `-dv`, `--diagram-vuln-three` | Generate a diagram with library, dependencies and its vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -dv` |
+Run the default suite with no external network access:
 
-### 📄 Report Generation Commands
+```bash
+docker build -f Dockerfile.web -t vulnthree-test .
+docker run --rm --network none --entrypoint /app/venv/bin/python \
+  -v "$PWD:/workspace:ro" -w /workspace vulnthree-test \
+  -m pytest -p no:cacheprovider --strict-markers
+```
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-o`, `--output` | Enables report generation in JSON format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -o` |
-| `-cdx`, `--cyclonedx` | Generates report in CycloneDX format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -cdx` |
-| `-spdx`, `--spdx` | Generates report in SPDX format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -spdx` |
-| `-swid`, `--swid` | Generates report in SWID format with vulnerabilities from multiple databases | `python3 vulnthree.py -sl flask==2.0 -swid` |
-| `-oa`, `--output-all` | Generates all output formats | `python3 vulnthree.py -sl flask==2.0 -oa` |
+External tests are skipped by default. To run them intentionally, use
+`python -m pytest --run-external -m external` in an appropriately configured
+environment. Some contact providers, download packages or use local credentials;
+others check local Redis or Docker Compose. Some legacy diagnostics have outdated
+assumptions and are not release gates. The E2E tests use a local HTTP server and
+simulated provider responses, and check both complete and failed coverage.
 
-### 🤖 AI Analysis Commands
+The prepared test workflow covers the offline portal suite, focused CLI matrix,
+and Python correctness checks. Repository Actions remain disabled. Before
+enabling them, review the existing release workflows and configure required
+checks in branch protection; workflow definitions alone do not enforce them.
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-gpt`, `--check-gpt` | Analyze the results with ChatGPT | `python3 vulnthree.py -sl flask==2.0 --check-gpt` |
-| `-token GPT_TOKEN`, `--gpt-token GPT_TOKEN` | OpenAI API Token | `python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>` |
+Comparison prints JSON, exits with code 2 when coverage is incomplete, and
+queries OSV (and PyPI when recommending versions). For portal-side comparison,
+set `VULNTHREE_API_TOKEN` to an analyst/admin write token and add
+`--portal https://your-portal`; HTTP is allowed only for localhost. The portal
+executes the comparison but does not store it as a scan.
 
-### 🆘 Help Command
+## 🔐 API Keys (Optional)
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `-h`, `--help` | Show help message and exit | `python3 vulnthree.py -h` |
+Provide `NVD_API_KEY`, `SNYK_API_KEY` or `OPENAI_API_KEY` through your
+environment's secret manager when needed. Do not commit credentials or put
+them in command-line arguments. The CLI can also read a local `.env`, but its
+contents may remain in shell backups or repository history; prefer secure
+environment injection.
+
+- OSV.dev works without API key (default, always active)
+- NVD works without a key; local requests are limited to one every 6.1 seconds.
+- Snyk's public HTML results are unverified; its documented v1 pip API requires a token.
+
+The optional AWS Inspector worker imports active findings and coverage from one
+account and region every 24 hours. It requires a read-only IAM identity and
+explicit activation; see [Docker setup](docs/docker.md#aws-inspector-opcional).
+
+## 🧪 CLI Command Reference
+
+All commands are executed as `python cli/main.py [options]`.
+
+### Scanning
+
+| Flag | Description |
+|------|-------------|
+| `-sl`, `--scan-lib` | Scan one or more libraries (format: `name==version`) |
+| `-sr`, `--scan-req` | Scan a requirements.txt file |
+| `--scan` | Scan vulnerabilities in resolved dependencies (use with `-rt`) |
+
+### Dependency Analysis
+
+| Flag | Description |
+|------|-------------|
+| `-dt`, `--dependency-tree` | Show declared dependencies of libraries |
+| `-rt`, `--resolved-tree` | Resolve and show final pinned dependencies |
+
+Both commands require an exact `name==version`. They show the requested and
+effective root version and the artifact's source origin; `-rt` also shows
+the resolved packages' origins. A SHA-256 is shown only when pip reports one.
+Credentials, paths and query strings are omitted from origins. These values
+are not automatically retained as historical scan metadata. Use
+`--dependency-report FILE` with either command to save a JSON record; protect
+it because package names and source hosts can be sensitive. The file is
+overwritten if it already exists.
+
+Declared dependencies can include optional or environment-specific entries;
+the resolved output is a flat list for the current pip environment, not a
+graph of dependency edges or a lockfile. Resolution requires a virtual
+environment with pip supporting `--dry-run --report`. Package builds may execute
+untrusted code even during metadata preparation; use an appropriately isolated
+environment and trusted package sources.
+
+### Visualization
+
+| Flag | Description |
+|------|-------------|
+| `-d`, `--diagram-three` | Generate PNG dependency diagram (requires graphviz) |
+| `-dv`, `--diagram-vuln-three` | Generate interactive HTML diagram with vulnerabilities |
+
+### Report Formats
+
+| Flag | Description |
+|------|-------------|
+| `-o`, `--output` | Generate JSON report |
+| `-cdx`, `--cyclonedx` | Generate CycloneDX report |
+| `-spdx`, `--spdx` | Generate SPDX report |
+| `-swid`, `--swid` | Generate SWID XML report |
+| `-oa`, `--output-all` | Generate all formats at once |
+| `--junit-xml FILE`, `--sarif FILE` | Generate CI reports at explicit paths |
+
+### Version comparison and portal
+
+| Flag | Description |
+|------|-------------|
+| `--compare-versions NAME==VERSION` | Compare an installed version |
+| `--target-versions VERSION ...` | Analyze one to five explicit target versions |
+| `--recommend-versions` | Analyze up to five recent stable releases from PyPI |
+| `--portal URL` | Run the comparison through the portal API |
+| `--push URL` | Upload scan results and coverage to the portal |
+| `--api-token TOKEN` | Portal token; prefer `VULNTHREE_API_TOKEN` in the environment |
+| `--fail-on LEVEL` | Fail CI on the configured severity threshold |
+
+### License Analysis
+
+| Flag | Description |
+|------|-------------|
+| `--check-licenses` | Analyze licenses of installed packages |
+| `--check-licenses-file FILE` | Analyze licenses from a requirements file |
+| `--check-licenses-pk PKG [PKG ...]` | Analyze licenses fetching directly from PyPI |
+
+### AI Analysis
+
+| Flag | Description |
+|------|-------------|
+| `-gpt`, `--check-gpt` | Analyze results with ChatGPT |
+| `-token`, `--gpt-token` | Provide OpenAI API token (or use `.env`) |
 
 ## 📋 Usage Examples
 
-### Basic library scanning
+See [docs/examples.md](docs/examples.md) for a complete list of command combinations.
+
+### Basic scan
 ```bash
-python3 vulnthree.py -sl flask==2.0 django==3.0
+python cli/main.py -sl flask==2.0.0 django==3.2.0
 ```
 
-### Scan from requirements file
+### Scan + all report formats
 ```bash
-python3 vulnthree.py -sr requirements.txt
+python cli/main.py -sl flask==2.0.0 requests==2.25.0 -oa
 ```
 
-### Resolve dependencies and scan for vulnerabilities
+### Resolve dependency tree + scan vulnerabilities
 ```bash
-python3 vulnthree.py -rt flask==2.0 urllib3==1.23 --scan-after-resolve
+python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan
 ```
 
-### Generate all report formats
+### Resolve tree + scan + export all formats
 ```bash
-python3 vulnthree.py -sl flask==2.0 -oa
+python cli/main.py -rt flask==2.0.0 --scan -oa
 ```
 
-### Generate vulnerability diagram
+### Generate interactive vulnerability diagram
 ```bash
-python3 vulnthree.py -sl flask==2.0 -dv
+python cli/main.py -sl flask==2.0.0 django==3.2.0 -dv
 ```
 
-### Analyze vulnerabilities with ChatGPT
+### Generate dependency diagram (PNG)
 ```bash
-python3 vulnthree.py -sl flask==2.0 --check-gpt --gpt-token <YOUR_API_KEY>
+python cli/main.py -sl flask==2.0.0 -d
 ```
 
-### Check software licenses for compliance
+### Check licenses from PyPI
 ```bash
-python3 vulnthree.py --check-licenses -sl flask==2.0
+python cli/main.py --check-licenses-pk flask==2.0.0 requests
 ```
 
-### Check licenses from requirements file
+### Scan from requirements + vulnerability diagram
 ```bash
-python3 vulnthree.py --check-licenses-file requirements.txt
+python cli/main.py -sr requirements.txt -dv
 ```
 
-### Check licenses directly from PyPI
+### AI analysis with ChatGPT
 ```bash
-# Check latest version
-python3 vulnthree.py --check-licenses-pk flask
-
-# Check specific version
-python3 vulnthree.py --check-licenses-pk flask==2.0.0
+python cli/main.py -sl flask==2.0.0 -gpt
 ```
 
-### Use environment variable for API token
-Create a `.env` file with:
-```
-OPENAI_API_KEY=your_openai_token
-```
+## 🌐 Web Interface
 
-Then run:
-```bash
-python3 vulnthree.py -sl flask==2.0 --check-gpt
-```
+Start the current portal with Docker Compose as described in
+[docs/web-interface.md](docs/web-interface.md). Configure unique initial admin
+credentials before the first start. The legacy `web/app.py` is disabled.
 
-## ⚠️ Common errors
+Features:
+- User authentication (register/login)
+- Package scanning with multi-database results
+- Requirements.txt scanning
+- Responsive web UI
 
-- **Quota exceeded**:
-  ```
-  ⚠️ Your OpenAI quota is exceeded or inactive. Check: https://platform.openai.com/account/usage
-  ```
+See [docs/web-interface.md](docs/web-interface.md) for details.
 
-- **Rate limit exceeded**:
-  ```
-  ⚠️ Rate limit reached. Try again later or upgrade your plan.
-  ```
+## 🐳 Docker Usage
 
-> Visit [platform.openai.com/account/usage](https://platform.openai.com/account/usage) to check your API usage or billing limits.
+See [docs/docker.md](docs/docker.md) for Docker-specific instructions and examples.
+
+## 📖 Documentation
+
+| Document | Description |
+|----------|-------------|
+| [docs/examples.md](docs/examples.md) | All CLI command combinations |
+| [docs/docker.md](docs/docker.md) | Docker usage and deployment |
+| [docs/web-interface.md](docs/web-interface.md) | Web interface setup and API |
+| [docs/vulnerability-databases.md](docs/vulnerability-databases.md) | Database integrations (OSV, NVD, Snyk) |
+
+## ⚠️ Troubleshooting
+
+- `ModuleNotFoundError: No module named 'core'` → Make sure you run from the project root: `python cli/main.py`
+- `OpenAI quota exceeded` → Check [platform.openai.com/account/usage](https://platform.openai.com/account/usage)
+- `Database not initialized` → Apply migrations with `flask --app 'web:create_app()' db upgrade`
+- Graphviz not found for `-d` → Install with `brew install graphviz` (macOS) or `apt install graphviz` (Linux)
 
 ## 👨‍💻 Author
 

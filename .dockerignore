@@ -70,6 +70,14 @@ coverage.xml
 
 # IDE
 .idea/
+.kiro/
+
+# Virtual env
+.venv/
+
+# Tests and docs (not needed in image)
+test/
+docs/
 
 # OS generated files
 .DS_Store

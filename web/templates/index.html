@@ -1,0 +1,200 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VulnThree - Vulnerability Analysis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex flex-col">
+    <!-- Navigation -->
+    <nav class="bg-gray-800 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0 flex items-center">
+                        <i class="fas fa-shield-alt text-blue-500 text-2xl mr-2"></i>
+                        <span class="text-xl font-bold text-white">VulnThree</span>
+                    </div>
+                    <div class="hidden md:block">
+                        <div class="ml-10 flex items-baseline space-x-4">
+                            <a href="#vulnerability-scan" class="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium">Vulnerabilities</a>
+                            <a href="#license-analysis" class="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium">Licenses</a>
+                        </div>
+                    </div>
+                </div>
+                {% if current_user.is_authenticated %}
+                <div class="hidden md:block">
+                    <div class="ml-4 flex items-center md:ml-6">
+                        <span class="text-gray-300 mr-4">Welcome, {{ current_user.username }}</span>
+                        <a href="{{ url_for('logout') }}" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center">
+                            <i class="fas fa-sign-out-alt mr-2"></i> Logout
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
+                <div class="-mr-2 flex md:hidden">
+                    <button type="button" class="bg-gray-800 inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-700 focus:outline-none">
+                        <span class="sr-only">Open main menu</span>
+                        <i class="fas fa-bars"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-white mb-4">VulnThree - Vulnerability Analysis</h1>
+            <p class="text-xl text-gray-300 max-w-3xl mx-auto">Advanced tool to scan vulnerabilities in dependencies using OSV.dev, NVD, and Snyk</p>
+        </div>
+
+        <!-- Two-column layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Left Column: Forms -->
+            <div class="space-y-8">
+                <!-- Vulnerability Scanning Section -->
+                <div id="vulnerability-scan" class="bg-gray-800 rounded-lg shadow-lg p-6">
+                    <h2 class="text-2xl font-bold text-white mb-6 flex items-center">
+                        <i class="fas fa-bug text-red-500 mr-3"></i> Vulnerability Scanning
+                    </h2>
+                    
+                    <!-- Single Package Scan Form -->
+                    <div class="mb-8 bg-gray-700 rounded-lg p-6">
+                        <h3 class="text-xl font-semibold text-white mb-4">Scan Individual Package</h3>
+                        <form id="singleScanForm" class="space-y-4">
+                            <div>
+                                <label for="packageName" class="block text-sm font-medium text-gray-300 mb-1">Package Name</label>
+                                <input type="text" id="packageName" class="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g. django, requests, numpy">
+                            </div>
+                            <div>
+                                <label for="packageVersion" class="block text-sm font-medium text-gray-300 mb-1">Version (Optional)</label>
+                                <input type="text" id="packageVersion" class="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g. 3.2.0">
+                            </div>
+                            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition duration-300 flex items-center justify-center">
+                                <i class="fas fa-search mr-2"></i> Scan
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Requirements.txt Scan Form -->
+                    <div class="bg-gray-700 rounded-lg p-6">
+                        <h3 class="text-xl font-semibold text-white mb-4">Scan from requirements.txt</h3>
+                        <form id="requirementsScanForm" class="space-y-4">
+                            <div>
+                                <label for="requirementsContent" class="block text-sm font-medium text-gray-300 mb-1">Requirements.txt Content</label>
+                                <textarea id="requirementsContent" rows="5" class="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Paste your requirements.txt content here"></textarea>
+                            </div>
+                            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition duration-300 flex items-center justify-center">
+                                <i class="fas fa-search mr-2"></i> Scan
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- License Analysis Section -->
+                <div id="license-analysis" class="bg-gray-800 rounded-lg shadow-lg p-6">
+                    <h2 class="text-2xl font-bold text-white mb-6 flex items-center">
+                        <i class="fas fa-file-contract text-green-500 mr-3"></i> License Analysis
+                    </h2>
+                    
+                    <!-- Individual Package License Analysis Form -->
+                    <div class="mb-8 bg-gray-700 rounded-lg p-6">
+                        <h3 class="text-xl font-semibold text-white mb-4">Analyze Individual Package License</h3>
+                        <form id="singleLicenseForm" class="space-y-4">
+                            <div>
+                                <label for="licensePackageName" class="block text-sm font-medium text-gray-300 mb-1">Package Name</label>
+                                <input type="text" id="licensePackageName" class="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g. django, requests, numpy">
+                            </div>
+                            <div>
+                                <label for="licensePackageVersion" class="block text-sm font-medium text-gray-300 mb-1">Version (Optional)</label>
+                                <input type="text" id="licensePackageVersion" class="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g. 3.2.0">
+                            </div>
+                            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md transition duration-300 flex items-center justify-center">
+                                <i class="fas fa-search mr-2"></i> Analyze
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Requirements.txt License Analysis Form -->
+                    <div class="bg-gray-700 rounded-lg p-6">
+                        <h3 class="text-xl font-semibold text-white mb-4">Analyze Licenses from requirements.txt</h3>
+                        <form id="requirementsLicenseForm" class="space-y-4">
+                            <div>
+                                <label for="licenseRequirementsContent" class="block text-sm font-medium text-gray-300 mb-1">Requirements.txt Content</label>
+                                <textarea id="licenseRequirementsContent" rows="5" class="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Paste your requirements.txt content here"></textarea>
+                            </div>
+                            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md transition duration-300 flex items-center justify-center">
+                                <i class="fas fa-search mr-2"></i> Analyze
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Results -->
+            <div class="space-y-8">
+                <!-- Individual Scan Results -->
+                <div class="bg-gray-800 rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-semibold text-white mb-4">Individual Scan Results</h3>
+                    <div id="loadingIndicator" class="hidden text-center py-4">
+                        <div class="flex justify-center">
+                            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                        </div>
+                        <p class="mt-2 text-gray-300">Scanning vulnerabilities...</p>
+                    </div>
+                    <div id="singleScanResultContent" class="space-y-4 bg-gray-900 p-4 rounded-lg"></div>
+                </div>
+
+                <!-- Requirements.txt Scan Results -->
+                <div class="bg-gray-800 rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-semibold text-white mb-4">Requirements.txt Scan Results</h3>
+                    <div id="requirementsResultContent" class="space-y-4"></div>
+                </div>
+
+                <!-- Individual License Analysis Results -->
+                <div class="bg-gray-800 rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-semibold text-white mb-4">Individual License Analysis Results</h3>
+                    <div id="loadingIndicator" class="hidden text-center py-4">
+                        <div class="flex justify-center">
+                            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-green-500"></div>
+                        </div>
+                        <p class="mt-2 text-gray-300">Analyzing licenses...</p>
+                    </div>
+                    <div id="singleLicenseResultContent" class="space-y-4"></div>
+                </div>
+
+                <!-- Requirements.txt License Analysis Results -->
+                <div class="bg-gray-800 rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-semibold text-white mb-4">Requirements.txt License Analysis Results</h3>
+                    <div id="requirementsLicenseResultContent" class="space-y-4"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Clear Results Button -->
+        <div class="mt-10 text-center">
+            <button id="clearResults" class="bg-gray-700 hover:bg-gray-600 text-white font-medium py-2 px-6 rounded-md transition duration-300 flex items-center justify-center mx-auto">
+                <i class="fas fa-times-circle mr-2"></i> Clear Results
+            </button>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 border-t border-gray-700 py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center text-gray-400">
+                <p class="mb-2">&copy; 2023 VulnThree - Vulnerability Analysis Tool</p>
+                <p>Developed with <i class="fas fa-heart text-red-500"></i> for the security community</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/vulnerability-scanner.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/license-analyzer.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/index.js') }}"></script>
+</body>
+</html>

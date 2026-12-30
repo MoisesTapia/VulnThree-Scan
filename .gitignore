@@ -17,6 +17,9 @@ env/
 # VS Code
 .vscode/
 
+# Kiro
+.kiro/
+
 # Python packaging
 build/
 dist/
@@ -39,6 +42,7 @@ resolved.json
 
 # dotenv config
 .env.*
+!.env.example
 
 # pytest cache
 .pytest_cache/
@@ -52,5 +56,16 @@ resolved.json
 # Output files
 output/
 
-# Documentation
-docs/
+# Cache
+.cache/
+
+# Coverage
+.coverage
+htmlcov/
+
+# db
+users.db
+instance/
+
+# Large image assets
+web/static/images/vulntree_logo.png

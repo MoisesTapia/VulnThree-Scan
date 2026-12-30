@@ -1,10 +1,10 @@
 # multi_db_formatter.py
 
-# Esta función se mantiene para compatibilidad pero ya no se usa en la CLI
-# Se ha reemplazado por mostrar_resultados_detallados que usa la tabla existente
+# This function is maintained for compatibility but is no longer used in the CLI
+# It has been replaced by mostrar_resultados_detallados which uses the existing table
 def _mostrar_resultados_detallados_legacy(results):
-    """Muestra los resultados detallados del escaneo con múltiples bases de datos."""
-    print("\n=== Resultados detallados del escaneo ===")
+    """Displays detailed results of the scan with multiple databases."""
+    print("\n=== Detailed scan results ===")
     
     for lib, data in results.items():
         version = data.get("version", "unknown")
@@ -12,7 +12,7 @@ def _mostrar_resultados_detallados_legacy(results):
         
         sources = data.get("sources", {})
         for source, source_data in sources.items():
-            print(f"\n  {source.upper()} ({len(source_data.get('vulnerabilities', []))} vulnerabilidades):")
+            print(f"\n  {source.upper()} ({len(source_data.get('vulnerabilities', []))} vulnerabilities):")
             
             if "error" in source_data:
                 print(f"    ❌ Error: {source_data['error']}")
@@ -34,8 +34,8 @@ def _mostrar_resultados_detallados_legacy(results):
                 print()
 
 def mostrar_resumen_breve(results):
-    """Muestra un resumen breve del escaneo con múltiples bases de datos."""
-    print("\n=== Resumen del escaneo ===")
+    """Displays a brief summary of the scan with multiple databases."""
+    print("\n=== Scan Summary ===")
     
     for lib, data in results.items():
         version = data.get("version", "unknown")
@@ -51,34 +51,11 @@ def mostrar_resumen_breve(results):
         
         print(f"\n🛡️  {lib}=={version}:")
         for source, count in vuln_counts.items():
-            print(f"  {source.upper()}: {count} vulnerabilidades")
+            print(f"  {source.upper()}: {count} vulnerabilities")
 
 def mostrar_resultados_detallados(results):
-    """Muestra los resultados detallados del escaneo con múltiples bases de datos en formato de tabla."""
+    """Displays detailed results of the scan with multiple databases in table format."""
+    from .scan_contract import flatten_results
     from .utils import mostrar_tabla_resultados
-    
-    # Crear un diccionario compatible con la función existente
-    formatted_results = {}
-    
-    for lib, data in results.items():
-        version = data.get("version", "unknown")
-        sources = data.get("sources", {})
-        
-        # Combinar vulnerabilidades de todas las fuentes
-        all_vulns = []
-        for source, source_data in sources.items():
-            if "error" not in source_data:
-                vulns = source_data.get('vulnerabilities', [])
-                # Añadir información de la fuente a cada vulnerabilidad
-                for vuln in vulns:
-                    vuln_copy = vuln.copy()
-                    vuln_copy['source'] = source.upper()
-                    all_vulns.append(vuln_copy)
-        
-        formatted_results[lib] = {
-            "version": version,
-            "vulnerabilities": all_vulns
-        }
-    
-    # Mostrar resultados usando la función existente
-    mostrar_tabla_resultados(formatted_results)
+
+    mostrar_tabla_resultados(flatten_results(results))

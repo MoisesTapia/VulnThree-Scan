@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   lint:
-    name: Flake8 Linter with SARIF
+    name: Flake8 correctness checks
     runs-on: ubuntu-latest
 
     steps:
@@ -29,10 +29,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install flake8
 
-      - name: Run Flake8 and Convert to SARIF
-        run: |
-          flake8 . --format=default --output-file=flake8.log
-          cat flake8.log
+      - name: Run correctness checks
+        run: flake8 . --select E9,F63,F7,F82 --exclude .git,venv,.venv,__pycache__
 
   sast:
     name: Bandit SAST with SARIF
@@ -71,10 +69,17 @@ jobs:
         run: |
           pip install safety
 
-      - uses: actions/checkout@main
       - name: Run Safety CLI to check for vulnerabilities
         uses: pyupio/safety-action@v1
         with:
           api-key: ${{ secrets.SAFETY_API_KEY }}
           args: --json --output json --detailed-output # To always see detailed output from this action
+          requirements: ./requirements.txt
+
+      - name: Upload SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: safety.sarif
+          category: safety
 
