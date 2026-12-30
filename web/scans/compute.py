@@ -12,7 +12,7 @@ def main():
     if request["scan_type"] == "single":
         from core.vulnerability_scanner import scan_multiple_libraries
         results = scan_multiple_libraries([request["packages_input"]])
-    elif request["scan_type"] in ("requirements", "lambda_layer"):
+    elif request["scan_type"] in ("requirements", "lambda_layer", "sbom"):
         from core.scanner import scan_requirements_content
         results = scan_requirements_content(request["packages_input"])
     else:

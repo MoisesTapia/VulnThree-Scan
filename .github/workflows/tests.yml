@@ -23,7 +23,7 @@ jobs:
           vulnthree-test -m pytest -p no:cacheprovider --strict-markers
 
   cli-matrix:
-    name: CLI (Python ${{ matrix.python }})
+    name: CLI and core (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -32,16 +32,8 @@ jobs:
     container: python:${{ matrix.python }}-slim
     steps:
       - uses: actions/checkout@v4
-      - name: Install CLI and test dependencies
-        run: |
-          python -m pip install --only-binary=:all: . pytest
-      - name: Check installed CLI and report generator
-        run: |
-          cd /tmp
-          vulnthree --help >/dev/null
-          python -c "from core.junit_generator import generate_junit_report; from xml.etree import ElementTree as E; E.fromstring(generate_junit_report(dict(status='completed', coverage=[dict(status='success')], results=[])))"
-      - name: Run focused CLI tests
-        run: python -W default -m pytest --strict-markers test/unit/test_cli.py test/unit/test_version_comparison.py
+      - name: Build wheel and run CLI and core tests
+        run: sh scripts/test-python-current.sh
 
   lint:
     name: Python correctness checks

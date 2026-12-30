@@ -7,6 +7,7 @@ We currently maintain and support the following version(s):
 | Version | Supported |
 |---------|-----------|
 | 0.1.x   | ✅ Yes     |
+| 1.0.x   | Planned; not yet released |
 
 ## 📢 Reporting a Vulnerability
 

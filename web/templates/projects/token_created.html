@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}API key — VulnThree{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto rounded bg-gray-800 p-6 space-y-4">
+    <h1 class="text-xl font-semibold">API key for {{ project.name }}</h1>
+    <p>Copy this key now; it will not be shown again.</p>
+    <code class="block bg-gray-900 rounded p-3 break-all">{{ token }}</code>
+    <p class="text-gray-400">Set VULNTHREE_API_TOKEN in your environment and use --push with the portal URL.</p>
+    <a class="text-blue-300" href="{{ url_for('projects.detail', project_id=project.id) }}">Back to project</a>
+</div>
+{% endblock %}

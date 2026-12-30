@@ -4,6 +4,32 @@
 
 `vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID. It also includes a web interface with user authentication.
 
+For the proposed, not yet deployed WAF integration, see the
+[BunkerWeb evaluation](docs/bunkerweb.md).
+Project-scoped CycloneDX and SPDX import is documented in the
+[web interface guide](docs/web-interface.md#inventarios-sbom-por-proyecto).
+
+## Product roadmap
+
+The planned major versions add ecosystems cumulatively. Future entries are a
+roadmap, not implemented support or a release commitment:
+
+| Version | Ecosystem | Intended package managers |
+|---|---|---|
+| 1.0.0 | Python | pip / PyPI |
+| 2.0.0 | PHP | Composer |
+| 3.0.0 | JavaScript / TypeScript | npm, Yarn, pnpm, Bun |
+| 4.0.0 | Java / JVM | Maven, Gradle |
+| 5.0.0 | .NET | NuGet |
+
+Version 1.0 supports pinned Python requirements and Python components in the
+documented CycloneDX and SPDX formats. It does not natively parse every Python
+lockfile or analyze components from other ecosystems. Poetry, uv, Go Modules,
+Cargo, RubyGems/Bundler, Swift Package Manager, CocoaPods, Pub, Conan and
+vcpkg are candidates for later evaluation, with no scheduled release.
+The local 1.0.0 candidate and its outstanding release checks are described in
+[CHANGELOG.md](CHANGELOG.md); it has not been published.
+
 ## 🚀 Installation
 
 ### Local Installation
@@ -59,11 +85,12 @@ NVD results are candidates whose applicability to the requested version is not
 verified, and Snyk's public HTML integration cannot verify completeness. Scans
 using either are therefore partial until those integrations are improved.
 
-The CLI distribution targets Python 3.8+. Clean Docker installations and 28
-focused CLI/comparison tests passed on Python 3.8 through 3.15; this is not a
-full-suite certification. The web application is tested separately on Python
-3.11. Run the focused matrix with `sh scripts/test-python-matrix.sh` (Docker
-and access to PyPI are required). CI can use `--fail-on all|low|medium|high|critical`
+The CLI distribution targets Python 3.8+. On each Docker image from Python
+3.8 through 3.15, 75 focused CLI/core tests passed and an installed wheel
+successfully produced JUnit and SARIF reports for a simulated scan; this is
+not a full-suite certification. The web application is tested separately on
+Python 3.11. Run the focused matrix with `sh scripts/test-python-matrix.sh`
+(Docker and access to PyPI are required). CI can use `--fail-on all|low|medium|high|critical`
 to exit with code 1 when findings meet the policy; the default `none` preserves
 the previous behavior. Unknown severities trigger `all` only. Incomplete scans
 or handled execution errors exit with code 2, regardless of the findings policy.
@@ -130,9 +157,22 @@ environment injection.
 - NVD works without a key; local requests are limited to one every 6.1 seconds.
 - Snyk's public HTML results are unverified; its documented v1 pip API requires a token.
 
-The optional AWS Inspector worker imports active findings and coverage from one
-account and region every 24 hours. It requires a read-only IAM identity and
-explicit activation; see [Docker setup](docs/docker.md#aws-inspector-opcional).
+The optional AWS Inspector worker imports active findings and coverage every
+24 hours for configured AWS accounts with explicitly granted project resources.
+It assumes a read-only IAM role for each account and requires explicit activation.
+
+Portal users create projects and manage project-scoped API keys from **Projects**.
+Set `VULNTHREE_API_TOKEN` to a project's write key and use
+`python cli/main.py -sr requirements.txt --push https://your-portal` to import
+results into that project. Members see only their projects; platform administrators
+do not automatically see their scans. Legacy scans remain visible only to their
+original owner in the web interface.
+
+The project migration irreversibly deletes existing API keys. Back up the
+database and arrange key replacement before upgrading. Existing `viewer` users
+become workspace owners; legacy scans remain unassigned, and assigning them to
+projects is not yet available. Downgrading does not recover deleted keys and
+removes project associations.
 
 ## 🧪 CLI Command Reference
 
@@ -160,14 +200,18 @@ Credentials, paths and query strings are omitted from origins. These values
 are not automatically retained as historical scan metadata. Use
 `--dependency-report FILE` with either command to save a JSON record; protect
 it because package names and source hosts can be sensitive. The file is
-overwritten if it already exists.
+overwritten if it already exists. In a resolved report, each artifact includes
+the names of its declared dependencies as reported by pip. These names can
+include inactive conditions or extras and do not establish resolved edges.
 
 Declared dependencies can include optional or environment-specific entries;
 the resolved output is a flat list for the current pip environment, not a
 graph of dependency edges or a lockfile. Resolution requires a virtual
 environment with pip supporting `--dry-run --report`. Package builds may execute
-untrusted code even during metadata preparation; use an appropriately isolated
-environment and trusted package sources.
+untrusted code even during metadata preparation. The CLI refuses these
+operations unless `--allow-unsafe-build` is explicitly supplied; use only
+trusted sources in an isolated environment. This flag also applies to `-sl -d`.
+The web portal instead reads PyPI release metadata without running pip.
 
 ### Visualization
 
@@ -230,12 +274,12 @@ python cli/main.py -sl flask==2.0.0 requests==2.25.0 -oa
 
 ### Resolve dependency tree + scan vulnerabilities
 ```bash
-python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan
+python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan --allow-unsafe-build
 ```
 
 ### Resolve tree + scan + export all formats
 ```bash
-python cli/main.py -rt flask==2.0.0 --scan -oa
+python cli/main.py -rt flask==2.0.0 --scan -oa --allow-unsafe-build
 ```
 
 ### Generate interactive vulnerability diagram
@@ -245,7 +289,7 @@ python cli/main.py -sl flask==2.0.0 django==3.2.0 -dv
 
 ### Generate dependency diagram (PNG)
 ```bash
-python cli/main.py -sl flask==2.0.0 -d
+python cli/main.py -sl flask==2.0.0 -d --allow-unsafe-build
 ```
 
 ### Check licenses from PyPI
@@ -300,6 +344,11 @@ See [docs/docker.md](docs/docker.md) for Docker-specific instructions and exampl
 ## 👨‍💻 Author
 
 Created by `cl0wnr3v` 🐍✨
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for
+copyright attribution.
 
 ---
 Contributions and PRs are welcome!

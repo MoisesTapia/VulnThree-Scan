@@ -6,11 +6,13 @@ import tempfile
 from flask import request, jsonify, abort, render_template, current_app
 from flask_login import login_required, current_user
 from sqlalchemy import desc, func
+from sqlalchemy.orm import selectinload
 
 from web.scans import scans_bp
 from web.extensions import db
 from web.models.scan import Scan, ScanResult
-from web.auth.decorators import role_required
+from web.auth.decorators import ROLE_HIERARCHY, role_required
+from web.projects.access import project_membership, scan_write_access
 from web.scans.tasks import execute_single_scan, execute_requirements_scan
 from web.scans.jobs import QueueUnavailable, enqueue_scan, request_cancel
 from web.security import (
@@ -33,13 +35,51 @@ def _bad_scan_input(message: str):
     return jsonify({"error": message}), 400
 
 
+def _scan_project(project_id):
+    from uuid import UUID
+
+    if not isinstance(project_id, str):
+        raise ValueError("Select a project.")
+    try:
+        project_id = str(UUID(project_id))
+    except ValueError as exc:
+        raise ValueError("Select a valid project.") from exc
+    project_membership(current_user.id, project_id, "analyst")
+    return project_id
+
+
+def _can_manage_scan(scan):
+    from web.models.project import ProjectMembership
+
+    if ROLE_HIERARCHY.get(current_user.role, 0) < ROLE_HIERARCHY["analyst"]:
+        return False
+    if scan.project_id is None:
+        return scan.user_id == current_user.id
+    return ProjectMembership.query.filter_by(
+        project_id=scan.project_id, user_id=current_user.id
+    ).filter(ProjectMembership.role.in_(("owner", "analyst"))).first() is not None
+
+
+def _scan_result(scan):
+    return render_template("partials/scan_result.html", scan=scan, error=None,
+                           can_cancel=_can_manage_scan(scan))
+
+
+def _list_page(items, parameter, per_page=20):
+    page = request.args.get(parameter, 1, type=int)
+    pages = max(1, (len(items) + per_page - 1) // per_page)
+    if page is None or page < 1 or page > pages:
+        abort(404)
+    return items[(page - 1) * per_page:page * per_page], page, pages
+
+
 def _enqueue_web_scan(scan):
     try:
         enqueue_scan(scan)
     except QueueUnavailable as exc:
         db.session.rollback()
         return render_template("partials/scan_result.html", error=str(exc)), 503
-    return render_template("partials/scan_result.html", scan=scan, error=None)
+    return _scan_result(scan)
 
 
 @scans_bp.route("/single", methods=["POST"])
@@ -53,6 +93,10 @@ def scan_single():
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not data.get("package"):
         return _bad_scan_input("Package name is required.")
+    try:
+        project_id = _scan_project(data.get("project_id"))
+    except ValueError as exc:
+        return _bad_scan_input(str(exc))
 
     raw_package = data["package"]
     raw_version = data.get("version") or ""
@@ -85,6 +129,7 @@ def scan_single():
 
     scan = Scan(
         user_id=current_user.id,
+        project_id=project_id,
         scan_type="single",
         packages_input=packages_input,
         source="web",
@@ -97,17 +142,18 @@ def scan_single():
 
     try:
         execute_single_scan(scan, package_name, package_version)
-    except Exception as e:
-        audit_log("scan_single", f"scan_id={scan.id} error={str(e)}", success=False)
+    except Exception:
+        current_app.logger.exception("Scan %s failed", scan.id)
+        audit_log("scan_single", f"scan_id={scan.id} execution failed", success=False)
         if request.headers.get("HX-Request"):
-            return render_template("partials/scan_result.html", error=f"Scan failed: {str(e)}"), 500
+            return render_template("partials/scan_result.html", error="Scan execution failed."), 500
         return jsonify({
-            "error": f"Scan failed: {str(e)}",
+            "error": "Scan execution failed.",
             "scan_id": scan.id,
         }), 500
 
     if request.headers.get("HX-Request"):
-        return render_template("partials/scan_result.html", scan=scan, error=None)
+        return _scan_result(scan)
 
     return jsonify(_serialize_scan(scan)), 201
 
@@ -125,6 +171,10 @@ def scan_requirements():
         if request.headers.get("HX-Request"):
             return render_template("partials/scan_result.html", error="Requirements content is required."), 400
         return jsonify({"error": "Requirements content is required."}), 400
+    try:
+        project_id = _scan_project(data.get("project_id"))
+    except ValueError as exc:
+        return _bad_scan_input(str(exc))
 
     # Input validation (OWASP A06)
     requirements_content, validation_err = validate_requirements_content(data["requirements"])
@@ -137,6 +187,7 @@ def scan_requirements():
 
     scan = Scan(
         user_id=current_user.id,
+        project_id=project_id,
         scan_type="requirements",
         packages_input=requirements_content,
         source="web",
@@ -149,16 +200,17 @@ def scan_requirements():
 
     try:
         execute_requirements_scan(scan, requirements_content)
-    except Exception as e:
+    except Exception:
+        current_app.logger.exception("Scan %s failed", scan.id)
         if request.headers.get("HX-Request"):
-            return render_template("partials/scan_result.html", error=f"Scan failed: {str(e)}"), 500
+            return render_template("partials/scan_result.html", error="Scan execution failed."), 500
         return jsonify({
-            "error": f"Scan failed: {str(e)}",
+            "error": "Scan execution failed.",
             "scan_id": scan.id,
         }), 500
 
     if request.headers.get("HX-Request"):
-        return render_template("partials/scan_result.html", scan=scan, error=None)
+        return _scan_result(scan)
 
     return jsonify(_serialize_scan(scan)), 201
 
@@ -177,6 +229,10 @@ def scan_lambda_layer():
     Accepts multipart form with 'file' field containing the ZIP.
     """
     from web.scans.lambda_layer import extract_requirements_from_layer
+    try:
+        project_id = _scan_project(request.form.get("project_id"))
+    except ValueError as exc:
+        return _bad_scan_input(str(exc))
 
     uploaded = request.files.get("file")
 
@@ -210,6 +266,7 @@ def scan_lambda_layer():
 
         scan = Scan(
             user_id=current_user.id,
+            project_id=project_id,
             scan_type="lambda_layer",
             packages_input=requirements_content,
             source="web",
@@ -222,13 +279,14 @@ def scan_lambda_layer():
 
         try:
             execute_requirements_scan(scan, requirements_content)
-        except Exception as e:
+        except Exception:
+            current_app.logger.exception("Scan %s failed", scan.id)
             if request.headers.get("HX-Request"):
-                return render_template("partials/scan_result.html", error=f"Scan failed: {str(e)}"), 500
-            return jsonify({"error": f"Scan failed: {str(e)}", "scan_id": scan.id}), 500
+                return render_template("partials/scan_result.html", error="Scan execution failed."), 500
+            return jsonify({"error": "Scan execution failed.", "scan_id": scan.id}), 500
 
         if request.headers.get("HX-Request"):
-            return render_template("partials/scan_result.html", scan=scan, error=None)
+            return _scan_result(scan)
 
         return jsonify(_serialize_scan(scan)), 201
 
@@ -245,7 +303,7 @@ def scan_lambda_layer():
 @login_required
 def scan_status(scan_id):
     scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
-    return render_template("partials/scan_result.html", scan=scan, error=None)
+    return _scan_result(scan)
 
 
 @scans_bp.route("/<int:scan_id>/cancel", methods=["POST"])
@@ -253,29 +311,35 @@ def scan_status(scan_id):
 @role_required("analyst")
 def cancel_scan(scan_id):
     scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    scan_write_access(current_user.id, scan)
     if not request_cancel(scan):
         db.session.rollback()
         return render_template("partials/scan_result.html", error="Scan is not an active asynchronous job."), 409
-    return render_template("partials/scan_result.html", scan=scan, error=None)
+    audit_log("scan_cancel_requested", f"scan_id={scan.id}")
+    return _scan_result(scan)
 
 
-@scans_bp.route("/dependencies/<package_name>", methods=["GET"])
+@scans_bp.route("/dependencies/<package_name>", methods=["POST"])
 @login_required
-@role_required("viewer")
+@role_required("analyst")
 def get_dependencies(package_name: str):
     """Get the dependency list for a package.
 
     Query params:
         version: exact package version
     """
-    from dataclasses import asdict
-    from core.dependencies import declared_dependency_names, resolve_dependencies
+    from core.dependencies import declared_dependency_names, fetch_pypi_declared_dependencies
 
+    scan_id = request.args.get("scan_id", type=int)
+    if scan_id is None:
+        return jsonify({"error": "A scan ID is required."}), 400
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    scan_write_access(current_user.id, scan)
     version = request.args.get("version", "").strip()
     try:
         if not version:
             raise ValueError("An exact package version is required.")
-        result = resolve_dependencies(f"{package_name}=={version}", include_transitive=False)
+        result = fetch_pypi_declared_dependencies(f"{package_name}=={version}")
         deps = declared_dependency_names(result)
     except (ValueError, RuntimeError) as exc:
         status = 400 if isinstance(exc, ValueError) else 502
@@ -290,7 +354,10 @@ def get_dependencies(package_name: str):
     return jsonify({"package": package_name, "version": version, "dependencies": deps,
                     "resolution": {"requested_name": result.requested_name,
                                    "requested_version": result.requested_version,
-                                   "artifact": asdict(result.root)}}), 200
+                                   "artifact": None,
+                                   "metadata": {"name": result.name, "version": result.version,
+                                                "source": result.source,
+                                                "requirements_available": result.requirements_available}}}), 200
 
 
 # ---------------------------------------------------------------------------
@@ -303,13 +370,29 @@ def get_dependencies(package_name: str):
 @role_required("viewer")
 def scan_history():
     """Return paginated scan history (25 per page), sorted by date descending."""
-    page = request.args.get("page", 1, type=int)
-    per_page = 25
+    from uuid import UUID
+    from web.models.project import ProjectMembership
 
-    pagination = (
-        Scan.visible_to(current_user)
-        .order_by(desc(Scan.created_at))
-        .paginate(page=page, per_page=per_page, error_out=False)
+    page = request.args.get("page", 1, type=int)
+    filter_project = request.args.get("filter_project", "").strip()
+    filter_status = request.args.get("filter_status", "").strip()
+    query = Scan.visible_to(current_user).options(selectinload(Scan.project))
+    if filter_project == "legacy":
+        query = query.filter(Scan.project_id.is_(None))
+    elif filter_project:
+        try:
+            filter_project = str(UUID(filter_project))
+        except ValueError:
+            abort(400)
+        project_membership(current_user.id, filter_project)
+        query = query.filter_by(project_id=filter_project)
+    if filter_status:
+        if filter_status not in ("pending", "running", "completed", "partial", "failed", "cancelled"):
+            abort(400)
+        query = query.filter_by(status=filter_status)
+
+    pagination = query.order_by(desc(Scan.created_at), desc(Scan.id)).paginate(
+        page=page, per_page=25, error_out=False
     )
 
     # Support JSON for API consumers
@@ -324,10 +407,27 @@ def scan_history():
             "has_prev": pagination.has_prev,
         }), 200
 
+    memberships = (ProjectMembership.query.filter_by(user_id=current_user.id)
+                   .options(selectinload(ProjectMembership.project)).all())
+    scan_projects = [member for member in memberships if member.role in ("owner", "analyst")] \
+        if ROLE_HIERARCHY.get(current_user.role, 0) >= ROLE_HIERARCHY["analyst"] else []
+    selected_project = request.args.get("project_id")
+    if selected_project:
+        if current_user.role not in ("workspace_owner", "admin", "analyst"):
+            abort(403)
+        try:
+            selected_project = _scan_project(selected_project)
+        except ValueError:
+            abort(400)
     return render_template(
         "scans/history.html",
         scans=pagination.items,
         pagination=pagination,
+        scan_projects=scan_projects,
+        memberships=memberships,
+        selected_project=selected_project,
+        filter_project=filter_project,
+        filter_status=filter_status,
     )
 
 
@@ -344,7 +444,24 @@ def scan_detail(scan_id: int):
     from packaging.utils import canonicalize_name
 
     scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
-    results = ScanResult.query.filter_by(scan_id=scan.id).all()
+    query = ScanResult.query.filter_by(scan_id=scan.id)
+    wants_json = request.accept_mimetypes.best == "application/json"
+    pagination = None
+    counts = {}
+    if wants_json:
+        results = query.order_by(ScanResult.id).all()
+    else:
+        pagination = query.order_by(func.lower(ScanResult.package_name), ScanResult.package_version,
+                                    ScanResult.id).paginate(
+            page=request.args.get("page", 1, type=int), per_page=20,
+        )
+        results = pagination.items
+        grouped = (db.session.query(ScanResult.package_name, ScanResult.package_version, func.count(ScanResult.id))
+                   .filter_by(scan_id=scan.id)
+                   .group_by(ScanResult.package_name, ScanResult.package_version).all())
+        for name, version, count in grouped:
+            key = (canonicalize_name(name), version)
+            counts[key] = counts.get(key, 0) + count
 
     # Group results by package
     packages: dict = {}
@@ -355,11 +472,13 @@ def scan_detail(scan_id: int):
         if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
             continue
         key = (canonicalize_name(name), version)
-        packages.setdefault(key, {
-            "package_name": name,
-            "package_version": version,
-            "vulnerabilities": [],
-        })
+        if wants_json or key not in counts:
+            packages.setdefault(key, {
+                "package_name": name,
+                "package_version": version,
+                "vulnerabilities": [],
+                "total": 0,
+            })
     for r in results:
         key = (canonicalize_name(r.package_name), r.package_version)
         if key not in packages:
@@ -367,11 +486,12 @@ def scan_detail(scan_id: int):
                 "package_name": r.package_name,
                 "package_version": r.package_version,
                 "vulnerabilities": [],
+                "total": counts.get(key, 0),
             }
         packages[key]["vulnerabilities"].append(r)
 
     # Support JSON for API consumers
-    if request.accept_mimetypes.best == "application/json":
+    if wants_json:
         json_packages = []
         for pkg in packages.values():
             json_packages.append({
@@ -384,10 +504,23 @@ def scan_detail(scan_id: int):
             "packages": json_packages,
         }), 200
 
+    empty_packages = [pkg for pkg in packages.values() if not pkg["vulnerabilities"]]
+    empty_total = len(empty_packages)
+    empty_packages, empty_page, empty_pages = _list_page(empty_packages, "empty_page")
+    coverage, coverage_page, coverage_pages = _list_page(scan.coverage or [], "coverage_page")
     return render_template(
         "scans/detail.html",
         scan=scan,
-        packages=list(packages.values()),
+        packages=[pkg for pkg in packages.values() if pkg["vulnerabilities"]],
+        empty_packages=empty_packages,
+        empty_total=empty_total,
+        empty_page=empty_page,
+        empty_pages=empty_pages,
+        coverage=coverage,
+        coverage_page=coverage_page,
+        coverage_pages=coverage_pages,
+        can_resolve=_can_manage_scan(scan),
+        pagination=pagination,
     )
 
 
@@ -434,9 +567,41 @@ def compare_package_versions():
 @login_required
 @role_required("viewer")
 def scan_compare(scan_id: int):
-    """Disable historical comparison until scans have project identities."""
-    Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
-    return jsonify({"error": "Historical scan comparison is unavailable until project identities are supported."}), 409
+    """Compare with the nearest prior scan of the same project and package scope."""
+    from sqlalchemy import and_, or_
+    from web.scans.historical import compare_scans, scan_scope
+
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    scope = scan_scope(scan)
+    comparison = None
+    previous = None
+    error = None
+    if not scan.project_id or not scan.created_at or scope is None:
+        error = "This scan has no verified project and package scope available for comparison."
+    else:
+        candidates = (Scan.visible_to(current_user).filter(
+            Scan.project_id == scan.project_id,
+            or_(Scan.created_at < scan.created_at,
+                and_(Scan.created_at == scan.created_at, Scan.id < scan.id)),
+        ).order_by(Scan.created_at.desc(), Scan.id.desc()).yield_per(50))
+        for candidate in candidates:
+            candidate_scope = scan_scope(candidate)
+            if candidate_scope is None:
+                continue
+            comparison = compare_scans(candidate, scan, candidate_scope, scope)
+            if comparison is not None:
+                previous = candidate
+                break
+        if previous is None:
+            error = "No earlier scan with the same package and source scope was found in this project."
+
+    if request.accept_mimetypes.best == "application/json":
+        if error:
+            return jsonify({"error": error}), 409
+        return jsonify({"previous_scan_id": previous.id, "current_scan_id": scan.id, **comparison})
+    rows, page, pages = _list_page(comparison["rows"] if comparison else [], "page")
+    return render_template("scans/compare.html", scan=scan, previous=previous, comparison=comparison,
+                           error=error, rows=rows, page=page, pages=pages), 409 if error else 200
 
 
 # ---------------------------------------------------------------------------
@@ -448,6 +613,7 @@ def _serialize_scan(scan: Scan) -> dict:
     """Full scan serialization."""
     return {
         "id": scan.id,
+        "project_id": scan.project_id,
         "user_id": scan.user_id,
         "scan_type": scan.scan_type,
         "packages_input": scan.packages_input,
@@ -470,6 +636,7 @@ def _serialize_scan_summary(scan: Scan) -> dict:
     """Lightweight scan serialization for history lists."""
     return {
         "id": scan.id,
+        "project_id": scan.project_id,
         "scan_type": scan.scan_type,
         "total_packages": scan.total_packages,
         "total_vulnerabilities": scan.total_vulnerabilities,

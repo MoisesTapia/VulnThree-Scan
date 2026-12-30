@@ -1,15 +1,19 @@
 """Auth routes — login, register, logout, and API token management."""
 
 import re
-import secrets
 from datetime import datetime, timedelta
+from urllib.parse import unquote, urlsplit
 
 from flask import current_app, render_template, redirect, url_for, request, flash, jsonify, session
 from flask_login import login_user, logout_user, login_required, current_user
 
 from web.auth import auth_bp
 from web.auth.decorators import role_required
+from web.auth.sessions import (
+    JWT_COOKIE, SESSION_LIFETIME, SESSION_MARKER_COOKIE, browser_cookie_name, issue_browser_token,
+)
 from web.extensions import db, bcrypt, limiter
+from web.models.settings import AppSetting
 from web.security import audit_log
 
 
@@ -18,12 +22,14 @@ from web.security import audit_log
 def validate_password(password: str) -> list[str]:
     """Validate password meets security requirements.
 
-    Requirements: 12+ chars, at least one uppercase, one number, one special char.
+    Requirements: 12+ chars, at most 72 UTF-8 bytes, uppercase, number and special char.
     Returns list of error messages (empty if valid).
     """
     errors = []
     if len(password) < 12:
         errors.append("Password must be at least 12 characters long.")
+    if len(password.encode("utf-8")) > 72:
+        errors.append("Password must not exceed 72 UTF-8 bytes.")
     if not re.search(r"[A-Z]", password):
         errors.append("Password must contain at least one uppercase letter.")
     if not re.search(r"\d", password):
@@ -71,6 +77,20 @@ LOCKOUT_THRESHOLD = 5
 LOCKOUT_DURATION_MINUTES = 15
 
 
+def _safe_next_page(value: str) -> bool:
+    for candidate in (value, unquote(value)):
+        if (not candidate.startswith("/") or candidate.startswith("//") or "\\" in candidate
+                or any(ord(char) < 32 or ord(char) == 127 for char in candidate)):
+            return False
+        try:
+            parts = urlsplit(candidate)
+        except ValueError:
+            return False
+        if parts.scheme or parts.netloc:
+            return False
+    return True
+
+
 def _is_locked(user) -> bool:
     """Check if the user account is currently locked."""
     if user.locked_until and user.locked_until > datetime.utcnow():
@@ -80,6 +100,9 @@ def _is_locked(user) -> bool:
 
 def _record_failed_attempt(user) -> None:
     """Increment failed login counter and lock if threshold reached."""
+    if user.locked_until and user.locked_until <= datetime.utcnow():
+        user.failed_login_attempts = 0
+        user.locked_until = None
     user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
     if user.failed_login_attempts >= LOCKOUT_THRESHOLD:
         user.locked_until = datetime.utcnow() + timedelta(minutes=LOCKOUT_DURATION_MINUTES)
@@ -101,6 +124,9 @@ def register():
     """Register a new user account."""
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index"))
+
+    if AppSetting.registration_state() != "true":
+        return render_template("registration_disabled.html"), 403
 
     if request.method == "POST":
         from web.models.user import User
@@ -142,18 +168,20 @@ def register():
             return render_template("register.html"), 400
 
         # Check for existing user
-        if User.query.filter(
-            (User.username == username) | (User.email == email)
-        ).first():
+        existing = User.query.filter_by(username=username).first()
+        if existing is None and email is not None:
+            existing = User.query.filter_by(email=email).first()
+        if existing:
             flash("Username or email already exists.", "error")
             return render_template("register.html"), 409
 
         # Create user with bcrypt-hashed password
-        user = User(username=username, email=email, role="viewer")
+        user = User(username=username, email=email, role="workspace_owner")
         user.set_password(password)
         db.session.add(user)
         db.session.commit()
 
+        audit_log("registration", subject_id=user.id)
         flash("Registration successful. Please log in.", "success")
         return redirect(url_for("auth.login"))
 
@@ -167,57 +195,80 @@ def login():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index"))
 
+    registration_enabled = AppSetting.registration_state() == "true"
+
     if request.method == "POST":
         from web.models.user import User
 
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
 
-        user = User.query.filter_by(username=username).first()
+        user = (User.query.filter_by(username=username).with_for_update().first()
+                if re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", username) else None)
 
         # Generic error to avoid user enumeration
         invalid_msg = "Invalid username or password."
 
-        if user is None:
-            # Prevent timing attack: do a dummy bcrypt check even if user doesn't exist
+        if user is None or not user.is_active or _is_locked(user):
+            user_id = user.id if user else None
+            db.session.rollback()
             bcrypt.generate_password_hash("dummy-timing-equalization")
-            audit_log("login_failed", f"username={username} (not found)", success=False)
+            audit_log("login_failed", f"username={username[:80]!r}", success=False,
+                      subject_id=user_id)
             flash(invalid_msg, "error")
-            return render_template("login.html"), 401
-
-        # Check if account is locked
-        if _is_locked(user):
-            remaining = int((user.locked_until - datetime.utcnow()).total_seconds() / 60) + 1
-            flash(
-                f"Account is locked. Try again in {remaining} minute(s).",
-                "error",
-            )
-            return render_template("login.html"), 423
+            return render_template("login.html", registration_enabled=registration_enabled), 401
 
         # Verify password
-        if not user.check_password(password):
+        if len(password.encode("utf-8")) > 72:
+            bcrypt.generate_password_hash("dummy-timing-equalization")
+            valid_password = False
+        else:
+            valid_password = user.check_password(password)
+        if not valid_password:
             _record_failed_attempt(user)
-            audit_log("login_failed", f"username={username}", success=False)
+            audit_log("login_failed", f"username={username!r}", success=False, subject_id=user.id)
             flash(invalid_msg, "error")
-            return render_template("login.html"), 401
+            return render_template("login.html", registration_enabled=registration_enabled), 401
 
         # Successful login
+        security_version = user.security_version
         _reset_failed_attempts(user)
         store = current_app.extensions["browser_session_store"]
-        session_id = store.create(user.id, int(current_app.permanent_session_lifetime.total_seconds()))
+        session_id = store.create(user.id, SESSION_LIFETIME)
+        token, expires_at = issue_browser_token(user.id, session_id, security_version)
         login_user(user)
         session.permanent = True
         session["_browser_session_id"] = session_id
-        audit_log("login", f"username={username}")
+        session["_security_version"] = security_version
+        session["_session_expires_at"] = expires_at
+        audit_log("login", f"username={username!r}")
 
-        # Open redirect prevention: only allow relative URLs
         next_page = request.args.get("next", "")
-        if next_page and (not next_page.startswith("/") or next_page.startswith("//")):
+        if not _safe_next_page(next_page):
             next_page = None
 
-        return redirect(next_page or url_for("dashboard.index"))
+        response = redirect(next_page or url_for("dashboard.index"))
+        cookie_options = {
+            "secure": current_app.config["SESSION_COOKIE_SECURE"],
+            "httponly": True,
+            "samesite": "Lax",
+            "path": "/",
+        }
+        response.set_cookie(browser_cookie_name(JWT_COOKIE), token, max_age=SESSION_LIFETIME, **cookie_options)
+        response.set_cookie(browser_cookie_name(SESSION_MARKER_COOKIE), "1", **cookie_options)
+        return response
 
-    return render_template("login.html")
+    expired = (request.args.get("expired") == "1"
+               or request.cookies.get(browser_cookie_name(SESSION_MARKER_COOKIE)) == "1")
+    if expired:
+        session.clear()
+    response = current_app.make_response(render_template(
+        "login.html", registration_enabled=registration_enabled, session_expired=expired,
+    ))
+    if expired:
+        response.delete_cookie(browser_cookie_name(JWT_COOKIE), path="/", secure=current_app.config["SESSION_COOKIE_SECURE"])
+        response.delete_cookie(browser_cookie_name(SESSION_MARKER_COOKIE), path="/", secure=current_app.config["SESSION_COOKIE_SECURE"])
+    return response
 
 
 @auth_bp.route("/logout", methods=["POST"])
@@ -225,9 +276,14 @@ def login():
 def logout():
     """Log out the current user."""
     current_app.extensions["browser_session_store"].revoke(session["_browser_session_id"])
+    audit_log("logout")
     logout_user()
+    session.clear()
     flash("You have been logged out.", "info")
-    return redirect(url_for("auth.login"))
+    response = redirect(url_for("auth.login"))
+    response.delete_cookie(browser_cookie_name(JWT_COOKIE), path="/", secure=current_app.config["SESSION_COOKIE_SECURE"])
+    response.delete_cookie(browser_cookie_name(SESSION_MARKER_COOKIE), path="/", secure=current_app.config["SESSION_COOKIE_SECURE"])
+    return response
 
 
 # --- API Token Management (admin only) ---
@@ -236,92 +292,18 @@ def logout():
 @login_required
 @role_required("admin")
 def list_tokens():
-    """List all API tokens for the current user (admin view)."""
-    from web.models.user import APIToken
-
-    tokens = APIToken.query.all()
-    result = [
-        {
-            "id": t.id,
-            "name": t.name,
-            "user_id": t.user_id,
-            "permissions": t.permissions,
-            "expires_at": t.expires_at.isoformat() if t.expires_at else None,
-            "last_used_at": t.last_used_at.isoformat() if t.last_used_at else None,
-            "created_at": t.created_at.isoformat() if t.created_at else None,
-        }
-        for t in tokens
-    ]
-    return jsonify(result), 200
+    return jsonify({"error": "Manage project-scoped tokens from the Projects page."}), 410
 
 
 @auth_bp.route("/tokens", methods=["POST"])
 @login_required
 @role_required("admin")
 def create_token():
-    """Create a new API token. Returns the raw token once (cannot be retrieved again)."""
-    from web.models.user import APIToken
-
-    data = request.get_json(silent=True) or {}
-    name = data.get("name", "").strip()
-    permissions = data.get("permissions", "read")
-    expires_in_days = data.get("expires_in_days")
-
-    if not name:
-        return jsonify({"error": "Token name is required."}), 400
-
-    if permissions not in ("read", "write", "admin"):
-        return jsonify({"error": "Permissions must be one of: read, write, admin."}), 400
-
-    # Generate a secure random token
-    raw_token = secrets.token_urlsafe(32)
-
-    # Hash for storage
-    token_hash = bcrypt.generate_password_hash(raw_token).decode("utf-8")
-
-    # Fingerprint for fast lookup (OWASP A07)
-    import hashlib
-    token_fingerprint = hashlib.sha256(raw_token.encode()).hexdigest()[:8]
-
-    expires_at = None
-    if expires_in_days:
-        try:
-            expires_at = datetime.utcnow() + timedelta(days=int(expires_in_days))
-        except (ValueError, TypeError):
-            return jsonify({"error": "expires_in_days must be an integer."}), 400
-
-    token = APIToken(
-        user_id=current_user.id,
-        token_hash=token_hash,
-        token_fingerprint=token_fingerprint,
-        name=name,
-        permissions=permissions,
-        expires_at=expires_at,
-    )
-    db.session.add(token)
-    db.session.commit()
-
-    return jsonify({
-        "id": token.id,
-        "name": token.name,
-        "token": raw_token,  # Only shown once
-        "permissions": token.permissions,
-        "expires_at": token.expires_at.isoformat() if token.expires_at else None,
-    }), 201
+    return jsonify({"error": "Manage project-scoped tokens from the Projects page."}), 410
 
 
 @auth_bp.route("/tokens/<int:token_id>", methods=["DELETE"])
 @login_required
 @role_required("admin")
 def revoke_token(token_id: int):
-    """Revoke (delete) an API token."""
-    from web.models.user import APIToken
-
-    token = APIToken.query.get(token_id)
-    if token is None:
-        return jsonify({"error": "Token not found."}), 404
-
-    db.session.delete(token)
-    db.session.commit()
-
-    return jsonify({"message": "Token revoked."}), 200
+    return jsonify({"error": "Manage project-scoped tokens from the Projects page."}), 410

@@ -2,17 +2,33 @@
 {% block title %}Scan #{{ scan.id }} — VulnThree{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <a href="{{ url_for('scans.scan_history') }}" class="text-gray-400 hover:text-gray-300 text-sm mb-1 inline-block">
-                <i class="fas fa-arrow-left mr-1"></i> Back to History
-            </a>
-            <h1 class="text-2xl font-bold text-white">Scan #{{ scan.id }}</h1>
+<div class="space-y-8">
+    <header class="space-y-4">
+        <a href="{{ url_for('scans.scan_history') }}" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-blue-200">
+            <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to scans
+        </a>
+        <div class="flex flex-col gap-5 rounded-2xl border border-gray-700 bg-gradient-to-r from-blue-950/60 to-gray-800 p-5 sm:p-6 lg:flex-row lg:items-end lg:justify-between">
+        <div class="min-w-0">
+            <p class="mb-2 text-xs font-semibold uppercase tracking-widest text-blue-300">Scan report</p>
+            <div class="flex flex-wrap items-center gap-3">
+                <h1 class="text-3xl font-bold tracking-tight text-white">Scan #{{ scan.id }}</h1>
+                <span class="rounded-full px-3 py-1 text-xs font-semibold
+                    {% if scan.effective_status == 'completed' %}bg-green-900/50 text-green-300
+                    {% elif scan.effective_status == 'failed' %}bg-red-900/50 text-red-300
+                    {% else %}bg-amber-900/50 text-amber-200{% endif %}">{{ scan.effective_status }}</span>
+            </div>
+            <p class="mt-2 break-words text-sm text-gray-300">
+                {% if scan.project %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('projects.detail', project_id=scan.project_id) }}">{{ scan.project.name }}</a>
+                {% else %}Legacy scan · no project{% endif %}
+                <span class="mx-2 text-gray-600">/</span>{{ scan.source or 'Unknown source' }}
+                <span class="mx-2 text-gray-600">/</span>{{ scan.created_at.strftime('%Y-%m-%d %H:%M') if scan.created_at else '—' }}
+            </p>
         </div>
-        <div class="mt-3 sm:mt-0 flex flex-wrap gap-2">
-            <!-- Export buttons -->
+        <div class="flex max-w-lg flex-wrap items-center gap-2">
+            {% if scan.project_id %}
+            <a href="{{ url_for('scans.scan_compare', scan_id=scan.id) }}" class="rounded-md border border-blue-500 px-3 py-1.5 text-sm text-blue-200 hover:bg-blue-900/40">Compare with previous scan</a>
+            {% endif %}
+            <span class="w-full text-xs font-semibold uppercase tracking-wide text-gray-400">Export report</span>
             <a href="{{ url_for('reports.download_json', scan_id=scan.id) }}"
                class="inline-flex items-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-md text-sm transition">
                 <i class="fas fa-file-code mr-1"></i> JSON
@@ -34,69 +50,58 @@
                 <i class="fas fa-file-medical mr-1"></i> JUnit
             </a>
         </div>
-    </div>
+        </div>
+    </header>
+
+    {% if scan.sbom %}
+    <p class="text-sm text-gray-300">SBOM inventory:
+        <a class="text-blue-300 hover:text-blue-200" href="{{ url_for('projects.sbom_detail', project_id=scan.project_id, inventory_id=scan.sbom_id) }}">#{{ scan.sbom_id }}</a>
+        · {{ scan.sbom.skipped }} components not analyzable.
+    </p>
+    {% endif %}
 
     <!-- Scan Summary -->
-    <div class="bg-gray-800 rounded-lg border border-gray-700 p-5">
-        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            <div>
-                <span class="text-xs text-gray-400 uppercase">Type</span>
-                <p class="text-sm text-white mt-1">{{ scan.scan_type }}</p>
-            </div>
-            <div>
-                <span class="text-xs text-gray-400 uppercase">Status</span>
-                <p class="mt-1">
-                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
-                        {% if scan.effective_status == 'completed' %}bg-green-900/50 text-green-300
-                        {% elif scan.effective_status == 'failed' %}bg-red-900/50 text-red-300
-                        {% else %}bg-gray-700 text-gray-300{% endif %}">
-                        {{ scan.effective_status }}
-                    </span>
-                </p>
-            </div>
-            <div>
-                <span class="text-xs text-gray-400 uppercase">Packages</span>
-                <p class="text-sm text-white mt-1">{{ scan.total_packages or 0 }}</p>
-            </div>
-            <div>
-                <span class="text-xs text-gray-400 uppercase">Vulnerabilities</span>
-                <p class="text-sm {% if scan.total_vulnerabilities %}text-red-400{% elif scan.effective_status == 'completed' %}text-green-400{% else %}text-gray-400{% endif %} mt-1 font-semibold">
-                    {{ scan.total_vulnerabilities or 0 }}
-                </p>
-            </div>
-            <div>
-                <span class="text-xs text-gray-400 uppercase">Source</span>
-                <p class="text-sm text-white mt-1">{{ scan.source or '—' }}</p>
-            </div>
-            <div>
-                <span class="text-xs text-gray-400 uppercase">Date</span>
-                <p class="text-sm text-white mt-1">{{ scan.created_at.strftime('%Y-%m-%d %H:%M') if scan.created_at else '—' }}</p>
-            </div>
+    <div class="space-y-5 rounded-2xl border border-gray-700 bg-gray-800 p-5 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 class="text-lg font-semibold text-white">Scan overview</h2>
+                <p class="mt-1 text-sm text-gray-400">Results and source coverage for this scan.</p></div>
+            <span class="rounded-md bg-gray-700 px-3 py-1 text-xs font-medium text-gray-200">{{ scan.scan_type }}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div class="rounded-lg bg-gray-900/50 p-4"><p class="text-xs uppercase tracking-wide text-gray-400">Packages</p>
+                <p class="mt-2 text-2xl font-semibold text-white">{{ scan.total_packages or 0 }}</p></div>
+            <div class="rounded-lg bg-gray-900/50 p-4"><p class="text-xs uppercase tracking-wide text-gray-400">Findings</p>
+                <p class="mt-2 text-2xl font-semibold {% if scan.total_vulnerabilities %}text-red-400{% else %}text-gray-200{% endif %}">{{ scan.total_vulnerabilities or 0 }}</p></div>
+            <div class="rounded-lg bg-gray-900/50 p-4"><p class="text-xs uppercase tracking-wide text-gray-400">Critical / High</p>
+                <p class="mt-2 text-2xl font-semibold text-white"><span class="text-red-400">{{ scan.critical_count or 0 }}</span> <span class="text-gray-600">/</span> <span class="text-orange-400">{{ scan.high_count or 0 }}</span></p></div>
+            <div class="rounded-lg bg-gray-900/50 p-4"><p class="text-xs uppercase tracking-wide text-gray-400">Medium / Low</p>
+                <p class="mt-2 text-2xl font-semibold text-white"><span class="text-yellow-400">{{ scan.medium_count or 0 }}</span> <span class="text-gray-600">/</span> <span class="text-blue-400">{{ scan.low_count or 0 }}</span></p></div>
         </div>
 
         {% if scan.effective_status != 'completed' %}
-        <div class="bg-yellow-900/50 border border-yellow-700 text-yellow-200 rounded-lg p-4">
+        <div class="flex gap-3 rounded-lg border border-yellow-700 bg-yellow-900/30 p-4 text-sm text-yellow-200" role="status">
+            <i class="fas fa-triangle-exclamation mt-0.5" aria-hidden="true"></i>
             Scan coverage is incomplete or unavailable; absence of vulnerabilities cannot be confirmed.
         </div>
         {% endif %}
         {% if scan.coverage %}
-        <div class="bg-gray-800 rounded-lg border border-gray-700 p-5">
-            <h2 class="text-lg font-semibold text-white mb-2">Source Coverage</h2>
-            {% for item in scan.coverage %}
-            <p class="text-sm text-gray-300">{{ item.package_name }}=={{ item.package_version }} — {{ item.source }}: {{ item.status }}{% if item.error %} — {{ item.error }}{% endif %}</p>
+        <details id="source-coverage" {% if request.args.get('coverage_page') %}open{% endif %} class="scroll-mt-32 rounded-lg border border-gray-700 bg-gray-900/30">
+            <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-200">Source Coverage <span class="ml-1 font-normal text-gray-400">· {{ scan.coverage|length }} entries</span></summary>
+            <div class="space-y-2 border-t border-gray-700 px-4 py-4">
+            {% for item in coverage %}
+            <p class="text-sm text-gray-300">{{ item.package_name or 'General' }}{% if item.package_version %}=={{ item.package_version }}{% endif %} — {{ item.source }}: {{ item.status }}{% if item.error %} — {{ item.error }}{% endif %}</p>
             {% endfor %}
-        </div>
-        {% endif %}
-
-        <!-- Severity mini-bar -->
-        {% set total = (scan.critical_count or 0) + (scan.high_count or 0) + (scan.medium_count or 0) + (scan.low_count or 0) %}
-        {% if total > 0 %}
-        <div class="mt-4 flex items-center gap-4 text-xs">
-            <span class="text-red-400"><i class="fas fa-circle text-[8px] mr-1"></i>Critical: {{ scan.critical_count or 0 }}</span>
-            <span class="text-orange-400"><i class="fas fa-circle text-[8px] mr-1"></i>High: {{ scan.high_count or 0 }}</span>
-            <span class="text-yellow-400"><i class="fas fa-circle text-[8px] mr-1"></i>Medium: {{ scan.medium_count or 0 }}</span>
-            <span class="text-blue-400"><i class="fas fa-circle text-[8px] mr-1"></i>Low: {{ scan.low_count or 0 }}</span>
-        </div>
+            {% if coverage_pages > 1 %}
+            <nav aria-label="Source coverage pagination" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-700 pt-3 text-sm">
+                <span class="text-gray-400">Page {{ coverage_page }} of {{ coverage_pages }}</span>
+                <div class="flex gap-3">
+                    {% if coverage_page > 1 %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page, coverage_page=coverage_page - 1) }}#source-coverage">Previous</a>{% endif %}
+                    {% if coverage_page < coverage_pages %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page, coverage_page=coverage_page + 1) }}#source-coverage">Next</a>{% endif %}
+                </div>
+            </nav>
+            {% endif %}
+            </div>
+        </details>
         {% endif %}
     </div>
 
@@ -109,47 +114,52 @@
     </div>
 
     <!-- Vulnerability Results by Package -->
-    <div class="space-y-4">
-        <h2 class="text-lg font-semibold text-white">Vulnerabilities by Package</h2>
+    <div id="findings" class="space-y-4 scroll-mt-32">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+            <div><h2 class="text-xl font-semibold text-white">Vulnerabilities by Package</h2>
+                <p class="mt-1 text-sm text-gray-400">Browse findings grouped by package.</p></div>
+            <span class="text-sm text-gray-400">{{ pagination.total }} findings</span>
+        </div>
 
-        {% for pkg in packages %}
-        <div class="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden" x-data="{ open: true }">
-            <button @click="open = !open" class="w-full px-5 py-4 flex items-center justify-between hover:bg-gray-700/50 transition text-left">
-                <div class="flex items-center space-x-3">
-                    <i class="fas fa-cube text-blue-400"></i>
-                    <span class="font-medium text-white">{{ pkg.package_name }}</span>
+        {% macro package_card(pkg, card_id) %}
+        <div class="overflow-hidden rounded-xl border border-gray-700 bg-gray-800" x-data="{ open: true }">
+            <button type="button" @click="open = !open" :aria-expanded="open.toString()" aria-controls="{{ card_id }}" class="w-full gap-3 px-5 py-4 flex items-center justify-between hover:bg-gray-700/50 transition text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300">
+                <div class="flex min-w-0 flex-wrap items-center gap-3">
+                    <i class="fas fa-cube text-blue-400" aria-hidden="true"></i>
+                    <span class="break-all font-medium text-white">{{ pkg.package_name }}</span>
                     {% if pkg.package_version %}
                     <span class="text-gray-400 text-sm">v{{ pkg.package_version }}</span>
                     {% endif %}
                     <span class="bg-red-900/50 text-red-300 px-2 py-0.5 rounded text-xs font-medium">
-                        {{ pkg.vulnerabilities|length }} vuln{{ 's' if pkg.vulnerabilities|length != 1 else '' }}
+                        {{ pkg.total }} vuln{{ 's' if pkg.total != 1 else '' }}
                     </span>
                 </div>
                 <i class="fas fa-chevron-down text-gray-400 transition-transform" :class="{ 'rotate-180': open }"></i>
             </button>
 
-            <div x-show="open" x-cloak class="border-t border-gray-700">
+            <div id="{{ card_id }}" x-show="open" x-cloak class="border-t border-gray-700">
                 <!-- AI analyze button for this package -->
                 <div class="px-5 py-2 bg-gray-900/30 flex items-center justify-between flex-wrap gap-2">
-                    <span class="text-xs text-gray-500">{{ pkg.vulnerabilities|length }} vulnerabilities found</span>
-                    <div class="flex items-center gap-3">
-                        {% if current_user.role in ('analyst', 'admin') and pkg.package_version %}
+                    <span class="text-xs text-gray-400">{{ pkg.vulnerabilities|length }} shown · {{ pkg.total }} total</span>
+                    <div class="flex flex-wrap items-center gap-3">
+                        {% if current_user.role in ('workspace_owner', 'analyst', 'admin') and pkg.package_version %}
                         <a href="{{ url_for('scans.compare_package_versions', package=pkg.package_name, current_version=pkg.package_version) }}"
                            class="text-xs text-blue-400 hover:text-blue-300 transition">Compare versions</a>
                         {% endif %}
-                        <button
-                            hx-get="{{ url_for('scans.get_dependencies', package_name=pkg.package_name, version=pkg.package_version or '') }}"
-                            hx-target="#deps-{{ pkg.package_name | replace('.', '-') | replace('_', '-') }}"
+                        {% if can_resolve %}<button
+                            hx-post="{{ url_for('scans.get_dependencies', package_name=pkg.package_name, version=pkg.package_version or '', scan_id=scan.id) }}"
+                            hx-target="#deps-{{ card_id }}"
                             hx-swap="innerHTML"
                             class="text-xs text-blue-400 hover:text-blue-300 transition">
                             <i class="fas fa-sitemap mr-1"></i> Dependencies
                         </button>
-                        {% if current_user.role in ('analyst', 'admin') and config.AI_EXTERNAL_ANALYSIS_ENABLED %}
+                        {% endif %}
+                        {% if can_resolve and config.AI_EXTERNAL_ANALYSIS_ENABLED %}
                         <button
                             hx-post="{{ url_for('ai.analyze_library') }}"
                             hx-headers='{"Content-Type": "application/json"}'
-                            hx-vals='{"scan_id": {{ scan.id }}, "package_name": "{{ pkg.package_name }}"}'
-                            hx-target="#ai-result-{{ pkg.package_name | replace('.', '-') | replace('_', '-') }}"
+                            hx-vals='{{ {"scan_id": scan.id, "package_name": pkg.package_name}|tojson }}'
+                            hx-target="#ai-result-{{ card_id }}"
                             hx-swap="innerHTML"
                             class="text-xs text-purple-400 hover:text-purple-300 transition ai-analyze-btn">
                             <i class="fas fa-brain mr-1"></i> Analyze with AI
@@ -158,10 +168,10 @@
                         {% endif %}
                     </div>
                 </div>
-                <div id="deps-{{ pkg.package_name | replace('.', '-') | replace('_', '-') }}" class="px-5"></div>
-                <div id="ai-result-{{ pkg.package_name | replace('.', '-') | replace('_', '-') }}" class="px-5"></div>
+                <div id="deps-{{ card_id }}" class="px-5"></div>
+                <div id="ai-result-{{ card_id }}" class="px-5"></div>
 
-                <table class="w-full text-sm">
+                <div class="overflow-x-auto"><table class="stacked-table w-full text-sm">
                     <thead class="text-xs text-gray-400 uppercase bg-gray-900/30">
                         <tr>
                             <th class="px-5 py-2 text-left">ID</th>
@@ -174,8 +184,8 @@
                     <tbody class="divide-y divide-gray-700/50">
                         {% for vuln in pkg.vulnerabilities %}
                         <tr class="hover:bg-gray-700/30">
-                            <td class="px-5 py-2 font-mono text-xs text-gray-300">{{ vuln.vuln_id or '—' }}</td>
-                            <td class="px-5 py-2">
+                            <td data-label="ID" class="px-5 py-2 font-mono text-xs text-gray-300">{{ vuln.vuln_id or '—' }}</td>
+                            <td data-label="Severity" class="px-5 py-2">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
                                     {% if vuln.severity and vuln.severity.lower() == 'critical' %}bg-red-900/50 text-red-300
                                     {% elif vuln.severity and vuln.severity.lower() == 'high' %}bg-orange-900/50 text-orange-300
@@ -185,16 +195,38 @@
                                     {{ vuln.severity or 'unknown' }}
                                 </span>
                             </td>
-                            <td class="px-5 py-2 text-gray-300">{{ vuln.cvss_score if vuln.cvss_score is not none else '—' }}</td>
-                            <td class="px-5 py-2 text-gray-400">{{ vuln.source or '—' }}{% if vuln.source == 'nvd' %} (candidate; unverified){% endif %}</td>
-                            <td class="px-5 py-2 text-gray-300 max-w-md truncate">{{ vuln.summary or '—' }}</td>
+                            <td data-label="CVSS" class="px-5 py-2 text-gray-300">{{ vuln.cvss_score if vuln.cvss_score is not none else '—' }}</td>
+                            <td data-label="Source" class="px-5 py-2 text-gray-400">{{ vuln.source or '—' }}{% if vuln.source == 'nvd' %} (candidate; unverified){% endif %}</td>
+                            <td data-label="Summary" class="max-w-md break-words px-5 py-2 text-gray-300">{{ vuln.summary or '—' }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
-                </table>
+                </table></div>
             </div>
         </div>
-        {% else %}
+        {% endmacro %}
+        {% for pkg in packages %}
+        {{ package_card(pkg, 'package-' ~ loop.index) }}
+        {% endfor %}
+        {% if empty_total %}
+        <details id="empty-packages" {% if request.args.get('empty_page') %}open{% endif %} class="rounded-lg border border-gray-700 bg-gray-800">
+            <summary class="cursor-pointer px-5 py-4 font-medium text-gray-200">
+                Packages without recorded findings <span class="text-sm font-normal text-gray-400">· {{ empty_total }}</span>
+            </summary>
+            <div class="space-y-3 border-t border-gray-700 p-4">
+                {% for pkg in empty_packages %}{{ package_card(pkg, 'empty-package-' ~ loop.index) }}{% endfor %}
+                {% if empty_pages > 1 %}
+                <nav aria-label="Packages without findings pagination" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-700 pt-3 text-sm">
+                    <span class="text-gray-400">Page {{ empty_page }} of {{ empty_pages }}</span>
+                    <div class="flex gap-3">
+                        {% if empty_page > 1 %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page - 1, coverage_page=coverage_page) }}#empty-packages">Previous</a>{% endif %}
+                        {% if empty_page < empty_pages %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page + 1, coverage_page=coverage_page) }}#empty-packages">Next</a>{% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+            </div>
+        </details>
+        {% elif not packages %}
         <div class="bg-gray-800 rounded-lg border border-gray-700 p-8 text-center">
             {% if scan.effective_status == 'completed' %}
             <i class="fas fa-check-circle text-green-400 text-3xl mb-3"></i>
@@ -203,7 +235,16 @@
             <p class="text-gray-400">No findings recorded; scan coverage is incomplete or unavailable.</p>
             {% endif %}
         </div>
-        {% endfor %}
+        {% endif %}
+        {% if pagination.pages > 1 %}
+        <nav aria-label="Findings pagination" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-700 bg-gray-800 px-5 py-4">
+            <span class="text-sm text-gray-400">Page {{ pagination.page }} of {{ pagination.pages }} · {{ pagination.total }} findings</span>
+            <div class="flex gap-2">
+                {% if pagination.has_prev %}<a rel="prev" class="rounded-md bg-gray-700 px-3 py-2 text-sm text-gray-200 hover:bg-gray-600" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.prev_num, empty_page=empty_page, coverage_page=coverage_page) }}#findings">Previous</a>{% endif %}
+                {% if pagination.has_next %}<a rel="next" class="rounded-md bg-gray-700 px-3 py-2 text-sm text-gray-200 hover:bg-gray-600" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.next_num, empty_page=empty_page, coverage_page=coverage_page) }}#findings">Next</a>{% endif %}
+            </div>
+        </nav>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

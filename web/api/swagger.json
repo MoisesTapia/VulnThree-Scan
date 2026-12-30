@@ -24,7 +24,7 @@
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "API token obtained from admin panel (/auth/tokens). Use format: Bearer <token>"
+        "description": "Project-scoped API key created from the Projects page. Use format: Bearer <token>"
       }
     },
     "schemas": {
@@ -222,8 +222,9 @@
       "get": {
         "tags": ["AWS Inspector"],
         "summary": "List Inspector synchronizations",
-        "description": "Analyst/admin with read token; scoped to the configured account and region. Snapshots require a separate request.",
+        "description": "Read token for a project with an explicit resource grant. Snapshots require a separate request.",
         "parameters": [
+          { "name": "account_id", "in": "query", "required": true, "description": "UUID of the configured AWS account connection", "schema": { "type": "string", "format": "uuid" } },
           { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1 } },
           { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
         ],
@@ -236,18 +237,23 @@
             }
           } } } },
           "400": { "description": "Invalid pagination" },
-          "403": { "description": "Analyst role required" },
-          "503": { "description": "Inspector scope is not configured" }
+          "403": { "description": "Insufficient permission" },
+          "404": { "description": "Account not authorized for this project" }
         }
       },
       "post": {
         "tags": ["AWS Inspector"],
         "summary": "Queue an Inspector synchronization",
-        "description": "Analyst/admin with write token. The optional AWS worker must be running; does not activate or modify AWS resources.",
+        "description": "Project analyst or owner with write token. The optional AWS worker must be running; does not activate or modify AWS resources.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["account_id"],
+          "properties": { "account_id": { "type": "string", "format": "uuid", "description": "UUID of the configured AWS account connection" } }
+        } } } },
         "responses": {
           "202": { "description": "Queued or already pending; Location identifies the synchronization", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InspectorSync" } } } },
+          "400": { "description": "Invalid request body" },
           "403": { "description": "Insufficient permission" },
-          "503": { "description": "Inspector scope is not configured" }
+          "404": { "description": "Account not authorized for this project" }
         }
       }
     },
@@ -255,13 +261,12 @@
       "get": {
         "tags": ["AWS Inspector"],
         "summary": "Get an Inspector snapshot",
-        "description": "Analyst/admin with read token. Empty findings do not establish complete resource coverage.",
+        "description": "Read token for an authorized project. Findings and coverage are filtered to explicitly granted resources. Empty findings do not establish complete resource coverage.",
         "parameters": [{ "name": "sync_id", "in": "path", "required": true, "schema": { "type": "integer" } }],
         "responses": {
           "200": { "description": "Snapshot with findings, coverage and errors", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InspectorSync" } } } },
-          "403": { "description": "Analyst role required" },
-          "404": { "description": "Synchronization not found in configured scope" },
-          "503": { "description": "Inspector scope is not configured" }
+          "403": { "description": "Insufficient permission" },
+          "404": { "description": "Synchronization or account not authorized for this project" }
         }
       }
     },

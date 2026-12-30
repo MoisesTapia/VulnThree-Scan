@@ -2,44 +2,48 @@
 {% block title %}AWS Inspector — VulnThree{% endblock %}
 {% block content %}
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold text-white">AWS Inspector</h1>
-    {% if error %}
-    <div class="bg-yellow-900/50 text-yellow-200 rounded p-4">{{ error }}</div>
-    {% else %}
-    <p class="text-gray-300">Account {{ account }} · Region {{ region }}</p>
-    <p class="text-yellow-300">Only active findings are imported. An empty result does not prove that every resource was scanned or is safe. Check Inspector coverage.</p>
+    <h1 class="text-2xl font-bold">AWS Inspector</h1>
+    <p class="text-yellow-300">Only explicitly authorized resources are shown. Findings involving unassigned resources are omitted. An empty result does not prove that resources are safe or covered.</p>
+    <form method="get" class="flex flex-wrap gap-3">
+        <select name="project_id" required class="rounded bg-gray-700 px-3 py-2">
+            <option value="">Select a project</option>
+            {% for item in memberships %}
+            <option value="{{ item.project_id }}"{% if item.project_id == project_id %} selected{% endif %}>{{ item.project.name }}</option>
+            {% endfor %}
+        </select>
+        <button class="rounded bg-blue-600 px-4 py-2">Select project</button>
+    </form>
+    {% if membership %}
+    <form method="get" class="flex flex-wrap gap-3">
+        <input type="hidden" name="project_id" value="{{ project_id }}">
+        <select name="account_id" required class="rounded bg-gray-700 px-3 py-2">
+            <option value="">Select an authorized AWS account</option>
+            {% for account in accounts %}
+            <option value="{{ account.id }}"{% if account.id == account_id %} selected{% endif %}>{{ account.account_id }} · {{ account.region }}</option>
+            {% endfor %}
+        </select>
+        <button class="rounded bg-blue-600 px-4 py-2">View</button>
+    </form>
+    {% if not accounts %}<p>No AWS resources have been authorized for this project.</p>{% endif %}
+    {% if account_id and membership.role in ('owner', 'analyst') %}
     <form method="post" action="{{ url_for('inspector.request_sync') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="bg-blue-600 hover:bg-blue-700 rounded px-4 py-2 text-white">Queue synchronization</button>
+        <input type="hidden" name="project_id" value="{{ project_id }}">
+        <input type="hidden" name="account_id" value="{{ account_id }}">
+        <button class="rounded bg-blue-600 px-4 py-2">Queue synchronization</button>
     </form>
-    <p class="text-gray-400 text-sm">Manual and daily synchronization require the separate AWS worker to be running.</p>
-    {% if sync %}
-    <section class="bg-gray-800 rounded p-5 space-y-3">
-        <h2 class="text-lg text-white">Latest synchronization #{{ sync.id }} — {{ sync.status }}</h2>
-        <p class="text-gray-300">Requested: {{ sync.created_at }} · Completed: {{ sync.completed_at or 'not yet' }}</p>
-        {% for message in sync.errors or [] %}<p class="text-yellow-300">{{ message }}</p>{% endfor %}
-        <p class="text-gray-300">Active findings: {{ sync.findings|length if sync.findings is not none else 'unavailable' }} · Coverage records: {{ sync.coverage|length if sync.coverage is not none else 'unavailable' }}</p>
-        <a class="text-blue-300 underline" href="{{ url_for('inspector.download_snapshot', sync_id=sync.id) }}">Download complete snapshot JSON</a>
-        {% if sync.findings %}
-        <h3 class="text-white">First 100 findings</h3>
-        <ul class="text-gray-300 space-y-1">
-            {% for finding in sync.findings[:100] %}
-            <li>{{ finding.severity or 'UNKNOWN' }} — {{ finding.title or finding.findingArn }} ({{ finding.type }})</li>
-            {% endfor %}
-        </ul>
-        {% endif %}
-        {% if sync.coverage %}
-        <h3 class="text-white">First 100 coverage records</h3>
-        <ul class="text-gray-300 space-y-1">
-            {% for item in sync.coverage[:100] %}
-            <li>{{ item.resourceId }} — {{ item.scanType }} — {{ item.scanStatus.statusCode if item.scanStatus else 'unknown' }}</li>
-            {% endfor %}
-        </ul>
-        {% endif %}
-    </section>
-    {% else %}
-    <p class="text-gray-400">No Inspector synchronization has been recorded.</p>
     {% endif %}
+    {% if sync %}
+    <section class="rounded bg-gray-800 p-5 space-y-3">
+        <h2 class="text-lg">Latest synchronization #{{ sync.id }} — {{ sync.status }}</h2>
+        {% for message in sync.errors or [] %}<p class="text-yellow-300">{{ message }}</p>{% endfor %}
+        <p>Findings: {{ sync.findings|length if sync.findings is not none else 'unavailable' }} · Coverage: {{ sync.coverage|length if sync.coverage is not none else 'unavailable' }}</p>
+        <a class="text-blue-300 underline" href="{{ url_for('inspector.download_snapshot', sync_id=sync.id, project_id=project_id) }}">Download project-scoped JSON</a>
+        {% for finding in (sync.findings or [])[:100] %}
+        <p>{{ finding.severity or 'UNKNOWN' }} — {{ finding.title or finding.findingArn }}</p>
+        {% endfor %}
+    </section>
+    {% elif account_id %}<p>No synchronization has been recorded.</p>{% endif %}
     {% endif %}
 </div>
 {% endblock %}

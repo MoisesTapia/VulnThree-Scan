@@ -14,6 +14,7 @@ from web.extensions import db, bcrypt
 # Role hierarchy: admin > analyst > viewer
 ROLE_HIERARCHY = {
     "admin": 3,
+    "workspace_owner": 2,
     "analyst": 2,
     "viewer": 1,
 }
@@ -85,7 +86,7 @@ def _authorize_api_token(f, required_permission: str):
 
         raw_token = auth_header[7:]  # Strip "Bearer "
 
-        if not raw_token or len(raw_token) > 256:
+        if not raw_token or len(raw_token.encode("utf-8")) > 72:
             return jsonify({"error": "API token is required."}), 401
 
         # Use fingerprint for fast pre-filtering (constant time per candidate)
@@ -100,10 +101,10 @@ def _authorize_api_token(f, required_permission: str):
                 matched_token = token_record
                 break
 
-        # Fallback: check all tokens if no fingerprint match (backward compat)
-        if matched_token is None and not candidates:
-            all_tokens = APIToken.query.all()
-            for token_record in all_tokens:
+        # Older tokens may not yet have a fingerprint.
+        if matched_token is None:
+            legacy_tokens = APIToken.query.filter(APIToken.token_fingerprint.is_(None)).all()
+            for token_record in legacy_tokens:
                 if bcrypt.check_password_hash(token_record.token_hash, raw_token):
                     matched_token = token_record
                     # Backfill fingerprint for future fast lookups
@@ -119,12 +120,21 @@ def _authorize_api_token(f, required_permission: str):
             return jsonify({"error": "Invalid or expired token."}), 401
 
         user = User.query.get(matched_token.user_id)
-        if user is None:
-            return jsonify({"error": "Token owner not found."}), 401
+        if user is None or not user.is_active:
+            return jsonify({"error": "Invalid or expired token."}), 401
 
+        from web.models.project import ProjectMembership
+        from web.projects.access import PROJECT_ROLES
+
+        membership = ProjectMembership.query.filter_by(
+            user_id=user.id, project_id=matched_token.project_id,
+        ).first() if matched_token.project_id else None
+        if membership is None:
+            return jsonify({"error": "Invalid or revoked project token."}), 401
         required_level = TOKEN_PERMISSIONS[required_permission]
         if (TOKEN_PERMISSIONS.get(matched_token.permissions, 0) < required_level
-                or ROLE_HIERARCHY.get(user.role, 0) < required_level):
+                or ROLE_HIERARCHY.get(user.role, 0) < required_level
+                or PROJECT_ROLES.get(membership.role, 0) < required_level):
             return jsonify({"error": "Insufficient token permissions or owner role."}), 403
 
         matched_token.last_used_at = datetime.utcnow()
@@ -132,6 +142,7 @@ def _authorize_api_token(f, required_permission: str):
 
         g.api_token = matched_token
         g.api_user = user
+        g.api_project_id = membership.project_id
 
         return f(*args, **kwargs)
     return decorated_function

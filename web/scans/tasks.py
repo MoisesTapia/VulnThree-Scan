@@ -11,6 +11,20 @@ from core.scan_contract import coverage_status, flatten_results, result_coverage
 from core.severity import normalize_severity as _normalize_severity, extract_cvss_score as _extract_cvss_score
 
 
+def _coverage_for_scan(scan, results):
+    coverage = result_coverage(results)
+    status = coverage_status(coverage)
+    if scan.sbom and scan.sbom.skipped:
+        coverage.append({
+            "package_name": "SBOM inventory", "package_version": None, "source": "sbom",
+            "status": "partial", "error": f"{scan.sbom.skipped} components could not be analyzed.",
+            "recorded_at": datetime.utcnow().isoformat() + "Z",
+        })
+        if status == "completed":
+            status = "partial"
+    return coverage, status
+
+
 def execute_single_scan(scan: Scan, package_name: str, package_version: str | None = None) -> Scan:
     """Execute a vulnerability scan for a single package.
 
@@ -32,19 +46,18 @@ def execute_single_scan(scan: Scan, package_name: str, package_version: str | No
 
         _store_scan_results(scan, results)
 
-        scan.coverage = result_coverage(results)
-        scan.status = coverage_status(scan.coverage)
+        scan.coverage, scan.status = _coverage_for_scan(scan, results)
         scan.completed_at = datetime.utcnow()
         scan.total_packages = len(results)
         _update_severity_counts(scan)
         db.session.commit()
 
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         scan.status = "failed"
         scan.coverage = [{
             "package_name": package_name, "package_version": package_version,
-            "source": "execution", "status": "failed", "error": str(exc),
+            "source": "execution", "status": "failed", "error": "Scan execution failed.",
             "recorded_at": datetime.utcnow().isoformat() + "Z",
         }]
         scan.completed_at = datetime.utcnow()
@@ -79,19 +92,18 @@ def execute_requirements_scan(scan: Scan, requirements_content: str) -> Scan:
         finally:
             os.unlink(temp_file)
 
-        scan.coverage = result_coverage(results)
-        scan.status = coverage_status(scan.coverage)
+        scan.coverage, scan.status = _coverage_for_scan(scan, results)
         scan.completed_at = datetime.utcnow()
         scan.total_packages = len(results) if results else 0
         _update_severity_counts(scan)
         db.session.commit()
 
-    except Exception as exc:
+    except Exception:
         db.session.rollback()
         scan.status = "failed"
         scan.coverage = [{
             "package_name": None, "package_version": None,
-            "source": "execution", "status": "failed", "error": str(exc),
+            "source": "execution", "status": "failed", "error": "Scan execution failed.",
             "recorded_at": datetime.utcnow().isoformat() + "Z",
         }]
         scan.completed_at = datetime.utcnow()

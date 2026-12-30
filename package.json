@@ -1,0 +1,11 @@
+{
+  "name": "vulnthree-frontend",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i web/static/css/tailwind.css -o web/static/css/app.css --content \"./web/templates/**/*.html,./web/static/js/**/*.js\" --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  },
+  "license": "Apache-2.0"
+}

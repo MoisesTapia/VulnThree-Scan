@@ -2,11 +2,11 @@
 
 VulnThree expone una API REST v1 para integración con CI/CD, CLI y herramientas externas.
 
-> Los escaneos y reportes son visibles para su propietario; los administradores
-> pueden ver todos, incluidos los registros sin propietario. Los tokens usan el
-> ámbito de su usuario propietario. Un escaneo inexistente o fuera del ámbito
-> devuelve 404. Los permisos del token y el rol de su propietario limitan cada
-> operación.
+> Los escaneos y reportes de un proyecto son visibles solo para sus miembros,
+> incluidos los administradores de plataforma. Los escaneos heredados sin
+> proyecto solo son visibles para su propietario por sesión web. Cada token
+> pertenece a un proyecto y nunca da acceso a escaneos de otros proyectos ni a
+> los heredados. Un recurso fuera del ámbito devuelve 404.
 
 ## Base URL
 
@@ -19,10 +19,13 @@ http://localhost:8080/api/v1
 Swagger UI interactivo disponible en:
 
 ```
-http://localhost:8080/api/docs
+http://localhost:8080/api/docs/
 ```
 
-Requiere autenticación (login en el portal web). Una vez logueado, puedes probar los endpoints directamente desde el navegador.
+La interfaz y la especificación `/api/spec` requieren una sesión web activa de
+cualquier usuario autenticado. La especificación ya no se publica desde
+`/static/swagger.json`. La sesión no sustituye al token Bearer: para probar
+endpoints protegidos desde Swagger hay que autorizar una clave de proyecto.
 
 ## Autenticación
 
@@ -34,33 +37,13 @@ Authorization: Bearer <API_TOKEN>
 
 ### Obtener un API token
 
-1. Login como admin en el portal web
-2. Crear el token desde la página de administración de tokens, o mediante
-   `/auth/tokens` con una sesión de administrador y protección CSRF. Para este
-   último caso, obtiene el valor de `meta[name="csrf-token"]` de una página del
-   portal usando esa misma sesión y envíalo como `X-CSRFToken`:
+1. Inicia sesión y abre **Projects**; crea un proyecto si eres propietario.
+2. Abre el proyecto y crea una clave con permiso `read` o `write`. Para
+   escritura se requiere membresía `owner` o `analyst`.
+3. Copia la clave cuando se muestre: no puede recuperarse después.
 
-```bash
-# cookies.txt contiene la sesión de admin; CSRF_TOKEN procede de esa sesión.
-curl -X POST http://localhost:8080/auth/tokens \
-  -H "Content-Type: application/json" \
-  -H "X-CSRFToken: $CSRF_TOKEN" \
-  -b cookies.txt \
-  -d '{"name": "ci-token", "permissions": "write", "expires_in_days": 90}'
-```
-
-Respuesta:
-```json
-{
-  "id": 1,
-  "name": "ci-token",
-  "token": "dGhpcyBpcyB0aGUgcmF3IHRva2Vu...",
-  "permissions": "write",
-  "expires_at": "2026-09-08T12:00:00"
-}
-```
-
-El campo `token` solo se muestra una vez al crearlo. Guárdalo de forma segura.
+Las rutas antiguas de creación global de claves responden `410`. Los
+formularios de proyectos requieren sesión y protección CSRF.
 
 ### Permisos de token
 
@@ -68,11 +51,10 @@ El campo `token` solo se muestra una vez al crearlo. Guárdalo de forma segura.
 |---------|--------|
 | `read` | Listar y consultar escaneos, descargar reportes |
 | `write` | Todo read + crear escaneos, subir resultados |
-| `admin` | Incluye `read` y `write`; todavía no existen operaciones administrativas Bearer |
 
-El rol del propietario también debe autorizar la operación: `viewer` puede leer,
-`analyst` puede leer y escribir y `admin` puede leer y escribir con los permisos
-correspondientes. Un token no válido, revocado o caducado devuelve 401; un
+La membresía actual también debe autorizar la operación: `viewer` puede leer;
+`analyst` y `owner` pueden leer y escribir. Retirar a un miembro revoca sus
+claves de ese proyecto. Un token no válido, revocado o caducado devuelve 401; un
 permiso o rol insuficiente devuelve 403. La API v1 usa exclusivamente Bearer,
 no una sesión de navegador. Las solicitudes que modifican el portal con cookies
 requieren CSRF, incluso cuando usan JSON.
@@ -117,7 +99,7 @@ Crear y ejecutar un escaneo de vulnerabilidades.
 La API es síncrona por defecto. Añade `"async": true` para encolar el
 trabajo y recibir `202` con un encabezado `Location`. Consulta esa URL con
 un token de lectura; `POST /api/v1/scans/{id}/cancel` solicita la cancelación
-con un token de escritura del propietario o un administrador. La cancelación
+con un token de escritura de un miembro autorizado del proyecto. La cancelación
 de un trabajo pendiente responde `200`, y la de uno en ejecución responde
 `202`; consulta el estado hasta que sea `cancelled`. Un escaneo terminado o
 síncrono devuelve `409` al intentar cancelarlo.
@@ -191,17 +173,21 @@ inaccesible.
 
 ### AWS Inspector
 
-La integración se limita a la cuenta y región configuradas y requiere rol de
-analista o administrador:
+La integración utiliza cuentas y regiones configuradas por un administrador de
+plataforma mediante roles IAM. El proyecto solo ve hallazgos y cobertura de
+recursos autorizados explícitamente; los hallazgos que mezclan recursos
+autorizados y no autorizados se excluyen.
 
-- `GET /inspector/syncs`: historial paginado (`page`, `per_page`, máximo 100).
-- `POST /inspector/syncs`: encola una sincronización con token de escritura;
+- `GET /inspector/syncs?account_id=<UUID>`: historial paginado (`page`,
+  `per_page`, máximo 100); el UUID identifica la conexión configurada.
+- `POST /inspector/syncs`: encola una sincronización con token de escritura y
+  JSON `{"account_id": "<UUID>"}`;
   responde `202` con `Location`. Es necesario activar el worker AWS.
-- `GET /inspector/syncs/{id}`: snapshot completo, con hallazgos, cobertura y
-  errores; requiere token de lectura.
+- `GET /inspector/syncs/{id}`: snapshot filtrado por los permisos actuales del
+  proyecto, con hallazgos, cobertura y errores; requiere token de lectura.
 
-Sin configuración se devuelve `503`; una sincronización de otra cuenta/región
-devuelve `404`. Inspector importa solo hallazgos activos y puede ofrecer
+Una cuenta sin recursos autorizados o una sincronización ajena devuelve `404`.
+Inspector importa solo hallazgos activos y puede ofrecer
 cobertura incompleta; una lista vacía no demuestra ausencia de riesgos.
 
 ---

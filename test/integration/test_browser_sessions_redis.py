@@ -7,7 +7,7 @@ from web.auth.sessions import BrowserSessionStore
 
 
 @pytest.mark.external
-def test_redis_session_refresh_expiration_and_revocation():
+def test_redis_session_has_fixed_expiration_and_revocation():
     url = os.environ.get("VULNTHREE_TEST_REDIS_URL")
     if not url:
         pytest.skip("VULNTHREE_TEST_REDIS_URL must point to an isolated test Redis")
@@ -18,14 +18,14 @@ def test_redis_session_refresh_expiration_and_revocation():
     try:
         first_key = store._key(first)
         store.redis.expire(first_key, 2)
-        assert store.is_active(first, "1", 15)
-        assert store.redis.ttl(first_key) >= 13
+        assert store.is_active(first, "1")
+        assert 0 < store.redis.ttl(first_key) <= 2
         store.revoke(first)
-        assert not store.is_active(first, "1", 15)
-        assert store.is_active(second, "1", 15)
+        assert not store.is_active(first, "1")
+        assert store.is_active(second, "1")
         store.redis.expire(store._key(second), 1)
         time.sleep(1.2)
-        assert not store.is_active(second, "1", 15)
+        assert not store.is_active(second, "1")
     finally:
         store.revoke(first)
         store.revoke(second)

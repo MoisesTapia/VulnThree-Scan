@@ -7,7 +7,7 @@ compatible with GitHub Code Scanning and similar security tools.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 _SARIF_SCHEMA = "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json"
@@ -114,8 +114,8 @@ def generate_sarif_report(scan_data: dict) -> str:
                         "executionSuccessful": (
                             scan_data.get("status") == "completed" and bool(scan_data.get("coverage"))
                         ),
-                        "startTimeUtc": scan_data.get("started_at") or datetime.utcnow().isoformat() + "Z",
-                        "endTimeUtc": scan_data.get("completed_at") or datetime.utcnow().isoformat() + "Z",
+                        "startTimeUtc": scan_data.get("started_at") or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                        "endTimeUtc": scan_data.get("completed_at") or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                     }
                 ],
                 "properties": {

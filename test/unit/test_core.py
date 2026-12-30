@@ -46,7 +46,7 @@ class TestScannerInputValidation:
 
         monkeypatch.setattr(scanner.subprocess, "run", fail_download)
         with pytest.raises(RuntimeError, match="Could not resolve pip==23.0"):
-            getattr(scanner, function)("pip==23.0")
+            getattr(scanner, function)("pip==23.0", allow_unsafe_build=True)
         assert sum("--report" in call for call in calls) == 1
         assert "pip==23.0" in calls[-1]
 

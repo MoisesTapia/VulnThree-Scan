@@ -4,14 +4,34 @@
 {% block content %}
 <div class="max-w-2xl mx-auto space-y-6">
     <div>
-        <h1 class="text-2xl font-bold text-white">AI Provider Settings</h1>
+        <h1 class="text-2xl font-bold text-white">Platform Settings</h1>
         <p class="text-gray-400 text-sm mt-1">
-            Configure AI providers for vulnerability analysis. Settings saved here take priority over .env file values.
+            Explicitly enable an AI provider for vulnerability analysis. Provider selection never falls back to .env.
         </p>
     </div>
 
+    <section class="rounded-lg border border-gray-700 bg-gray-800 p-6">
+        <h2 class="text-lg font-semibold text-white">Public registration</h2>
+        <p class="mt-2 text-sm text-gray-400">Control whether visitors can create their own workspace accounts. Existing accounts and project-managed member creation are not affected.</p>
+        {% if registration_state == 'unavailable' %}
+        <p role="alert" class="mt-2 text-sm text-red-300">The saved setting could not be read. Public registration is disabled; save a new value to restore it.</p>
+        {% endif %}
+        <form method="POST" action="{{ url_for('admin.update_registration') }}" class="mt-4 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="min-w-[14rem] flex-1">
+                <label for="registration_enabled" class="mb-2 block text-sm font-medium text-gray-300">Public registration status</label>
+                <select id="registration_enabled" name="registration_enabled" class="w-full rounded-md border border-gray-600 bg-gray-700 px-4 py-2 text-white">
+                    <option value="true" {% if registration_state == 'true' %}selected{% endif %}>Enabled</option>
+                    <option value="false" {% if registration_state != 'true' %}selected{% endif %}>Disabled</option>
+                </select>
+            </div>
+            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">Save registration setting</button>
+        </form>
+    </section>
+
     <form method="POST" action="{{ url_for('admin.update_settings') }}" class="bg-gray-800 rounded-lg border border-gray-700 p-6 space-y-6">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h2 class="text-lg font-semibold text-white">AI Provider Settings</h2>
         <!-- Provider selection -->
         <div>
             <label for="ai_provider" class="block text-sm font-medium text-gray-300 mb-2">AI Provider</label>

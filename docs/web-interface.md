@@ -44,9 +44,9 @@ docker compose run --rm --entrypoint flask web reset-admin-password --username N
 docker compose up -d web
 ```
 
-La contraseña se solicita dos veces sin mostrarla. Esta operación no revoca
-automáticamente sesiones ni tokens existentes; gestionar su revocación por
-separado. La aplicación antigua `web/app.py` está deshabilitada; la base SQLite
+La contraseña se solicita dos veces sin mostrarla. La rotación invalida las
+sesiones del administrador y revoca sus claves API. La aplicación antigua
+`web/app.py` está deshabilitada; la base SQLite
 antigua no se migra automáticamente al portal actual.
 
 ## Arquitectura
@@ -73,40 +73,75 @@ antigua no se migra automáticamente al portal actual.
 |-----|----------|
 | `viewer` | Ver dashboard, historial de escaneos, detalle |
 | `analyst` | Todo viewer + ejecutar escaneos |
-| `admin` | Todo analyst + gestionar tokens, settings, usuarios |
+| `workspace_owner` | Crear proyectos y administrar sus membresías |
+| `admin` | Administrar la plataforma; el acceso a proyectos requiere membresía |
 
-Los escaneos, su historial, reportes y análisis de IA son privados para su
-propietario. Los administradores pueden consultar todos, incluidos registros
-antiguos sin propietario; estos últimos no son visibles para otros usuarios.
-Los tokens de API heredan el ámbito de visibilidad de su usuario propietario.
-También se limitan por sus permisos y el rol del propietario: lectura para
-`viewer` y lectura/escritura para `analyst` y `admin`, según el permiso del token.
-Las solicitudes a escaneos inexistentes o fuera de ese ámbito devuelven 404.
+El administrador global puede activar o desactivar el autorregistro en
+**Settings → Public registration**. Por compatibilidad está habilitado hasta
+que se cambie; la configuración persiste en la base de datos. Al desactivarlo
+se oculta el enlace y se rechazan tanto GET como POST de `/auth/register`.
+Las cuentas existentes pueden iniciar sesión y los propietarios siguen pudiendo
+crear miembros desde sus proyectos. Si el valor almacenado no se puede leer,
+el registro se bloquea, se registra el error y el administrador puede guardar
+un valor nuevo desde Settings. La sesión web también es necesaria para API Docs
+y `/api/spec`, aunque los endpoints de API protegidos siguen requiriendo Bearer.
+
+Los escaneos de un proyecto y sus reportes solo son visibles para sus miembros;
+esto también aplica a administradores. Los escaneos anteriores sin proyecto solo
+son visibles para su propietario. Las claves API están vinculadas a un proyecto
+y requieren membresía vigente y permisos suficientes. Las solicitudes a
+escaneos inexistentes o fuera de ese ámbito devuelven 404.
+
+### Administración global de usuarios
+
+En **Users**, el administrador global puede buscar, crear y editar cuentas,
+cambiar contraseñas, desactivar cuentas o reactivarlas y limpiar bloqueos por
+intentos fallidos. Los roles de plataforma no conceden membresía a proyectos.
+La desactivación conserva proyectos y escaneos; no elimina físicamente al
+usuario. No se permite desactivar la propia cuenta ni quitarse el rol de
+administrador. Al desactivar una cuenta o actualizar su contraseña se invalidan
+sus sesiones web y se revocan sus claves API; reactivarla no recupera las
+claves. Las solicitudes que ya estaban procesándose pueden terminar.
+
+La página de cada usuario muestra eventos seleccionados de autenticación,
+administración, proyectos, escaneos, reportes y otras operaciones registradas,
+desde la instalación de esta función. El registro no guarda contraseñas,
+claves ni cuerpos de solicitudes y no incluye todas las lecturas o eventos
+anteriores. Está almacenado en la base de datos, no es inmutable ni tiene
+retención automática; definir respaldo, acceso y retención antes de producción.
+Los cambios y su auditoría se confirman por separado, por lo que un fallo al
+registrar el evento puede ocurrir después de completar la operación.
 
 ### Seguridad
 
 - Contraseñas: bcrypt hash, mínimo 12 chars con mayúscula, número y especial
-- Bloqueo de cuenta: 5 intentos fallidos → lockout 15 minutos
-- Rate limiting: 200 req/hora por defecto
-- Sesiones autenticadas: expiran tras ocho horas de inactividad por defecto;
-  la actividad renueva el plazo. `SESSION_LIFETIME_HOURS` configura un número
-  entero positivo de horas en producción.
+- Bloqueo de cuenta: 5 intentos fallidos → lockout 15 minutos; al vencer,
+  el siguiente intento fallido inicia un nuevo conteo. Las respuestas de login
+  no distinguen cuentas bloqueadas de credenciales incorrectas.
+- Rate limiting: 200 req/hora por defecto y 10 solicitudes por minuto al login
+  por dirección IP. Redis debe estar disponible y compartirse entre instancias.
+- Sesiones autenticadas: JWT con vencimiento absoluto de 15 minutos desde el
+  inicio de sesión; la actividad no renueva el plazo. Al vencer se solicita
+  iniciar sesión nuevamente.
 - CSRF: formularios y solicitudes con sesión requieren un token; el cierre de sesión usa POST.
 
-Las sesiones usan cookies firmadas por Flask, almacenadas en el navegador; su
-contenido no está cifrado. En producción incluyen `Secure`, `HttpOnly` y
-`SameSite=Lax`. Cada inicio de sesión tiene un registro temporal en Redis:
-cerrar sesión revoca ese registro, incluso para copias de la cookie, sin cerrar
-las demás sesiones del usuario. La primera actualización con este mecanismo
-requiere que los usuarios vuelvan a iniciar sesión. No existe una interfaz para
-listar o revocar otras sesiones; los tokens de API se gestionan por separado.
-Rotar `SECRET_KEY` invalida todas las cookies de sesión existentes.
+El JWT de sesión se envía en una cookie `HttpOnly` y `SameSite=Lax`, además de
+`Secure` en producción. No se guarda en `localStorage` ni en `sessionStorage`.
+Una cookie firmada separada de Flask mantiene datos de interfaz y CSRF; por sí
+sola no autentica. El contenido de estas cookies no está cifrado. Un indicador
+sin credenciales permite mostrar el aviso de sesión expirada. Cada inicio de
+sesión tiene un registro en Redis con vencimiento fijo: cerrar sesión revoca
+ese registro, incluso para copias de ambas cookies, sin cerrar las demás
+sesiones del usuario. Las sesiones anteriores a JWT deberán iniciar sesión de
+nuevo. No existe una interfaz para listar o revocar otras sesiones; las claves
+API se gestionan por separado y Swagger las mantiene solo en memoria.
+Rotar `SECRET_KEY` invalida todas las sesiones.
 
 Redis debe estar disponible para autenticar sesiones web y compartirse entre
 las instancias del portal. Si se pierden sus registros (por ejemplo, al vaciar
 la base o al reiniciar un Redis sin persistencia), las sesiones afectadas se
-cierran. Si Redis falla, no se acepta la sesión y se registra el error. La
-renovación y el vencimiento del registro siguen el intervalo de inactividad.
+cierran. Si Redis falla, no se acepta la sesión y se registra el error. El
+registro no se renueva con la actividad.
 
 En producción, usa una `SECRET_KEY` aleatoria y única por instalación,
 compartida de forma segura entre las instancias. El arranque rechaza claves
@@ -158,11 +193,39 @@ no una autorización ni una política de eliminación.
 ### Dashboard (`/dashboard/`)
 
 - Cards de severidad (Critical, High, Medium, Low)
-- Indicador de tendencia (comparación con scan anterior)
+- Indicador de tendencia (actualmente no disponible)
 - Estadísticas de librerías escaneadas
-- Tabla de escaneos recientes (últimos 10)
+- Tabla de escaneos recientes (últimos 10) con su proyecto o marca de legado
+
+Las métricas corresponden al último escaneo con estado almacenado `completed`,
+no a la suma de proyectos. Si su cobertura no está disponible se marca como
+`unverified`; si el escaneo más reciente no está completo, se advierte que
+las métricas pueden corresponder a uno anterior.
+
+### Proyectos (`/projects/`)
+
+El listado permite buscar por nombre entre proyectos con membresía y muestra
+hasta 12 por página. La búsqueda trata `%` y `_` como caracteres literales.
+Cada proyecto muestra sus escaneos e importaciones CLI, paginados de diez en
+diez. Los escaneos anteriores sin proyecto permanecen fuera de estas listas.
+En pantallas amplias, la administración de miembros y claves aparece a la
+izquierda de los escaneos. Cada usuario puede revisar sus propias claves,
+permisos, vencimiento y último uso, o revocarlas; su valor solo se muestra al
+crearlas. Para importar escaneos desde el CLI se necesita una clave de lectura
+y escritura.
 
 ### Escaneos (`/scans/`)
+
+El historial identifica el proyecto de cada escaneo. El detalle muestra hasta
+20 hallazgos por página agrupados por paquete. La cobertura y los paquetes
+sin hallazgos también tienen paginación independiente de 20 entradas. Los
+reportes descargables y la respuesta JSON siguen incluyendo todos los hallazgos.
+El historial se puede filtrar por proyecto accesible y estado almacenado; el
+filtro `completed` incluye escaneos históricos mostrados como `unverified`
+cuando no tienen cobertura. Los formularios muestran progreso y evitan envíos
+repetidos mientras la solicitud está en curso. Ante un error de red o del
+servidor, revisar el historial antes de reintentar: la operación podría haber
+comenzado aunque no se haya recibido su respuesta.
 
 Tres modos de escaneo disponibles:
 
@@ -242,7 +305,7 @@ Solo accesible para admins. Permite configurar el proveedor de AI:
 
 ## API REST (`/api/v1/`)
 
-Requiere API token (generado por admins en `/auth/tokens`).
+Requiere una clave API creada en el proyecto desde **Projects**.
 
 | Método | Endpoint | Descripción |
 |--------|----------|-------------|
@@ -284,8 +347,25 @@ curl -X POST http://localhost:8080/api/v1/scans \
 | `GET /dashboard/` | Dashboard | viewer |
 | `GET /scans/` | Historial + nuevo escaneo | viewer |
 | `GET /scans/<id>` | Detalle de escaneo | viewer |
-| `GET /scans/dependencies/<pkg>?version=<version>` | Dependencias declaradas y procedencia | viewer |
+| `GET /scans/<id>/compare` | Comparación histórica con el escaneo anterior compatible | viewer del proyecto |
+| `POST /scans/dependencies/<pkg>?version=<version>&scan_id=<id>` | Dependencias declaradas y procedencia | analyst/owner del proyecto |
 | `GET /admin/settings` | Configuración AI | admin |
+
+### Comparación histórica
+
+Desde el detalle de un escaneo asociado a un proyecto se busca el escaneo
+anterior visible más reciente del mismo proyecto que tenga exactamente los
+mismos nombres de paquetes Python normalizados y fuentes por paquete. Las
+versiones pueden cambiar. Se requiere un inventario de paquetes con versiones
+exactas y cobertura por fuente verificable; los escaneos heredados sin proyecto
+o alcance verificable no se comparan.
+
+Los hallazgos se identifican por paquete, fuente e ID de asesoría: no se
+fusionan alias entre proveedores. Si falta cobertura o identidad de un hallazgo,
+las diferencias unilaterales se muestran como indeterminadas. «No observado»
+no demuestra que la vulnerabilidad se haya corregido. Coincidir en paquetes y
+fuentes no demuestra que la rama, el entorno o el alcance real sean idénticos.
+La comparación de versiones de un paquete es independiente de esta función.
 
 ### Endpoints de Escaneo (HTMX/JSON)
 
@@ -295,16 +375,44 @@ curl -X POST http://localhost:8080/api/v1/scans \
 | `POST /scans/requirements` | Escaneo de requirements.txt | analyst |
 | `POST /scans/lambda-layer` | Upload y escaneo de Lambda Layer | analyst |
 
-La consulta de dependencias requiere una versión exacta. La respuesta incluye
-la versión solicitada y la efectiva, el origen del artefacto y su SHA-256 cuando
-pip lo proporciona. Solo se muestra el origen, sin credenciales, ruta ni
-parámetros; el portal no guarda estos datos como historial. El CLI permite
-guardarlos con `--dependency-report ARCHIVO`. Las dependencias son
-declaraciones, pueden incluir extras o condiciones y no tienen versiones
-resueltas. Para escanear una dependencia se debe indicar una versión exacta.
-Una entrada inválida devuelve 400 y un fallo de resolución devuelve 502, no una
-lista vacía. Resolver paquetes puede ejecutar código de construcción: configura
-fuentes confiables y aislamiento apropiado.
+La consulta de dependencias requiere una versión exacta y lee metadatos de
+versión publicados por PyPI, sin ejecutar pip ni descargar artefactos. No
+admite índices privados; los metadatos pueden diferir entre artefactos y no
+son una resolución transitiva. La respuesta incluye `artifact: null` y un
+objeto `metadata` con nombre, versión y origen. Las declaraciones pueden
+incluir extras o condiciones; `requirements_available=false` indica que PyPI
+no proporcionó declaraciones y la lista puede estar incompleta. Para escanear una dependencia se debe indicar
+una versión exacta. Una entrada inválida devuelve 400 y un fallo de consulta
+devuelve 502, no una lista vacía. La resolución de pip del CLI es independiente
+y requiere `--allow-unsafe-build`, pues puede ejecutar código de paquetes.
+
+### Inventarios SBOM por proyecto
+
+En **Projects → proyecto → SBOM inventories**, el propietario o un analista
+puede elegir la serialización y subir un archivo de hasta 2 MiB y 500 entradas:
+
+- CycloneDX 1.4–1.6 en JSON o XML.
+- SPDX 2.2–2.3 en JSON o tag-value.
+
+Se guarda el inventario extraído, sus estados y un resumen, pero no el archivo
+original. Los miembros del proyecto pueden ver el inventario; un propietario
+o analista puede iniciar un escaneo desde su detalle. El resultado queda
+asociado tanto al proyecto como al inventario y aparece en los escaneos del
+proyecto. La cola se usa si está habilitada.
+
+Solo se analizan con OSV los paquetes identificados inequívocamente mediante
+un PURL `pkg:pypi/...` y una versión exacta. Los componentes sin PURL, de
+otros ecosistemas, con identidad contradictoria, calificadores o múltiples
+versiones de un mismo paquete se muestran como no analizables. Si hay entradas
+omitidas, un escaneo exitoso se marca **partial**; si ningún proveedor produce
+resultados utilizables, se marca **failed**. Un inventario sin paquetes
+analizables no permite iniciar un escaneo.
+
+La importación extrae campos acotados, no valida todo el esquema ni verifica
+firmas o la integridad/exhaustividad del SBOM. La cobertura solo describe los
+componentes recibidos y las fuentes consultadas. Los nuevos reportes CycloneDX
+y SPDX generados por el CLI incluyen PURL para paquetes Python identificados;
+reportes anteriores sin PURL pueden quedar sin componentes analizables.
 
 ### Endpoints AI
 
@@ -329,9 +437,8 @@ POSTGRES_PASSWORD=vulnthree
 # Cache
 REDIS_URL=redis://redis:6379/0
 
-# AI Provider (openai | gemini | claude)
+# La selección del proveedor se realiza en Settings; sin selección está desactivado.
 AI_EXTERNAL_ANALYSIS_ENABLED=false
-AI_PROVIDER=
 OPENAI_API_KEY=
 GEMINI_API_KEY=
 ANTHROPIC_API_KEY=
@@ -356,3 +463,40 @@ GUNICORN_TIMEOUT=120
 | AI no disponible | El administrador debe habilitar `AI_EXTERNAL_ANALYSIS_ENABLED=true` y configurar proveedor y credenciales. |
 | Account locked | Esperar 15 min o reiniciar el container (se limpia con migration) |
 | Lambda Layer sin paquetes | Verificar que el ZIP contiene `python/lib/python3.x/site-packages/` |
+# Browser security requirements and ASVS V3 review
+
+Production users must use a supported, up-to-date browser that enforces HTTPS
+certificate validation, HSTS, CSP, `Secure`/`HttpOnly`/`SameSite` cookies,
+Subresource Integrity and the same-origin policy. JavaScript and cookies are
+needed for the portal's interactive features. The reverse proxy must enforce
+HTTPS and redirect or reject HTTP before forwarding traffic; the development
+server over HTTP is not suitable for production.
+
+The application does not currently detect browsers lacking these security
+features or reliably warn or block them. Administrators must restrict access
+to supported browsers and must not proceed after certificate warnings. If a
+CDN resource fails SRI validation or is unavailable, the browser blocks it and
+the affected interface functionality may not work. The portal does not have
+an automatic fallback for this condition.
+
+The ASVS V3 assessment is partial; these requirements are not a certification.
+
+## Removing projects and accounts
+
+Only a project's owner can transfer it to an existing, active project member
+with the workspace owner or administrator platform role. Transferring
+ownership changes the old owner's project role to analyst.
+
+The owner may permanently delete a project and its scans, findings, SBOMs,
+memberships, project keys and AWS grants. Cancel or finish active scans first.
+Deletion is refused if the project references legacy report files; an
+administrator must handle those files separately before deleting it. Historical
+audit entries and shared AWS account connections are retained. The deletion
+cannot be undone; maintain backups independently.
+
+A global administrator may remove another user only after transferring or
+deleting projects they own. Removal revokes sessions and API keys, removes
+memberships and hides the account from the directory, while preserving its
+identity, scan references and activity history. Its username and email remain
+reserved. The account cannot be reactivated through the portal; this is not
+anonymization or erasure of personal data.
