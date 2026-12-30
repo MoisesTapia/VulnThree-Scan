@@ -120,8 +120,10 @@ Cada paquete escaneado ofrece la opción de ver sus dependencias declaradas:
 ### API
 
 ```
-GET /scans/dependencies/<package_name>?version=<version>
+POST /scans/dependencies/<package_name>?version=<version>&scan_id=<id>
 ```
+
+Requiere sesión, CSRF y permisos de escritura en el proyecto del escaneo.
 
 Respuesta JSON:
 ```json
@@ -132,17 +134,18 @@ Respuesta JSON:
   "resolution": {
     "requested_name": "flask",
     "requested_version": "3.0.0",
-    "artifact": {
+    "artifact": null,
+    "metadata": {
       "name": "Flask",
       "version": "3.0.0",
-      "source": "https://files.pythonhosted.org",
-      "sha256": null
+      "source": "https://pypi.org",
+      "requirements_available": true
     }
   }
 }
 ```
 
 O como partial HTMX (si `HX-Request` header está presente), devuelve HTML con
-la lista y la procedencia. Las declaraciones pueden incluir dependencias
-opcionales o condicionadas; no representan una resolución transitiva. El
-SHA-256 se informa solo si está disponible en el reporte de pip.
+la lista y el origen de los metadatos. Las declaraciones pueden incluir
+dependencias opcionales o condicionadas y no representan una resolución
+transitiva. El portal no resuelve ni ejecuta artefactos.

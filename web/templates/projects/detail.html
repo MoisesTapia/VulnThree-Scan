@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} — VulnThree{% endblock %}
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+    <header class="space-y-5">
+        <a href="{{ url_for('projects.index') }}" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-blue-200"><i class="fas fa-arrow-left" aria-hidden="true"></i> All projects</a>
+        <div class="flex flex-col gap-5 rounded-2xl border border-gray-700 bg-gradient-to-r from-blue-950/60 to-gray-800 p-5 sm:p-6 lg:flex-row lg:items-end lg:justify-between">
+            <div class="min-w-0">
+                <p class="text-xs font-semibold uppercase tracking-widest text-blue-300">Project workspace</p>
+                <h1 class="mt-2 break-words text-3xl font-bold tracking-tight text-white">{{ project.name }}</h1>
+                <p class="mt-2 text-sm text-gray-300">Your role: <span class="font-semibold capitalize text-white">{{ membership.role }}</span></p>
+                <details class="mt-2 text-xs text-gray-400">
+                    <summary class="w-fit cursor-pointer hover:text-gray-200">Project ID</summary>
+                    <p class="mt-1 break-all font-mono">{{ project.id }}</p>
+                </details>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a href="#project-sboms" class="rounded-lg border border-gray-600 px-4 py-2.5 text-sm font-medium text-gray-200 hover:bg-gray-700">SBOM inventories</a>
+                {% if membership.role in ('owner', 'analyst') and current_user.role in ('workspace_owner', 'admin', 'analyst') %}
+                <a href="{{ url_for('scans.scan_history', project_id=project.id) }}#new-scan" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500">New scan</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+            <a href="#project-scans" class="rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 hover:border-blue-500">
+                <span class="block text-xs uppercase tracking-wide text-gray-400">Scans &amp; imports</span>
+                <span class="mt-1 block text-2xl font-semibold text-white">{{ scans.total }}</span>
+            </a>
+            <a href="#project-sboms" class="rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 hover:border-blue-500">
+                <span class="block text-xs uppercase tracking-wide text-gray-400">SBOM inventories</span>
+                <span class="mt-1 block text-2xl font-semibold text-white">{{ inventories.total }}</span>
+            </a>
+        </div>
+    </header>
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
+    <div class="order-1 min-w-0 lg:order-2">
+    <section id="project-scans" class="scroll-mt-32 overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 px-5 py-4">
+            <div><h2 class="text-lg font-semibold text-white">Project scans</h2>
+                <p class="mt-1 text-sm text-gray-400">{{ scans.total }} scans and CLI imports</p></div>
+            {% if membership.role in ('owner', 'analyst') and current_user.role in ('workspace_owner', 'admin', 'analyst') %}
+            <a href="{{ url_for('scans.scan_history', project_id=project.id) }}#new-scan" class="text-sm font-medium text-blue-300 hover:text-blue-200">New scan</a>
+            {% endif %}
+        </div>
+        <div class="overflow-x-auto">
+            <table class="stacked-table w-full text-left text-sm">
+                <thead class="bg-gray-900/40 text-xs uppercase text-gray-400">
+                    <tr><th class="px-5 py-3">Scan</th><th class="px-5 py-3">Source</th>
+                        <th class="px-5 py-3">Status</th><th class="px-5 py-3">Findings</th><th class="px-5 py-3">Date</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-700">
+                    {% for scan in scans.items %}
+                    <tr class="hover:bg-gray-700/40">
+                        <td data-label="Scan" class="px-5 py-3"><a class="font-medium text-blue-300 hover:text-blue-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300" href="{{ url_for('scans.scan_detail', scan_id=scan.id) }}">#{{ scan.id }} · {{ scan.scan_type }}</a></td>
+                        <td data-label="Source" class="px-5 py-3 text-gray-300">{{ scan.source or '—' }}</td>
+                        <td data-label="Status" class="px-5 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-medium {% if scan.effective_status == 'completed' %}bg-green-900/50 text-green-300{% elif scan.effective_status == 'failed' %}bg-red-900/50 text-red-300{% else %}bg-yellow-900/40 text-yellow-200{% endif %}">{{ scan.effective_status }}</span></td>
+                        <td data-label="Findings" class="px-5 py-3 text-gray-300">{{ scan.total_vulnerabilities if scan.total_vulnerabilities is not none else '—' }}</td>
+                        <td data-label="Date" class="whitespace-nowrap px-5 py-3 text-gray-400">{{ scan.created_at.strftime('%Y-%m-%d %H:%M') if scan.created_at else '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="px-5 py-8 text-center text-gray-400">No scans in this project yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if scans.pages > 1 %}
+        <nav aria-label="Project scans pagination" class="flex items-center justify-between gap-3 border-t border-gray-700 px-5 py-4">
+            <span class="text-sm text-gray-400">Page {{ scans.page }} of {{ scans.pages }}</span>
+            <div class="flex gap-2">
+                {% if scans.has_prev %}<a rel="prev" href="{{ url_for('projects.detail', project_id=project.id, page=scans.prev_num, sbom_page=inventories.page) }}#project-scans" class="rounded bg-gray-700 px-3 py-2 text-sm hover:bg-gray-600">Previous</a>{% endif %}
+                {% if scans.has_next %}<a rel="next" href="{{ url_for('projects.detail', project_id=project.id, page=scans.next_num, sbom_page=inventories.page) }}#project-scans" class="rounded bg-gray-700 px-3 py-2 text-sm hover:bg-gray-600">Next</a>{% endif %}
+            </div>
+        </nav>
+        {% endif %}
+    </section>
+    <section id="project-sboms" class="mt-6 scroll-mt-32 overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
+        <div class="border-b border-gray-700 px-5 py-4">
+            <h2 class="text-lg font-semibold">SBOM inventories</h2>
+            <p class="mt-1 text-sm text-gray-400">Analyze identified PyPI packages; unsupported components are reported as partial coverage.</p>
+        </div>
+        {% if membership.role in ('owner', 'analyst') and current_user.role in ('workspace_owner', 'admin', 'analyst') %}
+        <form method="POST" action="{{ url_for('projects.upload_sbom', project_id=project.id) }}" enctype="multipart/form-data" class="space-y-3 border-b border-gray-700 p-5">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="sbom-format" class="block text-sm font-medium">SBOM format</label>
+            <select id="sbom-format" name="format" required class="w-full rounded-md bg-gray-700 px-3 py-2">
+                <option value="cyclonedx-json">CycloneDX JSON</option>
+                <option value="cyclonedx-xml">CycloneDX XML</option>
+                <option value="spdx-json">SPDX JSON</option>
+                <option value="spdx-tag">SPDX tag-value</option>
+            </select>
+            <label for="sbom-file" class="block text-sm font-medium">SBOM file</label>
+            <div class="rounded-xl border border-dashed border-gray-600 bg-gray-900/40 p-4">
+                <p class="mb-3 text-sm text-gray-300"><i class="fas fa-file-arrow-up mr-2 text-blue-400" aria-hidden="true"></i>Choose an inventory to import</p>
+                <input id="sbom-file" type="file" name="file" required aria-describedby="sbom-file-help"
+                       class="block w-full text-sm text-gray-300 file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-blue-600 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300">
+                <p id="sbom-file-help" class="mt-3 text-xs text-gray-400">Maximum 2 MiB and 500 components. The original file is not retained.</p>
+            </div>
+            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500">Import SBOM</button>
+        </form>
+        {% endif %}
+        <ul class="divide-y divide-gray-700">
+            {% for inventory in inventories.items %}
+            <li class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
+                <a class="font-medium text-blue-300 hover:text-blue-200" href="{{ url_for('projects.sbom_detail', project_id=project.id, inventory_id=inventory.id) }}">SBOM #{{ inventory.id }} · {{ inventory.format }} {{ inventory.version }}</a>
+                <span class="text-gray-400">{{ inventory.components|length }} entries · {{ inventory.skipped }} not analyzable</span>
+            </li>
+            {% else %}
+            <li class="px-5 py-6 text-sm text-gray-400">No SBOM inventories in this project.</li>
+            {% endfor %}
+        </ul>
+        {% if inventories.pages > 1 %}
+        <nav aria-label="SBOM inventories pagination" class="flex items-center justify-between border-t border-gray-700 px-5 py-4 text-sm">
+            <span class="text-gray-400">Page {{ inventories.page }} of {{ inventories.pages }}</span>
+            <div class="flex gap-3">
+            {% if inventories.has_prev %}<a class="text-blue-300" href="{{ url_for('projects.detail', project_id=project.id, sbom_page=inventories.prev_num, page=scans.page) }}#project-sboms">Previous</a>{% endif %}
+            {% if inventories.has_next %}<a class="text-blue-300" href="{{ url_for('projects.detail', project_id=project.id, sbom_page=inventories.next_num, page=scans.page) }}#project-sboms">Next</a>{% endif %}
+            </div>
+        </nav>
+        {% endif %}
+    </section>
+    </div>
+    <aside aria-label="Project management" class="order-2 min-w-0 space-y-4 lg:order-1">
+    <div class="flex items-center justify-between px-1">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400">Project management</h2>
+        <a href="#api-keys" class="text-xs font-medium text-blue-300 hover:text-blue-200">My API keys</a>
+    </div>
+    {% if membership.role == 'owner' %}
+    {% if project.owner_id == current_user.id %}
+    <details class="rounded-xl border border-red-800 bg-gray-800 p-5 space-y-3">
+        <summary class="cursor-pointer text-lg font-semibold">Ownership and deletion</summary>
+        <p class="text-sm text-gray-400">Transfer ownership to an active member with a workspace owner or administrator role.</p>
+        <form method="post" action="{{ url_for('projects.transfer_project', project_id=project.id) }}" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="block text-sm">New owner username<input name="username" required maxlength="80" class="mt-1 w-full rounded-md bg-gray-700 px-3 py-2"></label>
+            <button class="w-full rounded-md bg-gray-700 px-4 py-2 text-sm hover:bg-gray-600">Transfer ownership</button>
+        </form>
+        <p class="text-sm text-gray-400">Deleting a project permanently deletes its scans, results, SBOMs and API keys. Active scans must finish or be cancelled first.</p>
+        <form method="post" action="{{ url_for('projects.delete_project', project_id=project.id) }}" onsubmit="return confirm('Permanently delete this project and all its scans, SBOMs and API keys?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="w-full rounded-md border border-red-500 px-4 py-2 text-sm text-red-200 hover:bg-red-900/40">Delete project permanently</button>
+        </form>
+    </details>
+    {% endif %}
+    <details class="rounded-xl border border-gray-700 bg-gray-800 p-5 space-y-3">
+        <summary class="cursor-pointer text-lg font-semibold">Add an existing user</summary>
+        <p class="text-sm text-gray-400">Enter their username. They keep their current password.</p>
+        <form id="add-existing-member" method="POST" action="{{ url_for('projects.add_member', project_id=project.id) }}" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="existing-username" class="block text-sm font-medium text-gray-300">Username</label>
+            <input id="existing-username" name="username" required maxlength="80" placeholder="Existing username" class="w-full rounded-md bg-gray-700 px-3 py-2">
+            <label for="existing-role" class="block text-sm font-medium text-gray-300">Project role</label>
+            <select id="existing-role" name="role" class="w-full rounded-md bg-gray-700 px-3 py-2">
+                <option value="analyst">Analyst</option><option value="viewer">Viewer</option>
+            </select>
+            <button class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500">Add existing user</button>
+        </form>
+    </details>
+    <details class="rounded-xl border border-gray-700 bg-gray-800 p-5 space-y-3">
+        <summary class="cursor-pointer text-lg font-semibold">Create a new user</summary>
+        <p class="text-sm text-gray-400">Choose a username not already registered and an initial password.</p>
+        <form id="create-project-member" method="POST" action="{{ url_for('projects.add_member', project_id=project.id) }}" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="new-username" class="block text-sm font-medium text-gray-300">Username</label>
+            <input id="new-username" name="username" required maxlength="80" placeholder="New username" class="w-full rounded-md bg-gray-700 px-3 py-2">
+            <label for="new-password" class="block text-sm font-medium text-gray-300">Initial password</label>
+            <input id="new-password" name="password" type="password" autocomplete="new-password" required placeholder="New user password"
+                   class="w-full rounded-md bg-gray-700 px-3 py-2">
+            <label for="new-role" class="block text-sm font-medium text-gray-300">Project role</label>
+            <select id="new-role" name="role" class="w-full rounded-md bg-gray-700 px-3 py-2">
+                <option value="analyst">Analyst</option><option value="viewer">Viewer</option>
+            </select>
+            <button class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500">Create and add user</button>
+        </form>
+    </details>
+    {% endif %}
+    <section class="rounded-xl border border-gray-700 bg-gray-800 p-5 space-y-3">
+        <h2 class="text-lg font-semibold">Members</h2>
+        {% for item in project.memberships %}
+        <div class="flex items-center justify-between gap-4 rounded-lg bg-gray-900/40 px-3 py-2">
+            <span class="min-w-0 break-all text-sm">{{ item.user.username }} <span class="text-gray-400">· {{ item.role }}</span></span>
+            {% if membership.role == 'owner' and item.role != 'owner' %}
+            <form method="POST" action="{{ url_for('projects.remove_member', project_id=project.id, user_id=item.user_id) }}" onsubmit="return confirm('Remove this member and revoke their project API keys?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="text-sm text-red-300 hover:text-red-200" aria-label="Remove {{ item.user.username }}">Remove</button>
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </section>
+    <section id="api-keys" class="rounded-xl border border-gray-700 bg-gray-800 p-5 space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold"><i class="fas fa-key mr-2 text-blue-400" aria-hidden="true"></i>My API keys</h2>
+            <p class="mt-1 text-sm text-gray-400">Keys are limited to this project and are displayed only once.</p>
+        </div>
+        <details class="rounded-lg bg-gray-900/40 p-4">
+        <summary class="cursor-pointer text-sm font-medium text-blue-300">Generate an API key</summary>
+        <form method="POST" action="{{ url_for('projects.create_token', project_id=project.id) }}" class="mt-3 space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="key-name" class="block text-sm font-medium text-gray-300">Key name</label>
+            <input id="key-name" name="name" required maxlength="100" placeholder="e.g. CLI import" class="w-full rounded-md bg-gray-700 px-3 py-2">
+            <label for="key-permissions" class="block text-sm font-medium text-gray-300">Permissions</label>
+            <select id="key-permissions" name="permissions" class="w-full rounded-md bg-gray-700 px-3 py-2">
+                <option value="read">Read</option>
+                {% if membership.role in ('owner', 'analyst') %}<option value="write">Read and write</option>{% endif %}
+            </select>
+            <p class="text-xs text-gray-400">Read and write is required to import scans from the CLI.</p>
+            <label for="key-expiry" class="block text-sm font-medium text-gray-300">Expires in days <span class="font-normal text-gray-400">(optional)</span></label>
+            <input id="key-expiry" name="expires_in_days" type="number" min="1" max="3650" placeholder="No expiration"
+                   class="w-full rounded-md bg-gray-700 px-3 py-2">
+            <button class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500">Generate API key</button>
+        </form>
+        </details>
+        <h3 class="text-sm font-semibold text-gray-300">Your keys <span class="font-normal text-gray-400">({{ tokens|length }})</span></h3>
+        {% for token in tokens %}
+        <div class="space-y-3 rounded-lg border border-gray-700 p-3">
+            <div class="flex items-start justify-between gap-3">
+                <span class="min-w-0 break-all text-sm font-medium text-white">{{ token.name }}</span>
+                <span class="shrink-0 rounded-full bg-gray-700 px-2 py-1 text-xs text-gray-200">{{ 'Read and write' if token.permissions == 'write' else 'Read' }}</span>
+            </div>
+            <dl class="space-y-1 text-xs text-gray-400">
+                <div><dt class="inline">Status:</dt> <dd class="inline {% if token.expires_at and token.expires_at < now %}text-red-300{% else %}text-green-300{% endif %}">{{ 'Expired' if token.expires_at and token.expires_at < now else 'Active' }}</dd></div>
+                <div><dt class="inline">Expires:</dt> <dd class="inline">{{ token.expires_at.strftime('%Y-%m-%d %H:%M UTC') if token.expires_at else 'Never' }}</dd></div>
+                <div><dt class="inline">Last used:</dt> <dd class="inline">{{ token.last_used_at.strftime('%Y-%m-%d %H:%M UTC') if token.last_used_at else 'Never' }}</dd></div>
+            </dl>
+            <form method="POST" action="{{ url_for('projects.revoke_token', project_id=project.id, token_id=token.id) }}" onsubmit="return confirm('Revoke this API key?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="rounded-md border border-red-800 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-900/30" aria-label="Revoke {{ token.name }}">Revoke key</button>
+            </form>
+        </div>
+        {% else %}
+        <p class="rounded-lg border border-dashed border-gray-600 px-3 py-4 text-sm text-gray-400">You have no API keys for this project.</p>
+        {% endfor %}
+    </section>
+    </aside>
+    </div>
+</div>
+{% endblock %}

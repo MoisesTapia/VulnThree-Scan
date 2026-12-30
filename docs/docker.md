@@ -80,7 +80,6 @@ ADMIN_EMAIL=
 
 # AI (opcional)
 AI_EXTERNAL_ANALYSIS_ENABLED=false
-AI_PROVIDER=openai
 OPENAI_API_KEY=<inyectar-de-forma-segura>
 
 # Gunicorn
@@ -90,7 +89,9 @@ GUNICORN_TIMEOUT=120
 
 Un administrador debe configurar `AI_EXTERNAL_ANALYSIS_ENABLED=true` para
 autorizar el envío de metadatos de paquetes y vulnerabilidades al proveedor
-externo. Solo analistas y administradores pueden solicitar análisis, con un
+externo y seleccionar explícitamente el proveedor en **Settings**. Si no hay
+una selección guardada, la IA queda deshabilitada incluso cuando se configuró
+anteriormente `AI_PROVIDER` en el entorno. Solo analistas y administradores pueden solicitar análisis, con un
 límite compartido de 10 solicitudes por usuario y hora. La configuración de un
 proveedor por sí sola no habilita el envío.
 
@@ -98,9 +99,9 @@ En producción, el arranque rechaza `SECRET_KEY` vacío, predeterminado o de
 menos de 32 bytes. Estos controles no comprueban su aleatoriedad ni unicidad:
 genera una clave aleatoria diferente por instalación e inyecta la misma clave
 en todas sus instancias web y workers mediante un gestor de secretos.
-`SESSION_LIFETIME_HOURS` debe ser un entero positivo en producción y determina
-el intervalo de inactividad, de ocho horas por defecto. Consulta los límites
-de las [sesiones](web-interface.md#seguridad).
+Las sesiones duran 15 minutos desde el inicio; la antigua variable
+`SESSION_LIFETIME_HOURS` ya no modifica este límite. Consulta los detalles de
+las [sesiones](web-interface.md#seguridad).
 Compose no configura un proxy TLS ni restringe el puerto web publicado a ese
 proxy. Configura ambos para producción, junto con `FORWARDED_ALLOW_IPS` y
 `X-Forwarded-Proto`, como se explica en la documentación de sesiones.
@@ -116,14 +117,19 @@ docker compose up -d
 
 ### AWS Inspector (opcional)
 
-La integración consulta **una cuenta y región**, sin activar Inspector ni
-modificar recursos. Configura `AWS_INSPECTOR_ACCOUNT_ID` (12 dígitos) y
-`AWS_REGION` en el entorno del portal y del worker. Proporciona a cada
-contenedor una identidad IAM temporal mediante la cadena estándar de AWS; no
-copies claves de larga duración en `.env` ni en la imagen. La identidad debe
-pertenecer a la cuenta configurada y permitir `inspector2:ListFindings` e
-`inspector2:ListCoverage`. Se llama también a `sts:GetCallerIdentity` para
-verificar la cuenta.
+La integración consulta las cuentas y regiones configuradas, sin activar
+Inspector ni modificar recursos. Un administrador de plataforma registra cada
+cuenta y región con el ARN de un rol IAM y autoriza recursos concretos a cada
+proyecto en la página AWS. Las cuentas antiguas y los snapshots anteriores no
+se vinculan automáticamente.
+
+El worker necesita una identidad temporal obtenida de la cadena estándar de
+AWS con permiso `sts:AssumeRole` para los roles configurados. La política de
+confianza de cada rol debe permitir esa identidad y, si se configura, exigir el
+`ExternalId` correspondiente. El rol asumido necesita `inspector2:ListFindings`
+e `inspector2:ListCoverage`; se verifica su cuenta mediante
+`sts:GetCallerIdentity`. No copies claves de larga duración en `.env` ni en la
+imagen. Valida las políticas y la configuración antes de ejecutar el worker.
 
 Después de arrancar la web y aplicar las migraciones, habilita explícitamente
 el worker:
@@ -133,12 +139,14 @@ docker compose --profile aws up -d --build aws-worker
 docker compose --profile aws logs -f aws-worker
 ```
 
-El worker revisa la cola cada minuto y sincroniza cada 24 horas desde el último
-intento; una solicitud manual de un analista puede adelantarla. Usa un
+El worker revisa la cola cada minuto y sincroniza cada cuenta con recursos
+autorizados cada 24 horas desde el último intento; una solicitud manual de un
+miembro autorizado puede adelantarla. Usa un
 bloqueo de PostgreSQL para evitar ejecuciones simultáneas. Si el worker no está
 activo, las solicitudes quedan pendientes. Fallos y páginas incompletas se
 registran sin presentarlos como resultados limpios. La interfaz muestra hasta
-100 registros por tipo y permite descargar el snapshot completo; cada consulta
+100 registros por tipo y permite descargar el snapshot filtrado para el
+proyecto; cada consulta
 se limita a 10.000 registros y señala truncamiento. Los snapshots persisten
 sin retención automática configurada.
 
@@ -228,7 +236,7 @@ docker run --rm -v $(pwd)/reports:/app/reports \
 #### Diagrama de dependencias
 ```bash
 docker run --rm -v $(pwd)/reports:/app/reports \
-  vulnthree-scan -sl django==3.2.0 -d
+  vulnthree-scan -sl django==3.2.0 -d --allow-unsafe-build
 ```
 
 ## Multi-stage Build

@@ -1,10 +1,13 @@
 [project]
 name = "vulnthree"
-version = "0.1.0"
+dynamic = ["version"]
 description = "🔍 A CLI tool to scan Python package vulnerabilities and dependency trees using OSV.dev"
 readme = "README.md"
 requires-python = ">=3.8"
 license = {file = "LICENSE"}
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+]
 authors = [
   {name = "cl0wnr3v", email = "cl0wnr3v@pm.me"}
 ]
@@ -15,6 +18,7 @@ dependencies = [
   "tabulate>=0.9.0,<1.0.0",
   "python-dotenv>=1.0.1,<2.0.0",
   "packaging>=24.2,<27",
+  "packageurl-python>=0.17.6,<1",
   "cvss>=3.6,<4",
   "openai>=1.60.0,<=1.68.2",
   "beautifulsoup4>=4.12.3,<5",
@@ -37,3 +41,6 @@ build-backend = "setuptools.build_meta"
 where = ["."]
 include = ["cli", "core"]
 exclude = ["data", "reports", "test", "venv"]
+
+[tool.setuptools.dynamic]
+version = {attr = "core.__version__"}

@@ -31,7 +31,7 @@ def test_scan_with_diagram_and_output():
     """Test scanning with diagram generation and output options"""
     # Run the CLI with scan, diagram, and output options
     result = subprocess.run([
-        sys.executable, "vulnthree.py", "-sl", "flask==2.0.0", "-d", "-o"
+        sys.executable, "vulnthree.py", "-sl", "flask==2.0.0", "-d", "-o", "--allow-unsafe-build"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully
@@ -48,7 +48,7 @@ def test_resolved_tree_with_scan_and_output():
     """Test resolved tree with scan and output options"""
     # Run the CLI with resolved tree, scan, and output options
     result = subprocess.run([
-        sys.executable, "vulnthree.py", "-rt", "flask==2.0.0", "--scan", "-o"
+        sys.executable, "vulnthree.py", "-rt", "flask==2.0.0", "--scan", "-o", "--allow-unsafe-build"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from core import scanner, formatter, analyzer, diagram
+from core import __version__, scanner, formatter, analyzer, diagram
 from core.utils import generate_html_from_diagram_data, generate_dependency_diagram
 from core.dependencies import declared_dependency_names, describe_artifact, resolve_dependencies
 from core.vulnerability_scanner import scan_multiple_libraries
@@ -15,6 +15,7 @@ from core.multi_db_formatter import mostrar_resumen_breve, mostrar_resultados_de
 from core.scan_contract import coverage_status, flatten_results, result_coverage
 from core.severity import normalize_severity as _normalize_severity_cli, extract_cvss_score as _extract_cvss_cli
 from dotenv import load_dotenv
+from packaging.utils import canonicalize_name
 
 
 def _detect_ci_environment():
@@ -53,7 +54,11 @@ def _write_dependency_report(path, resolutions, kind):
         "requested": {"name": result.requested_name, "version": result.requested_version},
         "artifact": asdict(result.root),
         "declared_dependencies": declared_dependency_names(result),
-        "dependencies": [asdict(item) for item in result.dependencies],
+        "dependencies": [
+            dict(asdict(item), declared_dependencies=list(dict(result.artifact_declarations).get(
+                canonicalize_name(item.name), ())))
+            for item in result.dependencies
+        ],
     } for result in resolutions]
     with open(path, "w", encoding="utf-8") as report:
         json.dump({"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -343,6 +348,7 @@ def _main():
     parser = argparse.ArgumentParser(
         description="🔍 vulnthree - Python library vulnerability scanning tool"
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     # Scan options
     parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk).")
@@ -365,6 +371,9 @@ def _main():
 
     parser.add_argument("--dependency-report", metavar="FILE",
                         help="Write dependency resolution and artifact provenance as JSON.")
+
+    parser.add_argument("--allow-unsafe-build", action="store_true",
+                        help="Allow pip dependency resolution, which may execute untrusted package code.")
 
     parser.add_argument("--scan", action="store_true",
                         help="Scan vulnerabilities in resolved dependencies (to be used with --resolved-tree)")
@@ -401,6 +410,13 @@ def _main():
     parser.add_argument("--check-licenses-pk", nargs='+', help="Analyze software licenses by fetching directly from PyPI (format: package==version or package).")
 
     args = parser.parse_args()
+
+    uses_pip_resolution = bool(args.dependency_tree or args.resolved_tree
+                               or (args.scan_lib and args.diagram_three))
+    if uses_pip_resolution and not args.allow_unsafe_build:
+        parser.error("Dependency resolution may execute package code. Use --allow-unsafe-build only for trusted packages.")
+    if uses_pip_resolution:
+        print("WARNING: pip may execute package code during dependency resolution.", file=sys.stderr)
 
     if args.dependency_report:
         if bool(args.dependency_tree) == bool(args.resolved_tree):
@@ -516,7 +532,7 @@ def _main():
     if args.dependency_tree:
         resolutions = []
         for lib in args.dependency_tree:
-            result = resolve_dependencies(lib, include_transitive=False)
+            result = resolve_dependencies(lib, include_transitive=False, allow_unsafe_build=True)
             deps = declared_dependency_names(result)
             resolutions.append(result)
             print(f"Requested: {result.requested_name}=={result.requested_version}")
@@ -542,7 +558,7 @@ def _main():
 
         for lib in args.resolved_tree:
             print(f"\nResolving dependency tree {lib}...\n")
-            resolution = resolve_dependencies(lib)
+            resolution = resolve_dependencies(lib, allow_unsafe_build=True)
             resolutions.append(resolution)
             print(f"Requested: {resolution.requested_name}=={resolution.requested_version}")
             print(f"Resolved: {describe_artifact(resolution.root)}")
@@ -595,7 +611,7 @@ def _main():
                 print(f"Generating diagram for {lib}...")
                 # Extract only the library name without the version
                 lib_name = lib.split('==')[0] if '==' in lib else lib
-                deps = scanner.extract_dependency_list(lib)
+                deps = scanner.extract_dependency_list(lib, allow_unsafe_build=True)
                 diagram.generate_dependency_diagram(lib, deps)  # Pass lib complete to maintain version in the name
         
         # Generate vulnerability diagram if requested

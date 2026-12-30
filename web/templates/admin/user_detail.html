@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Manage user — VulnThree{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-5xl space-y-6">
+    <header>
+        <a href="{{ url_for('admin.users_index') }}" class="text-sm text-blue-300 hover:text-blue-200">← Back to users</a>
+        <h1 class="mt-3 break-words text-3xl font-bold text-white">{{ user.username }}</h1>
+        <p class="mt-1 text-sm text-gray-400">User #{{ user.id }} · {% if user.disabled %}Deactivated{% elif user.locked_until and user.locked_until > now %}Login locked until {{ user.locked_until.strftime('%Y-%m-%d %H:%M') }} UTC{% else %}Active{% endif %}</p>
+    </header>
+    <div class="grid gap-6 lg:grid-cols-2">
+        <section class="rounded-xl border border-gray-700 bg-gray-800 p-5">
+            <h2 class="text-lg font-semibold">Account details</h2>
+            <form method="post" action="{{ url_for('admin.update_user', user_id=user.id) }}" class="mt-4 space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="block text-sm text-gray-300">Username<input name="username" value="{{ user.username }}" maxlength="80" required class="mt-1 block w-full rounded border border-gray-600 bg-gray-900 px-3 py-2 text-white"></label>
+                <label class="block text-sm text-gray-300">Email (optional)<input type="email" name="email" value="{{ user.email or '' }}" maxlength="120" class="mt-1 block w-full rounded border border-gray-600 bg-gray-900 px-3 py-2 text-white"></label>
+                <label class="block text-sm text-gray-300">Platform role<select name="role" class="mt-1 block w-full rounded border border-gray-600 bg-gray-900 px-3 py-2 text-white">{% for role in roles %}<option value="{{ role }}"{% if role == user.role %} selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+                <button class="rounded bg-blue-600 px-4 py-2 font-medium hover:bg-blue-500">Save changes</button>
+            </form>
+        </section>
+        {% if user.id != current_user.id %}
+        <section class="rounded-xl border border-red-800 bg-gray-800 p-5">
+            <h2 class="text-lg font-semibold">Remove user</h2>
+            <p class="mt-1 text-sm text-gray-400">This permanently removes access, memberships and API keys. Activity and historical records remain. Transfer or delete owned projects first; the username remains reserved.</p>
+            <form method="post" action="{{ url_for('admin.delete_user', user_id=user.id) }}" class="mt-4" onsubmit="return confirm('Remove this user and revoke their access? Historical records will be retained.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="rounded border border-red-500 px-4 py-2 text-red-200 hover:bg-red-900/40">Remove user</button>
+            </form>
+        </section>
+        {% endif %}
+        <section class="rounded-xl border border-gray-700 bg-gray-800 p-5">
+            <h2 class="text-lg font-semibold">Reset password</h2>
+            <p class="mt-1 text-sm text-gray-400">Existing sessions and API keys are revoked. Share the new password securely.</p>
+            <form method="post" action="{{ url_for('admin.update_user_password', user_id=user.id) }}" class="mt-4 space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="block text-sm text-gray-300">New password<input type="password" name="password" required autocomplete="new-password" class="mt-1 block w-full rounded border border-gray-600 bg-gray-900 px-3 py-2 text-white"></label>
+                <label class="block text-sm text-gray-300">Confirm password<input type="password" name="password_confirm" required autocomplete="new-password" class="mt-1 block w-full rounded border border-gray-600 bg-gray-900 px-3 py-2 text-white"></label>
+                <p class="text-xs text-gray-400">At least 12 characters with uppercase, number and special character; at most 72 UTF-8 bytes.</p>
+                <button class="rounded bg-gray-600 px-4 py-2 font-medium hover:bg-gray-500">Reset password</button>
+            </form>
+        </section>
+    </div>
+    <section class="rounded-xl border border-gray-700 bg-gray-800 p-5">
+        <h2 class="text-lg font-semibold">Account access</h2>
+        <p class="mt-1 text-sm text-gray-400">Deactivation preserves projects and history but revokes sessions and API keys. Reactivating does not restore revoked keys.</p>
+        <div class="mt-4 flex flex-wrap gap-3">
+            {% if not user.disabled and user.id != current_user.id %}
+            <form method="post" action="{{ url_for('admin.block_user', user_id=user.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="rounded border border-red-500 px-4 py-2 text-red-200 hover:bg-red-900/40">Deactivate and block</button></form>
+            {% endif %}
+            {% if user.disabled or (user.locked_until and user.locked_until > now) %}
+            <form method="post" action="{{ url_for('admin.unblock_user', user_id=user.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="rounded border border-blue-500 px-4 py-2 text-blue-200 hover:bg-blue-900/40">Reactivate / unlock</button></form>
+            {% endif %}
+        </div>
+    </section>
+    <section class="rounded-xl border border-gray-700 bg-gray-800 p-5">
+        <h2 class="text-lg font-semibold">Recorded activity</h2>
+        <p class="mt-1 text-sm text-gray-400">Selected security and change events recorded after this feature was installed. Request bodies and credentials are not stored here.</p>
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="text-gray-400"><tr><th class="p-3">Time (UTC)</th><th class="p-3">Action</th><th class="p-3">Actor</th><th class="p-3">Affected user</th><th class="p-3">Result</th></tr></thead>
+                <tbody class="divide-y divide-gray-700">
+                {% for item in activities.items %}
+                <tr><td class="whitespace-nowrap p-3">{{ item.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td><td class="p-3 break-words">{{ item.action }}</td><td class="p-3">{{ item.actor.username if item.actor else 'Anonymous' }}</td><td class="p-3">{{ item.subject.username if item.subject else '—' }}</td><td class="p-3">{{ 'Success' if item.success else 'Failure' }}</td></tr>
+                {% else %}<tr><td colspan="5" class="p-3 text-gray-400">No recorded activity.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if activities.pages > 1 %}
+        <nav aria-label="Activity pagination" class="mt-4 flex items-center justify-between text-sm text-gray-400">
+            <span>Page {{ activities.page }} of {{ activities.pages }}</span><span class="flex gap-3">
+            {% if activities.has_prev %}<a class="text-blue-300" href="{{ url_for('admin.user_detail', user_id=user.id, page=activities.prev_num) }}">Previous</a>{% endif %}
+            {% if activities.has_next %}<a class="text-blue-300" href="{{ url_for('admin.user_detail', user_id=user.id, page=activities.next_num) }}">Next</a>{% endif %}
+            </span>
+        </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

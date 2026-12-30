@@ -111,18 +111,18 @@ def sanitize_file_path(path):
 
 
 
-def get_resolved_dependencies_list(package):
+def get_resolved_dependencies_list(package, *, allow_unsafe_build=False):
     """Return resolved dependencies, preserving the legacy list contract."""
     from .dependencies import describe_artifact, resolve_dependencies
 
-    result = resolve_dependencies(package)
+    result = resolve_dependencies(package, allow_unsafe_build=allow_unsafe_build)
     print(f"Requested: {result.requested_name}=={result.requested_version}")
     print(f"Resolved: {describe_artifact(result.root)}")
     for artifact in result.dependencies:
         print(f"  {describe_artifact(artifact)}")
     return [f"{item.name}=={item.version}" for item in result.dependencies]
 
-def resolve_dependency_tree(lib_with_version):
+def resolve_dependency_tree(lib_with_version, *, allow_unsafe_build=False):
     """Resolve the dependency tree for a given package and display the result.
     
     This function unifies the dependency resolution logic that was previously duplicated
@@ -130,7 +130,7 @@ def resolve_dependency_tree(lib_with_version):
     """
     print(f"\n🔎 Resolving dependency tree of {lib_with_version}...\n")
     
-    resolved = get_resolved_dependencies_list(lib_with_version)
+    resolved = get_resolved_dependencies_list(lib_with_version, allow_unsafe_build=allow_unsafe_build)
     
     if not resolved:
         print("⚠️  No dependencies found.")

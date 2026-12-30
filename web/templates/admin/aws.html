@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}AWS accounts — VulnThree{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <h1 class="text-2xl font-bold">AWS accounts and resource grants</h1>
+    <p class="text-yellow-300">Only explicitly granted resources are visible to project members. Configure read-only cross-account IAM roles before enabling the AWS worker.</p>
+    <section class="rounded bg-gray-800 p-5 space-y-3">
+        <h2 class="text-lg font-semibold">Add account connection</h2>
+        <form method="POST" action="{{ url_for('admin.add_aws_account') }}" class="grid gap-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input name="account_id" required placeholder="12-digit AWS account ID" class="rounded bg-gray-700 px-3 py-2">
+            <input name="region" required placeholder="Region (e.g. us-east-1)" class="rounded bg-gray-700 px-3 py-2">
+            <input name="role_arn" required placeholder="Read-only IAM role ARN" class="rounded bg-gray-700 px-3 py-2">
+            <input name="external_id" autocomplete="off" placeholder="External ID (optional)" class="rounded bg-gray-700 px-3 py-2">
+            <button class="rounded bg-blue-600 px-4 py-2">Add connection</button>
+        </form>
+        {% for account in accounts %}<p>{{ account.account_id }} · {{ account.region }} · {{ account.id }}</p>{% endfor %}
+    </section>
+    <section class="rounded bg-gray-800 p-5 space-y-3">
+        <h2 class="text-lg font-semibold">Authorize a resource for a project</h2>
+        <form method="POST" action="{{ url_for('admin.grant_aws_resource') }}" class="grid gap-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input name="project_id" required placeholder="Project UUID" class="rounded bg-gray-700 px-3 py-2">
+            <select name="account_id" required class="rounded bg-gray-700 px-3 py-2">
+                <option value="">Select an account</option>
+                {% for account in accounts %}<option value="{{ account.id }}">{{ account.account_id }} · {{ account.region }}</option>{% endfor %}
+            </select>
+            <select name="resource_type" class="rounded bg-gray-700 px-3 py-2">
+                <option value="AWS_LAMBDA_FUNCTION">Lambda function</option>
+                <option value="AWS_EC2_INSTANCE">EC2 instance</option>
+                <option value="AWS_ECR_CONTAINER_IMAGE">ECR image</option>
+                <option value="AWS_ECR_REPOSITORY">ECR repository</option>
+            </select>
+            <input name="resource_id" required placeholder="Exact resource ID" class="rounded bg-gray-700 px-3 py-2">
+            <button class="rounded bg-blue-600 px-4 py-2">Authorize resource</button>
+        </form>
+        {% for grant in grants %}
+        <div class="flex justify-between gap-4"><span>{{ grant.project_id }} · {{ grant.resource_type }} · {{ grant.resource_id }}</span>
+            <form method="POST" action="{{ url_for('admin.revoke_aws_grant', grant_id=grant.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="text-red-300">Revoke</button>
+            </form>
+        </div>
+        {% endfor %}
+    </section>
+</div>
+{% endblock %}

@@ -20,6 +20,7 @@ from web.models.ai_analysis import AIAnalysis
 from web.models.scan import Scan, ScanResult
 from web.models.report import Report
 from web.models.user import APIToken, User
+from web.models.project import Project, ProjectMembership
 
 
 class FakeBrowserSessionStore:
@@ -31,7 +32,7 @@ class FakeBrowserSessionStore:
         self.sessions[session_id] = str(user_id)
         return session_id
 
-    def is_active(self, session_id, user_id, lifetime):
+    def is_active(self, session_id, user_id):
         return self.sessions.get(session_id) == user_id
 
     def revoke(self, session_id):
@@ -58,6 +59,15 @@ def portal(monkeypatch, tmp_path):
             db.session.add(user)
             users[name] = user
         db.session.flush()
+        projects = {}
+        for name, user in users.items():
+            project = Project(name=f"{name}-project", owner_id=user.id)
+            db.session.add(project)
+            db.session.flush()
+            db.session.add(ProjectMembership(project_id=project.id, user_id=user.id,
+                                             role="owner" if user.role == "admin" else user.role))
+            projects[name] = project
+        db.session.flush()
 
         base = datetime(2026, 1, 1)
         scans = {}
@@ -69,6 +79,8 @@ def portal(monkeypatch, tmp_path):
         )):
             scan = Scan(
                 user_id=owner.id if owner else None,
+                project_id=projects[name if name != "alice_old" and name != "alice_new" else "alice"].id
+                if owner else None,
                 scan_type="single",
                 packages_input=name,
                 status="completed",
@@ -95,6 +107,7 @@ def portal(monkeypatch, tmp_path):
             raw_token = f"token-{name}"
             db.session.add(APIToken(
                 user_id=user.id,
+                project_id=projects[name].id,
                 name=name,
                 permissions="read",
                 token_hash=bcrypt.generate_password_hash(raw_token).decode(),
@@ -116,49 +129,112 @@ def portal(monkeypatch, tmp_path):
 
 
 def _login(client, user_id):
-    session_id = client.application.extensions["browser_session_store"].create(user_id, 8 * 3600)
+    from web.auth.sessions import JWT_COOKIE, SESSION_LIFETIME, issue_browser_token
+
+    app = client.application
+    session_id = app.extensions["browser_session_store"].create(user_id, SESSION_LIFETIME)
+    with app.app_context():
+        version = db.session.get(User, user_id).security_version
+        token, expires_at = issue_browser_token(user_id, session_id, version)
     with client.session_transaction() as session:
         session["_user_id"] = str(user_id)
         session["_fresh"] = True
         session["_browser_session_id"] = session_id
+        session["_security_version"] = version
+        session["_session_expires_at"] = expires_at
+    client.set_cookie(JWT_COOKIE, token)
+
+
+def _project_id(app, user_id):
+    with app.app_context():
+        return ProjectMembership.query.filter_by(user_id=user_id).one().project_id
+
+
+def _inspector_account(app, user_id):
+    from web.models.aws_account import AWSAccount, AWSResourceGrant
+
+    with app.app_context():
+        project_id = ProjectMembership.query.filter_by(user_id=user_id).one().project_id
+        account = AWSAccount(account_id="123456789012", region="us-east-1",
+                             role_arn="arn:aws:iam::123456789012:role/Inspector")
+        db.session.add(account)
+        db.session.flush()
+        db.session.add(AWSResourceGrant(project_id=project_id, aws_account_id=account.id,
+                                        resource_type="AWS_LAMBDA_FUNCTION", resource_id="resource"))
+        db.session.commit()
+        return account.id
+
+
+def _mock_assumed_inspector(monkeypatch, client):
+    from types import SimpleNamespace
+    from web.inspector import service
+
+    credentials = {"AccessKeyId": "test-key", "SecretAccessKey": "test-secret", "SessionToken": "test-session"}
+    monkeypatch.setattr(service, "_client", lambda *args: SimpleNamespace(
+        assume_role=lambda **kwargs: {"Credentials": credentials},
+    ))
+    monkeypatch.setattr(service.boto3, "Session", lambda **kwargs: SimpleNamespace(
+        client=lambda *args, **kwargs: client,
+    ))
 
 
 def test_dependency_endpoint_reports_artifact_and_resolution_errors(portal, monkeypatch):
     from core import dependencies
 
-    app, users, _ = portal
+    app, users, scans = portal
     client = app.test_client()
     _login(client, users["alice"])
-    artifact = dependencies.ResolvedArtifact("Demo", "1.0.0", "https://example.com", None)
-    resolution = dependencies.DependencyResolution("demo", "1.0", artifact, (), ("child>=2",))
+    resolution = dependencies.DeclaredDependencyMetadata(
+        "demo", "1.0", "Demo", "1.0.0", "https://pypi.org", ("child>=2",),
+    )
     calls = []
 
-    def resolve(pin, include_transitive=True):
-        calls.append((pin, include_transitive))
+    def resolve(pin):
+        calls.append(pin)
         return resolution
 
-    monkeypatch.setattr(dependencies, "resolve_dependencies", resolve)
-    response = client.get("/scans/dependencies/demo?version=1.0")
+    monkeypatch.setattr(dependencies, "fetch_pypi_declared_dependencies", resolve)
+    monkeypatch.setattr(dependencies, "resolve_dependencies",
+                        lambda *args, **kwargs: pytest.fail("web must not execute pip"))
+    url = f"/scans/dependencies/demo?version=1.0&scan_id={scans['alice_new']}"
+    assert client.get(url).status_code == 405
+    assert client.post(url).status_code == 403
+    with app.app_context():
+        db.session.get(User, users["alice"]).role = "analyst"
+        db.session.commit()
+    assert client.post(url).status_code == 403
+    with app.app_context():
+        ProjectMembership.query.filter_by(user_id=users["alice"]).one().role = "analyst"
+        db.session.commit()
+    assert client.post(f"/scans/dependencies/demo?version=1.0&scan_id={scans['bob']}").status_code == 404
+    response = client.post(url)
     assert response.status_code == 200
     assert response.json["dependencies"] == ["child"]
-    assert response.json["resolution"]["artifact"]["version"] == "1.0.0"
-    assert response.json["resolution"]["artifact"]["source"] == "https://example.com"
-    assert calls == [("demo==1.0", False)]
-    html = client.get("/scans/dependencies/demo?version=1.0", headers={"HX-Request": "true"})
-    assert b"Resolved: Demo==1.0.0" in html.data
+    assert response.json["resolution"]["artifact"] is None
+    assert response.json["resolution"]["metadata"]["version"] == "1.0.0"
+    assert response.json["resolution"]["metadata"]["source"] == "https://pypi.org"
+    assert response.json["resolution"]["metadata"]["requirements_available"] is True
+    assert calls == ["demo==1.0"]
+    html = client.post(url, headers={"HX-Request": "true"})
+    assert b"PyPI release metadata: Demo==1.0.0" in html.data
     assert b"Choose an exact version to scan" in html.data
     assert b'hx-post="/scans/single"' not in html.data
-    assert client.get("/scans/dependencies/demo").status_code == 400
+    unknown = dependencies.DeclaredDependencyMetadata("demo", "1.0", "demo", "1.0", "https://pypi.org", (), False)
+    monkeypatch.setattr(dependencies, "fetch_pypi_declared_dependencies", lambda pin: unknown)
+    assert client.post(url).json["resolution"]["metadata"]["requirements_available"] is False
+    assert b"dependency list may be incomplete" in client.post(url, headers={"HX-Request": "true"}).data
+    assert client.post(f"/scans/dependencies/demo?scan_id={scans['alice_new']}").status_code == 400
+    assert client.post("/scans/dependencies/demo?version=1.0").status_code == 400
 
     def fail(*args, **kwargs):
         raise RuntimeError("Could not resolve demo==1.0: provider unavailable.")
 
-    monkeypatch.setattr(dependencies, "resolve_dependencies", fail)
-    response = client.get("/scans/dependencies/demo?version=1.0")
+    monkeypatch.setattr(dependencies, "fetch_pypi_declared_dependencies", fail)
+    response = client.post(url)
     assert response.status_code == 502 and "provider unavailable" in response.json["error"]
-    html = client.get("/scans/dependencies/demo?version=1.0", headers={"HX-Request": "true"})
+    html = client.post(url, headers={"HX-Request": "true"})
     assert html.status_code == 502 and b"provider unavailable" in html.data
-    assert b"No dependencies found" not in html.data
+    assert b"did not report declared dependencies" not in html.data
 
 
 @pytest.mark.parametrize("fmt", ["json", "html", "pdf", "sarif", "junit"])
@@ -272,7 +348,7 @@ def test_cli_and_persisted_web_findings_share_severity(portal, severity, expecte
 
 def test_openapi_documents_exactly_the_implemented_v1_operations(portal):
     app, _, _ = portal
-    spec = json.loads((Path(app.static_folder) / "swagger.json").read_text())
+    spec = json.loads((Path(app.root_path) / "api" / "swagger.json").read_text())
     normalize = lambda value: re.sub(r"<[^>]+>|\{[^}]+\}", "{}", value)
     implemented = {
         (normalize(rule.rule[len("/api/v1"):]), method.lower())
@@ -281,6 +357,10 @@ def test_openapi_documents_exactly_the_implemented_v1_operations(portal):
     }
     documented = {(normalize(path), method) for path, methods in spec["paths"].items() for method in methods}
     assert documented == implemented
+    inspector = spec["paths"]["/inspector/syncs"]
+    assert any(p["name"] == "account_id" and p["required"] for p in inspector["get"]["parameters"])
+    request_schema = inspector["post"]["requestBody"]["content"]["application/json"]["schema"]
+    assert "account_id" in request_schema["required"]
 
 
 @pytest.mark.parametrize(("path", "active_href"), [
@@ -313,14 +393,15 @@ def test_invalid_layer_is_rejected_by_web_and_api(portal):
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["admin"], name="writer", permissions="write",
+            user_id=users["admin"], project_id=ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
         db.session.commit()
     client = app.test_client()
     _login(client, users["admin"])
-    web = client.post("/scans/lambda-layer", data={"file": (BytesIO(b"bad zip"), "layer.zip")})
+    web = client.post("/scans/lambda-layer", data={"project_id": _project_id(app, users["admin"]),
+                                                  "file": (BytesIO(b"bad zip"), "layer.zip")})
     api = client.post("/api/v1/scans/lambda-layer",
                       headers={"Authorization": "Bearer test-writer"},
                       data={"file": (BytesIO(b"bad zip"), "layer.zip")})
@@ -342,7 +423,7 @@ def test_api_rejects_malformed_scan_inputs_without_creating_a_scan(portal, paylo
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["admin"], name="writer", permissions="write",
+            user_id=users["admin"], project_id=ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -361,13 +442,14 @@ def test_async_api_is_opt_in_and_pending_jobs_can_be_cancelled(portal):
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["analyst"], name="writer", permissions="write",
+            user_id=users["analyst"], project_id=ProjectMembership.query.filter_by(user_id=users["analyst"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
         db.session.get(User, users["bob"]).role = "analyst"
+        ProjectMembership.query.filter_by(user_id=users["bob"]).one().role = "analyst"
         db.session.add(APIToken(
-            user_id=users["bob"], name="bob-writer", permissions="write",
+            user_id=users["bob"], project_id=ProjectMembership.query.filter_by(user_id=users["bob"]).one().project_id, name="bob-writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("bob-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("bob-writer"),
         ))
@@ -393,7 +475,8 @@ def test_web_async_scan_displays_polling_and_cancel(portal):
     app.config["SCAN_ASYNC_WEB_ENABLED"] = True
     client = app.test_client()
     _login(client, users["analyst"])
-    response = client.post("/scans/single", headers={"HX-Request": "true"}, json={"package": "demo==1"})
+    response = client.post("/scans/single", headers={"HX-Request": "true"},
+                           json={"package": "demo==1", "project_id": _project_id(app, users["analyst"])})
     assert response.status_code == 200
     assert b'hx-trigger="every 3s"' in response.data
     assert b"pending" in response.data and b"Cancel" in response.data
@@ -405,11 +488,38 @@ def test_web_async_scan_displays_polling_and_cancel(portal):
     assert b'hx-trigger="every 3s"' not in result.data
 
 
+def test_scan_cancel_control_respects_workspace_and_project_roles(portal):
+    from web.scans.jobs import enqueue_scan
+
+    app, users, _ = portal
+    with app.app_context():
+        db.session.get(User, users["alice"]).role = "workspace_owner"
+        membership = ProjectMembership.query.filter_by(user_id=users["alice"]).one()
+        membership.role = "owner"
+        project_id = membership.project_id
+        db.session.add(ProjectMembership(project_id=project_id, user_id=users["analyst"], role="viewer"))
+        scan = Scan(user_id=users["alice"], project_id=project_id, scan_type="single", status="pending")
+        enqueue_scan(scan)
+        scan_id = scan.id
+
+    client = app.test_client()
+    _login(client, users["alice"])
+    assert b">Cancel</button>" in client.get(f"/scans/{scan_id}/status").data
+    _login(client, users["analyst"])
+    assert b">Cancel</button>" not in client.get(f"/scans/{scan_id}/status").data
+    assert client.post(f"/scans/{scan_id}/cancel").status_code == 403
+    with app.app_context():
+        ProjectMembership.query.filter_by(project_id=project_id, user_id=users["analyst"]).one().role = "analyst"
+        db.session.commit()
+    assert b">Cancel</button>" in client.get(f"/scans/{scan_id}/status").data
+    assert client.post(f"/scans/{scan_id}/cancel").status_code == 200
+
+
 def test_lambda_layer_api_can_queue_scan(portal):
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["admin"], name="writer", permissions="write",
+            user_id=users["admin"], project_id=ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -450,6 +560,65 @@ def test_scan_worker_persists_results_from_isolated_process(portal, monkeypatch)
         scan = db.session.get(Scan, scan_id)
         assert scan.status == "completed" and scan.total_packages == 1
         assert ScanJob.query.filter_by(scan_id=scan_id).one().status == "completed"
+
+
+def test_login_lockout_expires_and_does_not_disclose_account_state(portal):
+    app, users, _ = portal
+    client = app.test_client()
+    invalid = {"username": "alice", "password": "incorrect"}
+    for _ in range(5):
+        assert client.post("/auth/login", data=invalid).status_code == 401
+    locked = client.post("/auth/login", data=invalid)
+    missing = client.post("/auth/login", data={"username": "missing", "password": "incorrect"})
+    assert locked.status_code == missing.status_code == 401
+    assert b"Invalid username or password." in locked.data
+    with app.app_context():
+        user = db.session.get(User, users["alice"])
+        user.locked_until = datetime.utcnow() - timedelta(seconds=1)
+        db.session.commit()
+    assert client.post("/auth/login", data=invalid).status_code == 401
+    with app.app_context():
+        user = db.session.get(User, users["alice"])
+        assert user.failed_login_attempts == 1
+        assert user.locked_until is None
+
+
+def test_login_rejects_overlong_password_without_server_error(portal):
+    app, users, _ = portal
+    response = app.test_client().post("/auth/login", data={"username": "alice", "password": "x" * 73})
+    assert response.status_code == 401
+    with app.app_context():
+        assert db.session.get(User, users["alice"]).failed_login_attempts == 1
+
+
+def test_failed_scan_does_not_expose_exception_in_response_or_coverage(portal, monkeypatch):
+    from core import scanner
+
+    app, users, _ = portal
+    def fail(_):
+        raise RuntimeError("private-internal-diagnostic")
+    monkeypatch.setattr(scanner, "scan_from_requirements", fail)
+    with app.app_context():
+        project_id = ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id
+        db.session.add(APIToken(
+            user_id=users["admin"], project_id=project_id, name="writer", permissions="write",
+            token_hash=bcrypt.generate_password_hash("test-writer").decode(),
+            token_fingerprint=_compute_token_fingerprint("test-writer"),
+        ))
+        db.session.commit()
+    client = app.test_client()
+    response = client.post("/api/v1/scans", json={"requirements": "demo==1"},
+                           headers={"Authorization": "Bearer test-writer"})
+    assert response.status_code == 500
+    assert b"private-internal-diagnostic" not in response.data
+    scan_id = response.json["scan_id"]
+    details = client.get(f"/api/v1/scans/{scan_id}", headers={"Authorization": "Bearer test-writer"})
+    assert details.status_code == 200
+    assert b"private-internal-diagnostic" not in details.data
+    with app.app_context():
+        scan = db.session.get(Scan, scan_id)
+        assert scan.status == "failed"
+        assert scan.coverage[0]["error"] == "Scan execution failed."
 
 
 def test_scan_worker_retries_interrupted_jobs_and_respects_attempt_limit(portal):
@@ -562,7 +731,7 @@ def test_version_comparison_api_requires_write_and_preserves_partial_coverage(po
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["analyst"], name="writer", permissions="write",
+            user_id=users["analyst"], project_id=ProjectMembership.query.filter_by(user_id=users["analyst"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -595,7 +764,7 @@ def test_cli_comparison_sends_authenticated_request_to_v1_api(portal, monkeypatc
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["analyst"], name="writer", permissions="write",
+            user_id=users["analyst"], project_id=ProjectMembership.query.filter_by(user_id=users["analyst"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -628,35 +797,38 @@ def test_inspector_api_is_role_restricted_scoped_and_queues_sync(portal):
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["analyst"], name="writer", permissions="write",
+            user_id=users["analyst"], project_id=ProjectMembership.query.filter_by(user_id=users["analyst"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
         db.session.commit()
     client = app.test_client()
     read = {"Authorization": "Bearer token-analyst"}
-    assert client.get("/api/v1/inspector/syncs", headers=read).status_code == 503
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
-    assert client.get("/api/v1/inspector/syncs", headers={"Authorization": "Bearer token-alice"}).status_code == 403
+    assert client.get("/api/v1/inspector/syncs", headers=read).status_code == 404
+    account_id = _inspector_account(app, users["analyst"])
+    url = f"/api/v1/inspector/syncs?account_id={account_id}"
+    assert client.get(url, headers={"Authorization": "Bearer token-alice"}).status_code == 404
     assert client.post("/api/v1/inspector/syncs", headers=read).status_code == 403
-    created = client.post("/api/v1/inspector/syncs", headers={"Authorization": "Bearer test-writer"})
+    created = client.post("/api/v1/inspector/syncs", json={"account_id": account_id},
+                          headers={"Authorization": "Bearer test-writer"})
     assert created.status_code == 202
     sync_id = created.get_json()["id"]
     assert created.headers["Location"] == f"/api/v1/inspector/syncs/{sync_id}"
     with app.app_context():
         sync = db.session.get(InspectorSync, sync_id)
         sync.status = "partial"
-        sync.findings = [{"title": "Finding"}]
+        sync.findings = [{"awsAccountId": "123456789012", "title": "Finding",
+                          "resources": [{"type": "AWS_LAMBDA_FUNCTION", "id": "resource"}]}]
         sync.coverage = []
         sync.errors = ["partial pages"]
         db.session.add(InspectorSync(account_id="999999999999", region="us-east-1", status="completed"))
         db.session.commit()
-    listing = client.get("/api/v1/inspector/syncs", headers=read).get_json()
+    listing = client.get(url, headers=read).get_json()
     assert [item["id"] for item in listing["syncs"]] == [sync_id]
     assert "findings" not in listing["syncs"][0]
     snapshot = client.get(created.headers["Location"], headers=read).get_json()
     assert snapshot["status"] == "partial" and snapshot["findings"][0]["title"] == "Finding"
-    assert client.get("/api/v1/inspector/syncs?page=invalid", headers=read).status_code == 400
+    assert client.get(f"{url}&page=invalid", headers=read).status_code == 400
 
 
 def test_inspector_sync_is_analyst_only_and_scoped_to_configured_account(portal, monkeypatch):
@@ -664,7 +836,8 @@ def test_inspector_sync_is_analyst_only_and_scoped_to_configured_account(portal,
     from web.models.inspector import InspectorSync
 
     app, users, _ = portal
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
+    account_id = _inspector_account(app, users["analyst"])
+    project_id = _project_id(app, users["analyst"])
 
     class Client:
         def get_caller_identity(self):
@@ -672,39 +845,41 @@ def test_inspector_sync_is_analyst_only_and_scoped_to_configured_account(portal,
 
         def list_findings(self, **kwargs):
             assert kwargs["filterCriteria"]["awsAccountId"][0]["value"] == "123456789012"
-            return {"findings": [{"awsAccountId": "123456789012", "title": "Finding"}]}
+            return {"findings": [{"awsAccountId": "123456789012", "title": "Finding",
+                                  "resources": [{"type": "AWS_LAMBDA_FUNCTION", "id": "resource"}]}]}
 
         def list_coverage(self, **kwargs):
-            return {"coveredResources": [{"accountId": "123456789012", "resourceId": "resource"}]}
+            return {"coveredResources": [{"accountId": "123456789012", "resourceId": "resource",
+                                          "resourceType": "AWS_LAMBDA_FUNCTION"}]}
 
-    monkeypatch.setattr(service, "_client", lambda *args: Client())
+    _mock_assumed_inspector(monkeypatch, Client())
     client = app.test_client()
     _login(client, users["alice"])
-    assert client.get("/inspector/").status_code == 403
+    assert client.get("/inspector/").status_code == 200
     assert client.post("/inspector/sync").status_code == 403
     _login(client, users["analyst"])
-    assert client.post("/inspector/sync").status_code == 302
+    assert client.post("/inspector/sync", data={"project_id": project_id, "account_id": account_id}).status_code == 302
     with app.app_context():
         sync_id = service.worker_tick()
         sync = db.session.get(InspectorSync, sync_id)
         assert sync.status == "completed" and len(sync.findings) == len(sync.coverage) == 1
         assert service.worker_tick() is None
-    response = client.get(f"/inspector/{sync_id}/json")
+    response = client.get(f"/inspector/{sync_id}/json?project_id={project_id}")
     assert response.status_code == 200 and response.get_json()["findings"][0]["title"] == "Finding"
     with app.app_context():
         other = InspectorSync(account_id="999999999999", region="us-east-1", status="completed")
         db.session.add(other)
         db.session.commit()
         other_id = other.id
-    assert client.get(f"/inspector/{other_id}/json").status_code == 404
+    assert client.get(f"/inspector/{other_id}/json?project_id={project_id}").status_code == 404
 
 
 def test_inspector_partial_pages_and_identity_mismatch_are_not_reported_complete(portal, monkeypatch):
     from web.inspector import service
     from web.models.inspector import InspectorSync
 
-    app, _, _ = portal
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
+    app, users, _ = portal
+    _inspector_account(app, users["analyst"])
 
     class Client:
         def get_caller_identity(self):
@@ -716,7 +891,7 @@ def test_inspector_partial_pages_and_identity_mismatch_are_not_reported_complete
         def list_coverage(self, **kwargs):
             return {"coveredResources": [{"accountId": "123456789012"}]}
 
-    monkeypatch.setattr(service, "_client", lambda *args: Client())
+    _mock_assumed_inspector(monkeypatch, Client())
     with app.app_context():
         sync_id = service.worker_tick()
         sync = db.session.get(InspectorSync, sync_id)
@@ -730,13 +905,13 @@ def test_inspector_worker_runs_when_previous_snapshot_is_older_than_a_day(portal
     from web.inspector import service
     from web.models.inspector import InspectorSync
 
-    app, _, _ = portal
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
+    app, users, _ = portal
+    account_id = _inspector_account(app, users["analyst"])
     monkeypatch.setattr(service, "collect_snapshot", lambda *args: ([], [], []))
     with app.app_context():
         db.session.add(InspectorSync(
-            account_id="123456789012", region="us-east-1", status="completed",
-            created_at=datetime.utcnow() - timedelta(hours=25),
+            aws_account_id=account_id, account_id="123456789012", region="us-east-1", status="completed",
+            created_at=datetime.utcnow() - timedelta(hours=25), started_at=datetime.utcnow() - timedelta(hours=25),
         ))
         db.session.commit()
         sync_id = service.worker_tick()
@@ -748,12 +923,12 @@ def test_inspector_worker_schedules_from_attempt_not_old_queue_time(portal, monk
     from web.inspector import service
     from web.models.inspector import InspectorSync
 
-    app, _, _ = portal
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
+    app, users, _ = portal
+    account_id = _inspector_account(app, users["analyst"])
     monkeypatch.setattr(service, "collect_snapshot", lambda *args: ([], [], []))
     with app.app_context():
         db.session.add(InspectorSync(
-            account_id="123456789012", region="us-east-1", status="pending",
+            aws_account_id=account_id, account_id="123456789012", region="us-east-1", status="pending",
             created_at=datetime.utcnow() - timedelta(days=2),
         ))
         db.session.commit()
@@ -765,9 +940,9 @@ def test_inspector_credentials_must_match_configured_account(portal, monkeypatch
     from web.inspector import service
     from web.models.inspector import InspectorSync
 
-    app, _, _ = portal
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
-    monkeypatch.setattr(service, "_client", lambda *args: type(
+    app, users, _ = portal
+    _inspector_account(app, users["analyst"])
+    _mock_assumed_inspector(monkeypatch, type(
         "Client", (), {"get_caller_identity": lambda self: {"Account": "999999999999"}}
     )())
     with app.app_context():
@@ -782,8 +957,8 @@ def test_inspector_preserves_partial_pages_and_recovers_interrupted_run(portal, 
     from web.inspector import service
     from web.models.inspector import InspectorSync
 
-    app, _, _ = portal
-    app.config.update(AWS_INSPECTOR_ACCOUNT_ID="123456789012", AWS_REGION="us-east-1")
+    app, users, _ = portal
+    account_id = _inspector_account(app, users["analyst"])
 
     class Client:
         def get_caller_identity(self):
@@ -797,12 +972,14 @@ def test_inspector_preserves_partial_pages_and_recovers_interrupted_run(portal, 
         def list_coverage(self, **kwargs):
             return {"coveredResources": []}
 
-    monkeypatch.setattr(service, "_client", lambda *args: Client())
+    _mock_assumed_inspector(monkeypatch, Client())
     with app.app_context():
-        interrupted = InspectorSync(account_id="123456789012", region="us-east-1", status="running")
+        interrupted = InspectorSync(aws_account_id=account_id, account_id="123456789012",
+                                    region="us-east-1", status="running")
         db.session.add(interrupted)
         db.session.flush()
-        pending = InspectorSync(account_id="123456789012", region="us-east-1", status="pending")
+        pending = InspectorSync(aws_account_id=account_id, account_id="123456789012",
+                                region="us-east-1", status="pending")
         db.session.add(pending)
         db.session.commit()
         sync_id = service.worker_tick()
@@ -854,6 +1031,92 @@ def test_scan_detail_offers_comparison_for_packages_without_findings(portal):
     assert data["packages"][0]["vulnerabilities"] == []
 
 
+def test_scan_findings_are_paginated_without_changing_json_or_reports(portal):
+    from bs4 import BeautifulSoup
+
+    app, users, scans = portal
+    with app.app_context():
+        db.session.add_all([
+            ScanResult(scan_id=scans["alice_new"], package_name="demo", package_version="1.0", source="osv",
+                       vuln_id=f"PAGE-TEST-{index:03d}")
+            for index in range(45)
+        ])
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    first = BeautifulSoup(client.get(f"/scans/{scans['alice_new']}").data, "html.parser")
+    second = BeautifulSoup(client.get(f"/scans/{scans['alice_new']}?page=2").data, "html.parser")
+    assert len(first.select("#findings tbody tr")) == 20
+    assert len(second.select("#findings tbody tr")) == 20
+    assert first.select_one("#findings a[rel='next']")
+    assert second.select_one("#findings a[rel='prev']")
+    assert set(row.get_text() for row in first.select("#findings tbody tr")).isdisjoint(
+        row.get_text() for row in second.select("#findings tbody tr")
+    )
+    payload = client.get(f"/scans/{scans['alice_new']}", headers={"Accept": "application/json"}).get_json()
+    assert sum(len(package["vulnerabilities"]) for package in payload["packages"]) == 46
+    report = client.get(f"/reports/scan/{scans['alice_new']}/json").get_json()
+    assert len(report["vulnerabilities"]) == 46
+    assert client.get(f"/scans/{scans['alice_new']}?page=999").status_code == 404
+    _login(client, users["bob"])
+    assert client.get(f"/scans/{scans['alice_new']}?page=2").status_code == 404
+
+
+def test_scan_detail_paginates_coverage_and_packages_without_findings(portal):
+    from bs4 import BeautifulSoup
+
+    app, users, scans = portal
+    with app.app_context():
+        scan = db.session.get(Scan, scans["alice_new"])
+        scan.coverage = [{"package_name": f"clean-{index:02}", "package_version": "1.0",
+                          "source": "osv", "status": "success"} for index in range(25)]
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    url = f"/scans/{scans['alice_new']}"
+    first = BeautifulSoup(client.get(url).data, "html.parser")
+    assert "clean-19" in first.select_one("#empty-packages").text
+    assert "clean-20" not in first.select_one("#empty-packages").text
+    assert first.select_one("nav[aria-label='Source coverage pagination']")
+    second = BeautifulSoup(client.get(f"{url}?empty_page=2&coverage_page=2").data, "html.parser")
+    assert "clean-20" in second.select_one("#empty-packages").text
+    assert "clean-00" not in second.select_one("#empty-packages").text
+    assert second.select_one("#empty-packages[open]") and second.select_one("#source-coverage[open]")
+    assert client.get(f"{url}?empty_page=99").status_code == 404
+    payload = client.get(url, headers={"Accept": "application/json"}).get_json()
+    assert len(payload["packages"]) == 26
+
+
+def test_scan_history_filters_remain_scoped_and_paginated(portal):
+    from bs4 import BeautifulSoup
+
+    app, users, scans = portal
+    with app.app_context():
+        project_id = db.session.get(Scan, scans["alice_new"]).project_id
+        other_id = db.session.get(Scan, scans["bob"]).project_id
+        for index in range(26):
+            db.session.add(Scan(user_id=users["alice"], project_id=project_id, scan_type="single",
+                                status="partial", packages_input=f"demo-{index}"))
+        db.session.get(Scan, scans["alice_old"]).project_id = None
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    url = f"/scans/?filter_project={project_id}&filter_status=partial"
+    first = BeautifulSoup(client.get(url).data, "html.parser")
+    assert len(first.select("#scan-history tbody a[href^='/scans/']")) == 25
+    next_link = first.select_one("nav[aria-label='Scan history pagination'] a[rel='next']")
+    assert "filter_status=partial" in next_link["href"] and f"filter_project={project_id}" in next_link["href"]
+    second = BeautifulSoup(client.get(next_link["href"]).data, "html.parser")
+    assert len(second.select("#scan-history tbody a[href^='/scans/']")) == 1
+    assert not first.select_one(f"#scan-history a[href='/scans/{scans['alice_old']}']")
+    assert client.get(f"/scans/?filter_project={other_id}").status_code == 404
+    assert client.get("/scans/?filter_project=invalid").status_code == 400
+    assert client.get("/scans/?filter_status=invalid").status_code == 400
+    legacy = BeautifulSoup(client.get("/scans/?filter_project=legacy").data, "html.parser")
+    assert legacy.select_one(f"#scan-history a[href='/scans/{scans['alice_old']}']")
+    assert not legacy.select_one(f"#scan-history a[href='/scans/{scans['bob']}']")
+
+
 def test_history_dashboard_and_comparison_are_scoped(portal):
     app, users, scans = portal
     client = app.test_client()
@@ -865,9 +1128,111 @@ def test_history_dashboard_and_comparison_are_scoped(portal):
     assert dashboard["latest_scan"]["id"] == scans["alice_new"]
     assert dashboard["trend"] is None
     assert b"bob" not in client.get("/dashboard/").data
-    comparison = client.get(f"/scans/{scans['alice_new']}/compare")
+    comparison = client.get(f"/scans/{scans['alice_new']}/compare", headers={"Accept": "application/json"})
     assert comparison.status_code == 409
-    assert "project identities" in comparison.get_json()["error"]
+    assert "verified project and package scope" in comparison.get_json()["error"]
+
+
+def test_historical_comparison_selects_nearest_matching_scope_and_tracks_package_source(portal):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        old.packages_input, current.packages_input = "Demo_Pkg==1.0\nother==1", "demo-pkg==2.0\nother==1"
+        def coverage(version):
+            return [{"package_name": name, "package_version": ver, "source": "osv", "status": "success"}
+                    for name, ver in (("demo-pkg", version), ("other", "1"))]
+        old.coverage, current.coverage = coverage("1.0"), coverage("2.0")
+        ScanResult.query.filter(ScanResult.scan_id.in_([old.id, current.id])).delete(synchronize_session=False)
+        db.session.add_all([
+            ScanResult(scan_id=old.id, package_name="demo-pkg", package_version="1.0", source="osv", vuln_id="SAME"),
+            ScanResult(scan_id=old.id, package_name="other", package_version="1", source="osv", vuln_id="SAME"),
+            ScanResult(scan_id=current.id, package_name="demo_pkg", package_version="2.0", source="osv", vuln_id="SAME"),
+            ScanResult(scan_id=current.id, package_name="demo-pkg", package_version="2.0", source="osv", vuln_id="NEW"),
+            Scan(user_id=users["alice"], project_id=current.project_id, scan_type="single",
+                 packages_input="different==1", status="completed", created_at=old.created_at + timedelta(seconds=1),
+                 coverage=[{"package_name": "different", "package_version": "1", "source": "osv", "status": "success"}]),
+        ])
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    url = f"/scans/{scans['alice_new']}/compare"
+    response = client.get(url, headers={"Accept": "application/json"})
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["previous_scan_id"] == scans["alice_old"]
+    assert data["complete"]
+    assert data["counts"] == {"new": 1, "both": 1, "not_observed": 1, "indeterminate": 0}
+    assert {(row["package"], row["vuln_id"], row["state"]) for row in data["rows"]} == {
+        ("demo-pkg", "SAME", "both"), ("demo-pkg", "NEW", "new"), ("other", "SAME", "not_observed"),
+    }
+    assert b"Historical comparison" in client.get(url).data
+    _login(client, users["bob"])
+    assert client.get(url).status_code == 404
+
+
+def test_historical_comparison_marks_incomplete_coverage_indeterminate(portal):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        for scan, status in ((old, "success"), (current, "failed")):
+            scan.packages_input = "demo==1"
+            scan.status = "completed" if status == "success" else "partial"
+            scan.coverage = [{"package_name": "demo", "package_version": "1", "source": "osv", "status": status}]
+        ScanResult.query.filter(ScanResult.scan_id.in_([old.id, current.id])).delete(synchronize_session=False)
+        db.session.add(ScanResult(scan_id=old.id, package_name="demo", package_version="1",
+                                 source="osv", vuln_id="OLD"))
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    result = client.get(f"/scans/{scans['alice_new']}/compare",
+                        headers={"Accept": "application/json"}).get_json()
+    assert not result["complete"]
+    assert result["rows"][0]["state"] == "indeterminate"
+    assert result["counts"]["not_observed"] == 0
+
+
+def test_historical_comparison_does_not_infer_absence_when_finding_has_no_id(portal):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        for scan in (old, current):
+            scan.packages_input = "demo==1"
+            scan.coverage = [{"package_name": "demo", "package_version": "1", "source": "osv", "status": "success"}]
+        ScanResult.query.filter(ScanResult.scan_id.in_([old.id, current.id])).delete(synchronize_session=False)
+        db.session.add_all([
+            ScanResult(scan_id=old.id, package_name="demo", package_version="1", source="osv", vuln_id="OLD"),
+            ScanResult(scan_id=current.id, package_name="demo", package_version="1", source="osv", vuln_id=None),
+        ])
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    data = client.get(f"/scans/{scans['alice_new']}/compare",
+                      headers={"Accept": "application/json"}).get_json()
+    assert not data["complete"]
+    assert data["rows"][0]["state"] == "indeterminate"
+
+
+def test_historical_comparison_rejects_mismatched_sources_and_legacy_scans(portal):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        for scan, source in ((old, "osv"), (current, "nvd")):
+            scan.packages_input = "demo==1"
+            scan.coverage = [{"package_name": "demo", "package_version": "1", "source": source, "status": "success"}]
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    response = client.get(f"/scans/{scans['alice_new']}/compare", headers={"Accept": "application/json"})
+    assert response.status_code == 409
+    assert "same package and source scope" in response.get_json()["error"]
+    with app.app_context():
+        db.session.get(Scan, scans["alice_new"]).project_id = None
+        db.session.commit()
+    assert client.get(f"/scans/{scans['alice_new']}/compare").status_code == 409
 
 
 @pytest.mark.parametrize("target", ["bob", "orphan"])
@@ -909,8 +1274,8 @@ def test_api_respects_token_owner_and_admin(portal):
     assert client.get(f"/api/v1/scans/{scans['alice_new']}", headers=alice).status_code == 200
     assert client.get(f"/api/v1/scans/{scans['alice_new']}/report/json", headers=alice).status_code == 200
     data = client.get("/api/v1/scans", headers=admin).get_json()
-    assert {item["id"] for item in data["scans"]} == set(scans.values())
-    assert client.get(f"/api/v1/scans/{scans['orphan']}", headers=admin).status_code == 200
+    assert data["scans"] == []
+    assert client.get(f"/api/v1/scans/{scans['orphan']}", headers=admin).status_code == 404
 
 
 @pytest.mark.parametrize("path", ["/api/v1/scans", "/api/v1/scans/push", "/api/v1/scans/lambda-layer"])
@@ -935,7 +1300,7 @@ def test_api_token_permission_and_owner_role(portal, owner, permission, get_stat
     raw_token = f"matrix-{owner}-{permission}"
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users[owner], name=raw_token, permissions=permission,
+            user_id=users[owner], project_id=ProjectMembership.query.filter_by(user_id=users[owner]).one().project_id, name=raw_token, permissions=permission,
             token_hash=bcrypt.generate_password_hash(raw_token).decode(),
             token_fingerprint=_compute_token_fingerprint(raw_token),
         ))
@@ -968,7 +1333,7 @@ def _csrf_token(response):
 
 
 def test_csrf_protects_session_forms_htmx_and_logout_but_not_bearer_api(portal):
-    app, _, _ = portal
+    app, users, _ = portal
     app.config["WTF_CSRF_ENABLED"] = True
     client = app.test_client()
     login_token = _csrf_token(client.get("/auth/login"))
@@ -978,19 +1343,30 @@ def test_csrf_protects_session_forms_htmx_and_logout_but_not_bearer_api(portal):
     assert client.post("/auth/login", data={**credentials, "csrf_token": login_token}).status_code == 302
 
     settings_token = _csrf_token(client.get("/admin/settings"))
+    assert client.post("/admin/settings/registration", data={"registration_enabled": "false"}).status_code == 400
+    assert client.post("/admin/settings/registration", data={
+        "registration_enabled": "true", "csrf_token": settings_token,
+    }).status_code == 302
     assert client.post("/admin/settings", data={"ai_provider": ""}).status_code == 400
     assert client.post("/admin/settings", data={"ai_provider": "", "csrf_token": settings_token}).status_code == 302
     clear_path = "/admin/settings/clear-key/openai_api_key"
     assert client.post(clear_path).status_code == 400
     assert client.post(clear_path, data={"csrf_token": settings_token}).status_code == 302
-    settings_token = _csrf_token(client.get("/admin/tokens"))
-    assert client.post("/admin/tokens", data={"name": "form-token"}).status_code == 400
-    assert client.post(
-        "/admin/tokens", data={"name": "form-token", "csrf_token": settings_token},
-    ).status_code == 302
+    project_id = _project_id(app, users["admin"])
+    tokens_path = f"/projects/{project_id}/tokens"
+    settings_token = _csrf_token(client.get(f"/projects/{project_id}"))
+    assert client.post(tokens_path, data={"name": "form-token", "permissions": "write"}).status_code == 400
+    token_response = client.post(tokens_path, data={
+        "name": "form-token", "permissions": "write", "csrf_token": settings_token,
+    })
+    assert token_response.status_code == 201
+    match = re.search(rb'<code[^>]*>([^<]+)</code>', token_response.data)
+    assert match
+    bearer = {"Authorization": f"Bearer {match.group(1).decode()}"}
+    assert client.post("/api/v1/scans/push", headers=bearer, json={"results": []}).status_code == 201
     with app.app_context():
         token_id = APIToken.query.filter_by(name="form-token").one().id
-    revoke_path = f"/admin/tokens/{token_id}/revoke"
+    revoke_path = f"{tokens_path}/{token_id}/revoke"
     assert client.post(revoke_path).status_code == 400
     assert client.post(revoke_path, data={"csrf_token": settings_token}).status_code == 302
     assert client.post("/auth/tokens", json={"name": "new", "permissions": "write"}).status_code == 400
@@ -998,11 +1374,13 @@ def test_csrf_protects_session_forms_htmx_and_logout_but_not_bearer_api(portal):
         "/auth/tokens", headers={"X-CSRFToken": settings_token},
         json={"name": "new", "permissions": "write"},
     )
-    assert token_response.status_code == 201
-    bearer = {"Authorization": f"Bearer {token_response.get_json()['token']}"}
-    assert client.post("/api/v1/scans/push", headers=bearer, json={"results": []}).status_code == 201
+    assert token_response.status_code == 410
+    assert client.post("/api/v1/scans/push", headers=bearer, json={"results": []}).status_code == 401
     assert client.post("/api/v1/scans/push", json={"results": []}).status_code == 401
     assert client.post("/scans/single", json={}).status_code == 400
+    assert client.post("/scans/dependencies/demo?version=1.0").status_code == 400
+    assert client.post("/scans/dependencies/demo?version=1.0",
+                       headers={"X-CSRFToken": settings_token}).get_json()["error"] == "A scan ID is required."
     missing_csrf_htmx = client.post("/scans/single", headers={"HX-Request": "true"}, json={})
     assert b"Security token missing or expired" in missing_csrf_htmx.data
     valid_htmx = client.post(
@@ -1046,7 +1424,8 @@ def test_single_scan_accepts_pinned_package_in_either_field(portal, monkeypatch,
     monkeypatch.setattr("web.scans.routes.execute_single_scan", execute)
     client = app.test_client()
     _login(client, users["analyst"])
-    response = client.post("/scans/single", json={"package": package, "version": version})
+    response = client.post("/scans/single", json={"package": package, "version": version,
+                                                  "project_id": _project_id(app, users["analyst"])})
     assert response.status_code == 201
     assert calls == [("django", "3.0.0")]
 
@@ -1062,7 +1441,7 @@ def test_single_scan_rejects_ambiguous_inputs_with_htmx_message(portal, package,
     _login(client, users["analyst"])
     response = client.post(
         "/scans/single", headers={"HX-Request": "true"},
-        json={"package": package, "version": version},
+        json={"package": package, "version": version, "project_id": _project_id(app, users["analyst"])},
     )
     assert response.status_code == 400
     assert message in response.data
@@ -1072,7 +1451,7 @@ def test_invalid_requirements_are_rejected_before_scanning_in_web_and_api(portal
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["admin"], name="writer", permissions="write",
+            user_id=users["admin"], project_id=ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -1083,7 +1462,8 @@ def test_invalid_requirements_are_rejected_before_scanning_in_web_and_api(portal
     client = app.test_client()
     _login(client, users["admin"])
     text = 'django==3.0.0\nrequests>=2\nblack==24; python_version>="3.10"'
-    web = client.post("/scans/requirements", json={"requirements": text})
+    web = client.post("/scans/requirements", json={"requirements": text,
+                                                   "project_id": _project_id(app, users["admin"])})
     api = client.post(
         "/api/v1/scans", headers={"Authorization": "Bearer test-writer"},
         json={"requirements": text},
@@ -1108,6 +1488,7 @@ def test_partial_scan_keeps_findings_and_reports_failed_source(portal, monkeypat
     _login(client, users["analyst"])
     response = client.post("/scans/single", headers={"HX-Request": "true"}, json={
         "package": "django==3.0.0",
+        "project_id": _project_id(app, users["analyst"]),
     })
     assert response.status_code == 200 and b"incomplete" in response.data
     with app.app_context():
@@ -1128,7 +1509,7 @@ def test_push_without_coverage_is_not_reported_as_completed(portal):
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["admin"], name="writer", permissions="write",
+            user_id=users["admin"], project_id=ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -1147,7 +1528,7 @@ def test_push_coverage_is_validated_and_persisted(portal):
     app, users, _ = portal
     with app.app_context():
         db.session.add(APIToken(
-            user_id=users["admin"], name="writer", permissions="write",
+            user_id=users["admin"], project_id=ProjectMembership.query.filter_by(user_id=users["admin"]).one().project_id, name="writer", permissions="write",
             token_hash=bcrypt.generate_password_hash("test-writer").decode(),
             token_fingerprint=_compute_token_fingerprint("test-writer"),
         ))
@@ -1188,6 +1569,7 @@ def test_legacy_and_failed_scans_are_not_shown_as_clean(portal, monkeypatch):
     _login(client, users["analyst"])
     response = client.post("/scans/single", headers={"HX-Request": "true"}, json={
         "package": "django==3.0.0",
+        "project_id": _project_id(app, users["analyst"]),
     })
     assert b"failed" in response.data and b"incomplete" in response.data
     dashboard = client.get("/dashboard/")
@@ -1201,14 +1583,14 @@ def test_anonymous_and_unpersisted_admin_have_no_visible_scans(portal):
         assert Scan.visible_to(User(username="transient", role="admin")).count() == 0
 
 
-def test_admin_can_view_other_and_orphan_scans(portal):
+def test_admin_cannot_view_other_and_orphan_scans(portal):
     app, users, scans = portal
     client = app.test_client()
     _login(client, users["admin"])
     history = client.get("/scans/", headers={"Accept": "application/json"}).get_json()
-    assert {item["id"] for item in history["scans"]} == set(scans.values())
-    assert client.get(f"/scans/{scans['bob']}").status_code == 200
-    assert client.get(f"/reports/scan/{scans['orphan']}/json").status_code == 200
+    assert history["scans"] == []
+    assert client.get(f"/scans/{scans['bob']}").status_code == 404
+    assert client.get(f"/reports/scan/{scans['orphan']}/json").status_code == 404
 
 
 def test_ai_cannot_return_or_analyze_another_users_scan(portal, monkeypatch):
@@ -1216,6 +1598,7 @@ def test_ai_cannot_return_or_analyze_another_users_scan(portal, monkeypatch):
     app.config["AI_EXTERNAL_ANALYSIS_ENABLED"] = True
     with app.app_context():
         db.session.get(User, users["alice"]).role = "analyst"
+        ProjectMembership.query.filter_by(user_id=users["alice"]).one().role = "analyst"
         db.session.commit()
     monkeypatch.setattr("web.ai.routes.get_ai_provider", lambda: object())
     client = app.test_client()
@@ -1237,8 +1620,7 @@ def test_ai_cannot_return_or_analyze_another_users_scan(portal, monkeypatch):
     assert own_report.status_code == 200
     _login(client, users["admin"])
     admin = client.post("/ai/analyze/library", json={"scan_id": scans["bob"], "package_name": "bob"})
-    assert admin.status_code == 200
-    assert admin.get_json()["risk_assessment"] == "private analysis bob"
+    assert admin.status_code == 404
 
 
 def test_ai_requires_analyst_and_explicit_external_authorization(portal, monkeypatch):
@@ -1257,6 +1639,106 @@ def test_ai_requires_analyst_and_explicit_external_authorization(portal, monkeyp
     assert calls == []
 
 
+def test_ai_disabled_setting_cannot_fall_back_to_environment(portal, monkeypatch):
+    from web.ai import providers
+    from web.models.settings import AppSetting
+
+    app, users, _ = portal
+    app.config["AI_PROVIDER"] = "openai"
+    app.config["AI_EXTERNAL_ANALYSIS_ENABLED"] = True
+    instances = []
+    monkeypatch.setattr(providers, "OpenAIProvider", lambda: instances.append(True) or object())
+    client = app.test_client()
+    _login(client, users["admin"])
+    assert client.get("/ai/status").get_json()["available"] is False
+    assert client.post("/admin/settings", data={"ai_provider": ""}).status_code == 302
+    with app.app_context():
+        assert AppSetting.get("ai_provider") == ""
+    assert client.get("/ai/status").get_json()["available"] is False
+    assert client.post("/ai/analyze/library", json={"scan_id": 1, "package_name": "demo"}).status_code == 503
+    assert client.post("/ai/analyze/report", json={"scan_id": 1}).status_code == 503
+    assert instances == []
+    assert client.post("/admin/settings", data={"ai_provider": "openai"}).status_code == 302
+    assert client.get("/ai/status").get_json()["available"] is True
+    with app.app_context():
+        AppSetting.query.filter_by(key="ai_provider").one().encrypted_value = "corrupted"
+        db.session.commit()
+    assert client.get("/ai/status").get_json()["available"] is False
+
+
+def test_ai_analysis_records_the_selected_provider_not_environment(portal, monkeypatch):
+    from web.ai import providers
+    from web.models.settings import AppSetting
+
+    app, users, scans = portal
+    app.config["AI_PROVIDER"] = "openai"
+    app.config["AI_EXTERNAL_ANALYSIS_ENABLED"] = True
+    with app.app_context():
+        db.session.get(User, users["alice"]).role = "analyst"
+        ProjectMembership.query.filter_by(user_id=users["alice"]).one().role = "analyst"
+        AIAnalysis.query.filter_by(scan_id=scans["alice_new"], package_name="alice_new").delete()
+        db.session.commit()
+        AppSetting.set("ai_provider", "gemini")
+    result = SimpleNamespace(
+        model="test", prompt_tokens=1, completion_tokens=1, risk_assessment="risk",
+        impact_explanation="impact", remediation_steps="fix", raw_response={},
+    )
+    fake = SimpleNamespace(name="gemini", analyze_library=lambda *args: result)
+    monkeypatch.setattr(providers, "GeminiProvider", lambda: fake)
+    client = app.test_client()
+    _login(client, users["alice"])
+    response = client.post("/ai/analyze/library", json={
+        "scan_id": scans["alice_new"], "package_name": "alice_new",
+    })
+    assert response.status_code == 201
+    assert response.get_json()["provider"] == "gemini"
+
+
+@pytest.mark.parametrize(("target", "expected"), [
+    ("/\\attacker.example", "/dashboard/"),
+    ("//attacker.example", "/dashboard/"),
+    ("/%5cattacker.example", "/dashboard/"),
+    ("/%2fattacker.example", "/dashboard/"),
+    ("/\tattacker.example", "/dashboard/"),
+    ("https://attacker.example", "/dashboard/"),
+    ("/projects/?page=2", "/projects/?page=2"),
+])
+def test_login_redirect_accepts_only_safe_local_paths(portal, target, expected):
+    app, _, _ = portal
+    client = app.test_client()
+    response = client.post("/auth/login", query_string={"next": target}, data={
+        "username": "alice", "password": "Test!Password2026",
+    })
+    assert response.status_code == 302
+    assert response.headers["Location"] == expected
+
+
+def test_frontend_loads_local_css_and_integrity_checked_external_scripts(portal):
+    app, _, _ = portal
+
+    class ScriptParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.scripts = []
+
+        def handle_starttag(self, tag, attrs):
+            values = dict(attrs)
+            if tag == "script" and values.get("src", "").startswith("https://"):
+                self.scripts.append(values)
+
+    client = app.test_client()
+    response = client.get("/auth/login")
+    parser = ScriptParser()
+    parser.feed(response.get_data(as_text=True))
+    assert len(parser.scripts) == 3
+    assert all(script.get("integrity", "").startswith("sha384-")
+               and script.get("crossorigin") == "anonymous" for script in parser.scripts)
+    assert b"cdn.tailwindcss.com" not in response.data
+    assert b'href="/static/css/app.css"' in response.data
+    css = client.get("/static/css/app.css")
+    assert css.status_code == 200 and b".bg-gray-900" in css.data
+
+
 def test_ai_limit_is_shared_between_library_and_report_requests(portal, monkeypatch):
     from web.extensions import limiter
 
@@ -1265,6 +1747,10 @@ def test_ai_limit_is_shared_between_library_and_report_requests(portal, monkeypa
     monkeypatch.setattr("web.ai.routes.get_ai_provider", lambda: object())
     monkeypatch.setattr(limiter, "enabled", True)
     limiter.reset()
+    with app.app_context():
+        db.session.add(ProjectMembership(project_id=Scan.query.get(scans["alice_new"]).project_id,
+                                         user_id=users["admin"], role="analyst"))
+        db.session.commit()
     client = app.test_client()
     _login(client, users["admin"])
     for _ in range(5):
@@ -1275,30 +1761,76 @@ def test_ai_limit_is_shared_between_library_and_report_requests(portal, monkeypa
     assert client.post("/ai/analyze/report", json={"scan_id": scans["alice_new"]}).status_code == 429
 
 
-def test_login_session_expires_after_configured_inactivity(portal, monkeypatch):
-    import time
-    import itsdangerous.timed
+def test_jwt_session_expires_after_fifteen_minutes_despite_activity(portal, monkeypatch):
+    import jwt
+    import jwt.api_jwt
+    from datetime import timezone
+    from web.auth.sessions import JWT_COOKIE
 
     app, _, _ = portal
-    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
-    clock = [int(time.time())]
-    monkeypatch.setattr(itsdangerous.timed.time, "time", lambda: clock[0])
     client = app.test_client()
     response = client.post("/auth/login", data={
         "username": "alice", "password": "Test!Password2026",
     })
     assert response.status_code == 302
+    token = client.get_cookie(JWT_COOKIE).value
+    claims = jwt.decode(token, options={"verify_signature": False})
+    assert claims["exp"] - claims["iat"] == 900
+    clock = [claims["iat"] + 899]
+
+    class TestClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromtimestamp(clock[0], tz=tz or timezone.utc)
+
+    monkeypatch.setattr(jwt.api_jwt, "datetime", TestClock)
     with client.session_transaction() as session:
         assert session.permanent
-    clock[0] += 7 * 3600
+        session["activity"] = True
     assert client.get("/dashboard/").status_code == 200
-    clock[0] += 2 * 3600
-    assert client.get("/dashboard/").status_code == 200
-    clock[0] += 8 * 3600 + 1
+    assert client.get_cookie(JWT_COOKIE).value == token
+    clock[0] = claims["exp"]
+    response = client.get("/dashboard/")
+    assert response.status_code == 302
+    assert "expired=1" in response.location
+    login = client.get(response.location)
+    assert b"Your session has expired" in login.data
+    assert client.get_cookie(JWT_COOKIE) is None
+
+
+def test_expired_htmx_post_redirects_before_csrf(portal):
+    from web.auth.sessions import JWT_COOKIE
+
+    app, _, _ = portal
+    client = app.test_client()
+    assert client.post("/auth/login", data={
+        "username": "alice", "password": "Test!Password2026",
+    }).status_code == 302
+    client.delete_cookie(JWT_COOKIE)
+    app.config["WTF_CSRF_ENABLED"] = True
+    response = client.post("/auth/logout", headers={"HX-Request": "true"})
+    assert response.status_code == 401
+    assert "expired=1" in response.headers["HX-Redirect"]
+
+
+def test_jwt_is_required_and_invalid_tokens_are_rejected(portal):
+    import jwt
+    from web.auth.sessions import JWT_COOKIE
+
+    app, users, _ = portal
+    client = app.test_client()
+    _login(client, users["alice"])
+    valid_token = client.get_cookie(JWT_COOKIE).value
+    claims = jwt.decode(valid_token, options={"verify_signature": False})
+    client.set_cookie(JWT_COOKIE, jwt.encode(claims, "incorrect-key" * 3, algorithm="HS256"))
+    assert client.get("/dashboard/").status_code == 302
+    client.delete_cookie(JWT_COOKIE)
     assert client.get("/dashboard/").status_code == 302
 
 
 def test_logout_revokes_only_current_session_even_if_cookie_is_copied(portal):
+    from web.auth.sessions import JWT_COOKIE
+
     app, _, _ = portal
     first = app.test_client()
     second = app.test_client()
@@ -1308,10 +1840,12 @@ def test_logout_revokes_only_current_session_even_if_cookie_is_copied(portal):
         )
         assert response.status_code == 302
     copied_cookie = first.get_cookie(app.config["SESSION_COOKIE_NAME"]).value
+    copied_jwt = first.get_cookie(JWT_COOKIE).value
 
     assert first.post("/auth/logout").status_code == 302
     replay = app.test_client()
     replay.set_cookie(app.config["SESSION_COOKIE_NAME"], copied_cookie)
+    replay.set_cookie(JWT_COOKIE, copied_jwt)
     assert replay.get("/dashboard/").status_code == 302
     assert second.get("/dashboard/").status_code == 200
 
@@ -1354,25 +1888,42 @@ def test_production_login_uses_secure_permanent_cookie_and_csrf(monkeypatch):
         user.set_password("Test!Password2026")
         db.session.add(user)
         db.session.commit()
-        try:
-            client = app.test_client()
-            page = client.get("/auth/login", base_url="https://localhost")
-            token = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
-            denied = client.post(
-                "/auth/login", base_url="https://localhost",
-                headers={"Referer": "https://localhost/auth/login"},
-                data={"username": "alice", "password": "Test!Password2026"},
-            )
-            assert denied.status_code == 400
-            response = client.post(
-                "/auth/login", base_url="https://localhost",
-                headers={"Referer": "https://localhost/auth/login"},
-                data={"username": "alice", "password": "Test!Password2026", "csrf_token": token},
-            )
-            assert response.status_code == 302
-            cookie = response.headers["Set-Cookie"]
-            assert all(flag in cookie for flag in ("Secure", "HttpOnly", "SameSite=Lax", "Expires="))
-            assert client.get("/dashboard/", base_url="https://localhost").status_code == 200
-        finally:
+    try:
+        client = app.test_client()
+        page = client.get("/auth/login", base_url="https://localhost")
+        token = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+        denied = client.post(
+            "/auth/login", base_url="https://localhost",
+            headers={"Referer": "https://localhost/auth/login"},
+            data={"username": "alice", "password": "Test!Password2026"},
+        )
+        assert denied.status_code == 400
+        response = client.post(
+            "/auth/login", base_url="https://localhost",
+            headers={"Referer": "https://localhost/auth/login"},
+            data={"username": "alice", "password": "Test!Password2026", "csrf_token": token},
+        )
+        assert response.status_code == 302
+        cookies = response.headers.getlist("Set-Cookie")
+        jwt_cookie = next(cookie for cookie in cookies if cookie.startswith("__Host-vulnthree_session="))
+        assert all(flag in jwt_cookie for flag in ("Secure", "HttpOnly", "SameSite=Lax", "Max-Age=900"))
+        assert client.get("/dashboard/", base_url="https://localhost").status_code == 200
+        client.delete_cookie("__Host-vulnthree_session", domain="localhost")
+        expired = client.get("/dashboard/", base_url="https://localhost")
+        assert expired.status_code == 302
+        login_page = client.get(expired.location, base_url="https://localhost")
+        assert b"Your session has expired" in login_page.data
+        fresh_token = re.search(
+            r'name="csrf_token" value="([^"]+)"', login_page.get_data(as_text=True),
+        ).group(1)
+        relogin = client.post(
+            "/auth/login", base_url="https://localhost",
+            headers={"Referer": "https://localhost/auth/login"},
+            data={"username": "alice", "password": "Test!Password2026", "csrf_token": fresh_token},
+        )
+        assert relogin.status_code == 302
+        assert client.get("/dashboard/", base_url="https://localhost").status_code == 200
+    finally:
+        with app.app_context():
             db.session.remove()
             db.drop_all()

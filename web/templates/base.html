@@ -5,13 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}VulnThree{% endblock %}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
-    <script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
-    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    {% if current_user.is_authenticated %}
+    <script defer src="{{ url_for('static', filename='js/session-timeout.js') }}"
+            data-remaining-ms="{{ session_remaining_ms }}"
+            data-expired-url="{{ url_for('auth.login', expired=1) }}"></script>
+    {% endif %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <script src="https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js" integrity="sha384-ujb1lZYygJmzgSwoxRggbCHcjc0rB2XoQrxeTUQyRjrOnlCoYta87iKBWq3EsdM2" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js" integrity="sha384-nRnAvEUI7N/XvvowiMiq7oEI04gOXMCqD3Bidvedw+YNbj7zTQACPlRI3Jt3vYM4" crossorigin="anonymous"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.14.9/dist/cdn.min.js" integrity="sha384-9Ax3MmS9AClxJyd5/zafcXXjxmwFhZCdsT6HJoJjarvCaAkJlk5QDzjLJm+Wdx5F" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
     <style>
         [x-cloak] { display: none !important; }
+        .scan-progress { display: none; }
+        .scan-progress.htmx-request { display: inline; }
+        @media (max-width: 767px) {
+            .stacked-table, .stacked-table tbody, .stacked-table tr, .stacked-table td { display: block; width: 100%; }
+            .stacked-table thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+            .stacked-table tr { padding: .75rem 1rem; }
+            .stacked-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .35rem 0; text-align: right; overflow-wrap: anywhere; }
+            .stacked-table td[data-label]::before { content: attr(data-label); color: #9ca3af; font-size: .75rem; text-align: left; }
+            .stacked-table td[colspan] { display: block; text-align: center; padding: 1rem 0; }
+        }
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 h-full flex flex-col" x-data="{ mobileMenu: false }"
@@ -26,16 +41,18 @@
     {% endmacro %}
     {% macro nav_links() %}
         {{ nav_link(url_for('dashboard.index'), 'Dashboard', 'fas fa-gauge-high', active_page == 'dashboard.index') }}
+        {{ nav_link(url_for('projects.index'), 'Projects', 'fas fa-folder', request.blueprint == 'projects') }}
         {{ nav_link(url_for('scans.scan_history'), 'Scans', 'fas fa-magnifying-glass', request.blueprint == 'scans' and active_page != 'scans.compare_package_versions') }}
-        {% if current_user.role in ('analyst', 'admin') %}
+        {% if current_user.role in ('workspace_owner', 'analyst', 'admin') %}
         {{ nav_link(url_for('scans.compare_package_versions'), 'Compare versions', 'fas fa-code-compare', active_page == 'scans.compare_package_versions') }}
-        {{ nav_link(url_for('inspector.index'), 'AWS Inspector', 'fas fa-cloud', request.blueprint == 'inspector') }}
         {% endif %}
+        {{ nav_link(url_for('inspector.index'), 'AWS Inspector', 'fas fa-cloud', request.blueprint == 'inspector') }}
         {% if current_user.role == 'admin' %}
         {{ nav_link(url_for('admin.settings'), 'Settings', 'fas fa-gear', active_page == 'admin.settings') }}
-        {{ nav_link(url_for('admin.tokens'), 'Tokens', 'fas fa-key', active_page == 'admin.tokens') }}
-        {{ nav_link('/api/docs', 'API Docs', 'fas fa-book', request.path == '/api/docs') }}
+        {{ nav_link(url_for('admin.aws_accounts'), 'AWS access', 'fas fa-lock', active_page == 'admin.aws_accounts') }}
+        {{ nav_link(url_for('admin.users_index'), 'Users', 'fas fa-users', active_page in ('admin.users_index', 'admin.user_detail')) }}
         {% endif %}
+        {{ nav_link('/api/docs/', 'API Docs', 'fas fa-book', request.path.startswith('/api/docs')) }}
     {% endmacro %}
     <nav class="bg-gray-800 border-b border-gray-700 sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -130,6 +147,27 @@
                 event.detail.shouldSwap = true;
                 event.detail.isError = false;
             }
+        });
+        function showScanRequestError(event) {
+            const target = event.detail.target;
+            const results = target && (target.id === "scan-results" ? target : target.closest("#scan-results"));
+            if (!results) return;
+            const status = event.detail.xhr && event.detail.xhr.status;
+            results.className = "mt-4 rounded-lg border border-red-700 bg-red-900/30 p-4 text-sm text-red-200";
+            results.setAttribute("role", "alert");
+            results.textContent = "The scan request could not be completed" +
+                (status ? " (HTTP " + status + ")" : " due to a network error") +
+                ". Check scan history before retrying.";
+        }
+        ["htmx:responseError", "htmx:sendError", "htmx:timeout"].forEach(function (name) {
+            document.body.addEventListener(name, showScanRequestError);
+        });
+        document.body.addEventListener("htmx:beforeRequest", function (event) {
+            if (!event.detail.elt.matches("#new-scan form")) return;
+            const results = document.getElementById("scan-results");
+            results.textContent = "";
+            results.className = "mt-4";
+            results.removeAttribute("role");
         });
     </script>
     {% block scripts %}{% endblock %}

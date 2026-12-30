@@ -1,7 +1,7 @@
 """AI provider abstraction and implementations.
 
 Supports OpenAI, Google Gemini, and Anthropic Claude for vulnerability analysis.
-Provider selection is controlled via the AI_PROVIDER environment variable.
+Provider selection is controlled by an administrator in application settings.
 """
 
 from abc import ABC, abstractmethod
@@ -142,6 +142,7 @@ class AIProvider(ABC):
 
 class OpenAIProvider(AIProvider):
     """OpenAI GPT provider."""
+    name = "openai"
 
     def __init__(self):
         import openai
@@ -185,6 +186,7 @@ class OpenAIProvider(AIProvider):
 
 class GeminiProvider(AIProvider):
     """Google Gemini provider."""
+    name = "gemini"
 
     def __init__(self):
         import google.generativeai as genai
@@ -228,6 +230,7 @@ class GeminiProvider(AIProvider):
 
 class ClaudeProvider(AIProvider):
     """Anthropic Claude provider."""
+    name = "claude"
 
     def __init__(self):
         import anthropic
@@ -267,15 +270,27 @@ class ClaudeProvider(AIProvider):
         )
 
 
-def get_ai_provider() -> Optional[AIProvider]:
-    """Get the configured AI provider instance, or None if not configured.
-
-    Priority: Database settings > environment variables (.env).
-    """
+def get_ai_provider_name() -> Optional[str]:
+    """Return the explicitly enabled provider; unreadable settings fail closed."""
+    from cryptography.fernet import InvalidToken
     from web.models.settings import AppSetting
 
-    # Check DB first, then fall back to env/config
-    provider_name = AppSetting.get("ai_provider") or current_app.config.get("AI_PROVIDER")
+    try:
+        provider_name = AppSetting.get("ai_provider", strict=True)
+    except (InvalidToken, UnicodeError, ValueError):
+        current_app.logger.exception("AI provider setting is unreadable; external AI is disabled.")
+        return None
+    if not provider_name:
+        return None
+    if provider_name not in ("openai", "gemini", "claude"):
+        current_app.logger.error("Invalid AI provider setting; external AI is disabled.")
+        return None
+    return provider_name
+
+
+def get_ai_provider() -> Optional[AIProvider]:
+    """Get the explicitly configured AI provider, or None when disabled."""
+    provider_name = get_ai_provider_name()
     if not provider_name:
         return None
 

@@ -159,8 +159,8 @@ def test_resolved_tree_scan_exports_results_without_temporary_report(tmp_path, m
     from core.dependencies import DependencyResolution, ResolvedArtifact
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["vulnthree", "-rt", "demo==1.0", "--scan", "-o"])
-    monkeypatch.setattr(main, "resolve_dependencies", lambda _: DependencyResolution(
+    monkeypatch.setattr(sys, "argv", ["vulnthree", "-rt", "demo==1.0", "--scan", "-o", "--allow-unsafe-build"])
+    monkeypatch.setattr(main, "resolve_dependencies", lambda *args, **kwargs: DependencyResolution(
         "demo", "1.0", ResolvedArtifact("demo", "1.0", "https://example.com", None), (), (),
     ))
     monkeypatch.setattr(main.scanner, "scan_specific_libs", lambda _: {
@@ -374,6 +374,24 @@ def test_snyk_official_pip_endpoint_preserves_direct_findings_and_marks_transiti
     assert result_coverage({"django": result})[0]["status"] == "partial"
 
 
+@pytest.mark.parametrize(("ok", "findings"), [
+    (True, [{"id": "SNYK-DIRECT", "package": "django", "version": "3.0"}]),
+    (False, []),
+])
+def test_snyk_inconsistent_verdict_does_not_claim_complete_coverage(monkeypatch, ok, findings):
+    from core import scanner
+
+    monkeypatch.setattr(scanner.requests, "get", lambda *args, **kwargs: SimpleNamespace(
+        status_code=200, json=lambda: {
+            "ok": ok, "packageManager": "pip", "org": {"id": "test-org"},
+            "issues": {"vulnerabilities": findings},
+        },
+    ))
+    result = scanner.snyk_vuln_check("django", "3.0", api_token="test-token")
+    assert result_coverage({"django": result})[0]["status"] == "partial"
+    assert len(result["vulnerabilities"]) == len(findings)
+
+
 def test_nvd_candidates_are_retained_but_not_marked_verified(monkeypatch):
     from core import vulnerability_scanner
 
@@ -403,6 +421,22 @@ def test_nvd_preserves_findings_without_cvss(monkeypatch):
     assert result["vulnerabilities"][0]["severity"] == {}
 
 
+def test_nvd_rejected_entries_are_not_counted_as_candidates(monkeypatch):
+    from core import scanner
+
+    monkeypatch.setattr(scanner, "CPE_MAPPER_AVAILABLE", False)
+    monkeypatch.setattr(scanner, "provider_request", lambda *args, **kwargs: SimpleNamespace(
+        raise_for_status=lambda: None,
+        json=lambda: {"totalResults": 2, "vulnerabilities": [
+            {"cve": {"id": "CVE-ACTIVE", "vulnStatus": "Analyzed"}},
+            {"cve": {"id": "CVE-REJECTED", "vulnStatus": "Rejected"}},
+        ]},
+    ))
+    result = scanner.nvd_vuln_check("django", "3.0")
+    assert [v["id"] for v in result["vulnerabilities"]] == ["CVE-ACTIVE"]
+    assert result_coverage({"django": result})[0]["status"] == "partial"
+
+
 @pytest.mark.parametrize("mode", ["library", "requirements", "resolved"])
 def test_cli_modes_preserve_findings_in_json_ci_reports_and_push(tmp_path, monkeypatch, mode):
     import cli.main as cli
@@ -415,7 +449,7 @@ def test_cli_modes_preserve_findings_in_json_ci_reports_and_push(tmp_path, monke
     monkeypatch.setattr(cli, "scan_multiple_libraries", lambda _: multi)
     monkeypatch.setattr(cli.scanner, "scan_from_requirements", lambda _: flat)
     monkeypatch.setattr(cli.scanner, "scan_specific_libs", lambda _: flat)
-    monkeypatch.setattr(cli, "resolve_dependencies", lambda _: DependencyResolution(
+    monkeypatch.setattr(cli, "resolve_dependencies", lambda *args, **kwargs: DependencyResolution(
         "django", "3.0.0", ResolvedArtifact("django", "3.0.0", "https://example.com", None), (), (),
     ))
     pushed = []
@@ -424,7 +458,7 @@ def test_cli_modes_preserve_findings_in_json_ci_reports_and_push(tmp_path, monke
     selector = {
         "library": ["-sl", "django==3.0.0"],
         "requirements": ["-sr", "requirements.txt"],
-        "resolved": ["-rt", "django==3.0.0", "--scan"],
+        "resolved": ["-rt", "django==3.0.0", "--scan", "--allow-unsafe-build"],
     }[mode]
     monkeypatch.setattr(sys, "argv", ["vulnthree", *selector, "-o", "--sarif", "result.sarif",
                                      "--junit-xml", "result.xml", "--push", "http://localhost"])

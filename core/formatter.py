@@ -11,12 +11,15 @@ from cyclonedx.model.vulnerability import (
     VulnerabilitySource,
 )
 from cyclonedx.output.json import JsonV1Dot5
+from packageurl import PackageURL
 import json
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 import html
+
+from core import __version__
 
 def sanitize_xml_input(input_str):
     """Sanitizes inputs to prevent XML injections."""
@@ -76,19 +79,34 @@ def to_json(data, output_dir="reports"):
         json.dump(data, f, indent=4)
     print(f"✅ JSON report saved in: {path}")
 
+
+def _python_identity(package, version):
+    from core.requirements import parse_pinned_requirements
+
+    try:
+        parsed = parse_pinned_requirements(f"{package}=={version}")
+        if len(parsed) != 1:
+            raise ValueError("Expected one package.")
+    except ValueError:
+        print(f"⚠️ Cannot identify package {sanitize_xml_input(package)} as a pinned PyPI artifact.")
+        return sanitize_xml_input(package), sanitize_xml_input(version), None
+    name, exact_version = parsed[0]
+    return name, exact_version, PackageURL(type="pypi", name=name, version=exact_version)
+
+
 def to_cyclonedx(data, output_dir="reports"):
     _ensure_output_dir(output_dir)
 
     # Crear BOM con serial y timestamp manual (sin usar Metadata)
     bom = Bom()
     bom.serial_number = uuid.uuid4()
-    bom.timestamp = datetime.utcnow()
+    bom.timestamp = datetime.now(timezone.utc)
     # NOTA: no se agrega bom.metadata para compatibilidad
 
     # Agregar herramienta como componente (opcional, simbólico)
     tool_component = Component(
         name="vulnthree",
-        version="0.1.0",
+        version=__version__,
         type=ComponentType.APPLICATION,
         publisher="cl0wnr3v"
     )
@@ -96,13 +114,13 @@ def to_cyclonedx(data, output_dir="reports"):
 
     for package, info in data.items():
         # Sanitizar entradas
-        package = sanitize_xml_input(package)
-        version = sanitize_xml_input(info.get("version", ""))
+        package, version, purl = _python_identity(package, info.get("version", ""))
         
         component = Component(
             name=package,
             version=version,
-            type=ComponentType.LIBRARY
+            type=ComponentType.LIBRARY,
+            purl=purl,
         )
         bom.components.add(component)
 
@@ -165,16 +183,15 @@ def to_spdx(data, output_dir="reports"):
     # Generar nombre de archivo consistente
     path = generate_consistent_filename("vulnthree_spdx", "spdx.json", output_dir)
 
-    from datetime import datetime
-
+    now = datetime.now(timezone.utc)
     spdx_document = {
         "spdxVersion": "SPDX-2.2",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": "vulnthree-report",
-        "documentNamespace": f"http://spdx.org/spdxdocs/vulnthree-{datetime.utcnow().isoformat()}Z",
+        "documentNamespace": f"http://spdx.org/spdxdocs/vulnthree-{now.isoformat().replace('+00:00', 'Z')}",
         "creationInfo": {
-            "created": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "created": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "creators": [
                 "Tool: vulnthree",
                 "Author: cl0wnr3v"
@@ -185,8 +202,7 @@ def to_spdx(data, output_dir="reports"):
 
     for package, info in data.items():
         # Sanitizar entradas
-        package = sanitize_xml_input(package)
-        version = sanitize_xml_input(info.get("version", "N/A"))
+        package, version, purl = _python_identity(package, info.get("version", "N/A"))
         
         pkg = {
             "name": package,
@@ -198,6 +214,12 @@ def to_spdx(data, output_dir="reports"):
             "licenseDeclared": "NOASSERTION",
             "copyrightText": "NOASSERTION"
         }
+        if purl:
+            pkg["externalRefs"] = [{
+                "referenceCategory": "PACKAGE-MANAGER",
+                "referenceType": "purl",
+                "referenceLocator": str(purl),
+            }]
 
         vulnerabilities = []
         for vuln in info.get("vulnerabilities", []):

@@ -7,14 +7,16 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from typing import Optional, Tuple
-from urllib.parse import urlsplit
+from typing import Optional, Tuple, Union
+from urllib.parse import quote, urlsplit
 
+import requests
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from .requirements import parse_pinned_requirements
+from . import http_client
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,61 @@ class DependencyResolution:
     root: ResolvedArtifact
     dependencies: Tuple[ResolvedArtifact, ...]
     requirements: Tuple[str, ...]
+    artifact_declarations: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+
+
+@dataclass(frozen=True)
+class DeclaredDependencyMetadata:
+    requested_name: str
+    requested_version: str
+    name: str
+    version: str
+    source: str
+    requirements: Tuple[str, ...]
+    requirements_available: bool = True
+
+
+def fetch_pypi_declared_dependencies(package: str) -> DeclaredDependencyMetadata:
+    """Read PyPI release metadata without downloading or executing artifacts."""
+    parsed = parse_pinned_requirements(package)
+    if len(parsed) != 1:
+        raise ValueError("Dependency lookup requires exactly one pinned package.")
+    name, version = parsed[0]
+    pin = f"{name}=={version}"
+    url = f"https://pypi.org/pypi/{canonicalize_name(name)}/{quote(version, safe='')}/json"
+    try:
+        with http_client.request("get", url, stream=True, allow_redirects=False) as response:
+            if response.status_code != 200:
+                raise RuntimeError(f"Could not retrieve PyPI metadata for {pin} (HTTP {response.status_code}).")
+            content = bytearray()
+            for chunk in response.iter_content(chunk_size=65536):
+                content.extend(chunk)
+                if len(content) > 2 * 1024 * 1024:
+                    raise RuntimeError(f"PyPI metadata for {pin} exceeds the size limit.")
+            data = json.loads(content)
+    except (requests.RequestException, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Could not retrieve valid PyPI metadata for {pin}.") from exc
+
+    info = data.get("info") if isinstance(data, dict) else None
+    if not isinstance(info, dict):
+        raise RuntimeError(f"PyPI metadata for {pin} is invalid.")
+    actual_name, actual_version = info.get("name"), info.get("version")
+    if not isinstance(actual_name, str) or not isinstance(actual_version, str):
+        raise RuntimeError(f"PyPI metadata for {pin} lacks a package name or version.")
+    try:
+        actual = parse_pinned_requirements(f"{actual_name}=={actual_version}")
+        if (len(actual) != 1 or actual[0] != (actual_name, actual_version)
+                or canonicalize_name(actual_name) != canonicalize_name(name)
+                or Version(actual_version) != Version(version)):
+            raise ValueError("Mismatched package identity")
+    except ValueError as exc:
+        raise RuntimeError(f"PyPI metadata does not match the requested package {pin}.") from exc
+    requirements = _declared_requirements({"metadata": info})
+    _dependency_names(requirements)
+    return DeclaredDependencyMetadata(
+        name, version, actual_name, actual_version, "https://pypi.org",
+        requirements, info.get("requires_dist") is not None,
+    )
 
 
 def _source_origin(url):
@@ -84,13 +141,20 @@ def _artifact(item):
     return ResolvedArtifact(name, version, source, sha256)
 
 
-def resolve_dependencies(package: str, include_transitive: bool = True) -> DependencyResolution:
-    """Resolve a single pin with pip, failing unless the reported root matches it."""
+def resolve_dependencies(
+    package: str, include_transitive: bool = True, *, allow_unsafe_build: bool = False,
+) -> DependencyResolution:
+    """Resolve with pip only when the caller explicitly accepts package code execution."""
     parsed = parse_pinned_requirements(package)
     if len(parsed) != 1:
         raise ValueError("Dependency resolution requires exactly one pinned package.")
     name, version = parsed[0]
     pin = f"{name}=={version}"
+    if allow_unsafe_build is not True:
+        raise RuntimeError(
+            "Pip dependency resolution may execute package code; explicitly enable "
+            "--allow-unsafe-build only for trusted packages."
+        )
     with tempfile.TemporaryDirectory() as tmpdir:
         venv_path = os.path.join(tmpdir, "venv")
         report_path = os.path.join(tmpdir, "resolved.json")
@@ -124,14 +188,16 @@ def resolve_dependencies(package: str, include_transitive: bool = True) -> Depen
     if len(roots) != 1 or Version(roots[0][0].version) != Version(version):
         raise RuntimeError(f"Dependency report does not contain the requested root package {pin}.")
     root, root_item = roots[0]
-    requirements = root_item["metadata"].get("requires_dist") or []
-    if not isinstance(requirements, list) or not all(isinstance(req, str) for req in requirements):
-        raise RuntimeError("Dependency report contains invalid declared requirements.")
     dependencies = tuple(artifact for artifact, _ in artifacts if artifact is not root)
     names = [canonicalize_name(artifact.name) for artifact in dependencies]
     if len(names) != len(set(names)):
         raise RuntimeError("Dependency report contains duplicate packages.")
-    return DependencyResolution(name, version, root, dependencies, tuple(requirements))
+    requirements = _declared_requirements(root_item)
+    declarations = tuple(
+        (canonicalize_name(artifact.name), tuple(_dependency_names(_declared_requirements(item))))
+        for artifact, item in artifacts if artifact is not root
+    )
+    return DependencyResolution(name, version, root, dependencies, requirements, declarations)
 
 
 def describe_artifact(artifact: ResolvedArtifact) -> str:
@@ -141,10 +207,19 @@ def describe_artifact(artifact: ResolvedArtifact) -> str:
     return result + ")"
 
 
-def declared_dependency_names(result: DependencyResolution):
+def _declared_requirements(item):
+    requirements = item["metadata"].get("requires_dist")
+    if requirements is None:
+        return ()
+    if not isinstance(requirements, list) or not all(isinstance(req, str) for req in requirements):
+        raise RuntimeError("Dependency report contains invalid declared requirements.")
+    return tuple(requirements)
+
+
+def _dependency_names(requirements):
     names = []
     seen = set()
-    for requirement in result.requirements:
+    for requirement in requirements:
         try:
             name = Requirement(requirement).name
         except InvalidRequirement as exc:
@@ -154,3 +229,7 @@ def declared_dependency_names(result: DependencyResolution):
             names.append(name)
             seen.add(key)
     return names
+
+
+def declared_dependency_names(result: Union[DependencyResolution, DeclaredDependencyMetadata]):
+    return _dependency_names(result.requirements)

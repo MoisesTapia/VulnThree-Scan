@@ -55,14 +55,15 @@ Dependencies: Requires a `requirements.txt` file with pinned versions (format `n
 ### Show declared dependencies
 
 ```bash
-python cli/main.py -dt flask==2.0.0
+python cli/main.py -dt flask==2.0.0 --allow-unsafe-build
 ```
 
 Uses pip's configured sources to obtain the exact artifact's metadata without
 installing it, then lists declared dependency names. These may include optional
 or conditional entries; versions and sub-dependencies are not resolved. A
-temporary virtual environment is removed afterward. Preparing metadata may
-execute package build code.
+temporary virtual environment is removed afterward. The explicit
+`--allow-unsafe-build` flag is required because preparing metadata may execute
+package code. Use only trusted packages in an isolated environment.
 
 Dependencies: Requires internet connection to PyPI to download the package.
 
@@ -71,7 +72,7 @@ Dependencies: Requires internet connection to PyPI to download the package.
 ### Show declared dependencies of multiple libraries
 
 ```bash
-python cli/main.py -dt flask==2.0.0 django==3.2.0
+python cli/main.py -dt flask==2.0.0 django==3.2.0 --allow-unsafe-build
 ```
 
 Same as above but for multiple libraries. Shows the declared dependencies of each one sequentially. Useful for comparing what dependencies different packages share. Does not resolve versions; only shows what each package declares in its metadata.
@@ -83,7 +84,7 @@ Dependencies: Requires internet connection to PyPI.
 ### Resolve full dependency tree
 
 ```bash
-python cli/main.py -rt flask==2.0.0
+python cli/main.py -rt flask==2.0.0 --allow-unsafe-build
 ```
 
 Creates a temporary virtualenv and uses pip's dry-run report to list resolved
@@ -94,11 +95,13 @@ resolution have 300-second timeouts.
 To retain the requested/effective versions and sanitized artifact origins:
 
 ```bash
-python cli/main.py -rt flask==3.0.0 --dependency-report dependencies.json
+python cli/main.py -rt flask==3.0.0 --dependency-report dependencies.json --allow-unsafe-build
 ```
 
 The report contains package names and source hosts, so protect it as needed.
-It omits source URL credentials, paths and query strings.
+It omits source URL credentials, paths and query strings. Each resolved
+artifact also lists names from its declared requirements; these can include
+inactive conditions and extras, and do not prove dependency edges.
 
 Dependencies: Requires internet connection to PyPI. Uses `pip` internally.
 
@@ -107,7 +110,7 @@ Dependencies: Requires internet connection to PyPI. Uses `pip` internally.
 ### Resolve tree + scan vulnerabilities
 
 ```bash
-python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan
+python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan --allow-unsafe-build
 ```
 
 Resolves dependencies for the specified libraries and scans the resulting
@@ -121,7 +124,7 @@ Dependencies: Requires internet for PyPI and vulnerability databases. Combines `
 ### Resolve tree + scan + export all formats
 
 ```bash
-python cli/main.py -rt flask==2.0.0 --scan -oa
+python cli/main.py -rt flask==2.0.0 --scan -oa --allow-unsafe-build
 ```
 
 Combines dependency tree resolution, vulnerability scanning, and report generation in all available formats (JSON, CycloneDX, SPDX, SWID). Reports are saved to the `reports/` folder. This is the most complete command for generating security documentation for a project.
@@ -197,7 +200,7 @@ Dependencies: Requires `-sl` or `-sr` to have data to export.
 ### Generate PNG dependency diagram (requires graphviz)
 
 ```bash
-python cli/main.py -sl flask==2.0.0 -d
+python cli/main.py -sl flask==2.0.0 -d --allow-unsafe-build
 ```
 
 Scans the library, extracts its declared dependencies, and generates a PNG diagram using Graphviz. The diagram shows the root package connected to its direct dependencies as a directed graph. Saved in `reports/`. Requires Graphviz to be installed on the system (`brew install graphviz` on macOS or `apt install graphviz` on Linux).
@@ -209,7 +212,7 @@ Dependencies: Requires `-sl` to specify libraries. Requires Graphviz installed o
 ### Generate dependency diagram for declared tree
 
 ```bash
-python cli/main.py -dt flask==2.0.0 -d
+python cli/main.py -dt flask==2.0.0 -d --allow-unsafe-build
 ```
 
 Combines declared dependency extraction (`-dt`) with PNG diagram generation (`-d`). First shows dependencies as text, then generates the visual diagram. Useful for quickly documenting the dependency architecture of a package.
@@ -324,7 +327,7 @@ the supported `--gpt-token` argument: command arguments can expose credentials.
 ### Resolve tree + scan + AI analysis
 
 ```bash
-python cli/main.py -rt flask==2.0.0 --scan -gpt
+python cli/main.py -rt flask==2.0.0 --scan -gpt --allow-unsafe-build
 ```
 
 Resolves dependencies, scans the resulting packages and sends the results to
@@ -370,7 +373,7 @@ Dependencies: First command uses `-sl` + `-oa`. Second command uses `-sl` + `-dv
 ### Resolve tree + scan + all formats
 
 ```bash
-python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan -oa
+python cli/main.py -rt flask==2.0.0 django==3.2.0 --scan -oa --allow-unsafe-build
 ```
 
 Resolves dependencies for both libraries, scans vulnerabilities in all resolved dependencies (including transitive ones), and generates reports in all formats. This is the most thorough way to document the security of a set of dependencies including their entire chain.
@@ -401,11 +404,11 @@ Dependencies: Requires a requirements.txt file. Output flags (`-o`, `-cdx`, `-sp
 | Scan file | `-sr file.txt` |
 | Scan + JSON | `-sl lib==ver -o` |
 | Scan + all formats | `-sl lib==ver -oa` |
-| Dependency tree | `-dt lib==ver` |
-| Resolve tree | `-rt lib==ver` |
-| Resolve + scan | `-rt lib==ver --scan` |
-| Resolve + scan + reports | `-rt lib==ver --scan -oa` |
-| Resolve + scan + AI | `-rt lib==ver --scan -gpt` |
+| Dependency tree | `-dt lib==ver --allow-unsafe-build` |
+| Resolve tree | `-rt lib==ver --allow-unsafe-build` |
+| Resolve + scan | `-rt lib==ver --scan --allow-unsafe-build` |
+| Resolve + scan + reports | `-rt lib==ver --scan -oa --allow-unsafe-build` |
+| Resolve + scan + AI | `-rt lib==ver --scan -gpt --allow-unsafe-build` |
 | Scan + PNG diagram | `-sl lib==ver -d` |
 | Scan + HTML diagram | `-sl lib==ver -dv` |
 | License check | `--check-licenses-pk lib` |
@@ -497,15 +500,18 @@ curl -o report.pdf http://localhost:8080/api/v1/scans/15/report/pdf \
 ### Get package dependencies
 
 ```bash
-curl 'http://localhost:8080/scans/dependencies/flask?version=3.0.0' \
+curl -X POST 'http://localhost:8080/scans/dependencies/flask?version=3.0.0&scan_id=15' \
   --cookie cookies.txt \
+  -H "X-CSRFToken: $CSRF_TOKEN" \
   -H "Accept: application/json"
 ```
 
 This portal route requires an authenticated browser session; it does not use a
-Bearer API token. Protect `cookies.txt` as a credential. An exact version is
-required; the JSON includes the effective artifact version and source origin.
-The dependency names are declarations, not resolved version pins.
+Bearer API token. Protect `cookies.txt` as a credential and obtain the CSRF
+token from the same session. Project write access and an exact version are
+required. The JSON reports PyPI release metadata with `artifact: null`: no
+artifact is resolved or executed. Dependency names are declarations, not
+resolved version pins, and release metadata may differ between artifacts.
 
 ### Health check (no auth)
 

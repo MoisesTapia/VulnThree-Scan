@@ -39,7 +39,6 @@ services:
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-8}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -48,7 +47,6 @@ services:
       NVD_API_KEY: ${NVD_API_KEY:-}
       SNYK_API_KEY: ${SNYK_API_KEY:-}
       AI_EXTERNAL_ANALYSIS_ENABLED: ${AI_EXTERNAL_ANALYSIS_ENABLED:-false}
-      AI_PROVIDER: ${AI_PROVIDER:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -74,7 +72,6 @@ services:
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-8}
       NVD_API_KEY: ${NVD_API_KEY:-}
       SNYK_API_KEY: ${SNYK_API_KEY:-}
     depends_on:
@@ -97,7 +94,6 @@ services:
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      SESSION_LIFETIME_HOURS: ${SESSION_LIFETIME_HOURS:-8}
     depends_on:
       db:
         condition: service_healthy

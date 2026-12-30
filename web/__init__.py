@@ -1,6 +1,7 @@
 """VulnThree Web Portal — Flask application factory."""
 
 import os
+import time
 
 from flask import Flask, session
 
@@ -31,8 +32,31 @@ def create_app(config_name: str | None = None) -> Flask:
                 or not secret.strip()
                 or secret.strip().lower().startswith(("change-me", "change-this"))):
             raise RuntimeError("Production SECRET_KEY must be a non-default value of at least 32 bytes.")
-        if app.permanent_session_lifetime.total_seconds() <= 0:
-            raise RuntimeError("SESSION_LIFETIME_HOURS must be greater than zero.")
+
+    from flask import request, redirect, url_for, make_response
+    from flask_login import current_user
+    from web.auth.sessions import JWT_COOKIE, SESSION_MARKER_COOKIE, browser_cookie_name, validate_browser_token
+
+    def login_redirect():
+        expired = request.cookies.get(browser_cookie_name(SESSION_MARKER_COOKIE)) == "1"
+        params = {"next": request.full_path.rstrip("?")}
+        if expired:
+            params["expired"] = "1"
+        target = url_for("auth.login", **params)
+        if request.headers.get("HX-Request") == "true":
+            response = make_response("", 401)
+            response.headers["HX-Redirect"] = target
+            return response
+        return redirect(target)
+
+    @app.before_request
+    def redirect_expired_form_submission():
+        if (request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.cookies.get(browser_cookie_name(SESSION_MARKER_COOKIE)) == "1"
+                and request.blueprint not in ("api",)
+                and request.endpoint not in ("auth.login", "auth.register")
+                and not current_user.is_authenticated):
+            return login_redirect()
 
     # Initialize extensions
     db.init_app(app)
@@ -41,6 +65,8 @@ def create_app(config_name: str | None = None) -> Flask:
     limiter.init_app(app)
     bcrypt.init_app(app)
     csrf.init_app(app)
+
+    login_manager.unauthorized_handler(login_redirect)
 
     from web.auth.sessions import BrowserSessionStore
     app.extensions["browser_session_store"] = BrowserSessionStore(app.config["REDIS_URL"])
@@ -60,14 +86,25 @@ def create_app(config_name: str | None = None) -> Flask:
     def load_user(user_id):
         from web.models.user import User
 
-        session_id = session.get("_browser_session_id")
-        if not isinstance(session_id, str) or not session_id:
+        token = request.cookies.get(browser_cookie_name(JWT_COOKIE))
+        claims = validate_browser_token(token) if token else None
+        if (not claims or claims["sub"] != user_id
+                or claims["jti"] != session.get("_browser_session_id")
+                or claims["ver"] != session.get("_security_version")
+                or claims["exp"] != session.get("_session_expires_at")):
             return None
         store = app.extensions["browser_session_store"]
-        lifetime = int(app.permanent_session_lifetime.total_seconds())
-        if not store.is_active(session_id, user_id, lifetime):
+        if not store.is_active(claims["jti"], user_id):
             return None
-        return User.query.get(int(user_id))
+        user = db.session.get(User, int(user_id))
+        if not user or not user.is_active or claims["ver"] != user.security_version:
+            return None
+        return user
+
+    @app.context_processor
+    def session_timeout_context():
+        expires_at = session.get("_session_expires_at", 0)
+        return {"session_remaining_ms": max(0, int((expires_at - time.time()) * 1000))}
 
     # Register blueprints
     _register_blueprints(app)
@@ -103,8 +140,6 @@ def _register_cli(app: Flask) -> None:
         if password in known_default_passwords:
             raise click.ClickException("The password is a known default and must not be used.")
         errors = validate_password(password)
-        if len(password.encode("utf-8")) > 72:
-            errors.append("Password must not exceed 72 UTF-8 bytes.")
         if errors:
             raise click.ClickException(" ".join(errors))
 
@@ -155,6 +190,7 @@ def _register_cli(app: Flask) -> None:
         password = click.prompt("New password", hide_input=True, confirmation_prompt=True)
         check_admin_password(password)
         user.set_password(password)
+        user.revoke_access()
         db.session.commit()
         click.echo("Admin password updated successfully.")
 
@@ -197,6 +233,7 @@ def _register_blueprints(app: Flask) -> None:
     from web.api import api_bp
     from web.admin import admin_bp
     from web.inspector import inspector_bp
+    from web.projects import projects_bp
 
     csrf.exempt(api_bp)
     app.register_blueprint(auth_bp)
@@ -207,13 +244,16 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(ai_bp)
     app.register_blueprint(api_bp, url_prefix="/api/v1")
     app.register_blueprint(admin_bp)
+    app.register_blueprint(projects_bp)
 
 
 def _register_swagger(app: Flask) -> None:
     """Register Swagger UI with login-required access."""
     from flask_swagger_ui import get_swaggerui_blueprint
-    from flask_login import login_required
-    from flask import send_from_directory
+    from flask_login import current_user, login_required
+    from flask import send_from_directory, url_for
+    from markupsafe import escape
+    from pathlib import Path
 
     SWAGGER_URL = "/api/docs"
     API_SPEC_URL = "/api/spec"
@@ -221,7 +261,7 @@ def _register_swagger(app: Flask) -> None:
     swagger_bp = get_swaggerui_blueprint(
         SWAGGER_URL,
         API_SPEC_URL,
-        config={"app_name": "VulnThree API", "docExpansion": "list"},
+        config={"app_name": "VulnThree API", "docExpansion": "list", "persistAuthorization": False},
     )
 
     # Protect the swagger UI with login
@@ -230,10 +270,21 @@ def _register_swagger(app: Flask) -> None:
     def _require_login():
         pass
 
+    @swagger_bp.after_request
+    def _add_session_timeout(response):
+        if response.mimetype == "text/html" and current_user.is_authenticated:
+            script = (
+                f'<script defer src="{escape(url_for("static", filename="js/session-timeout.js"))}" '
+                f'data-remaining-ms="{max(0, int((session["_session_expires_at"] - time.time()) * 1000))}" '
+                f'data-expired-url="{escape(url_for("auth.login", expired=1))}"></script>'
+            )
+            response.set_data(response.get_data(as_text=True).replace("</body>", script + "</body>"))
+        return response
+
     app.register_blueprint(swagger_bp, url_prefix=SWAGGER_URL)
 
     # Serve the spec through a protected route (not /static/)
     @app.route("/api/spec")
     @login_required
     def api_spec():
-        return send_from_directory(app.static_folder, "swagger.json")
+        return send_from_directory(Path(app.root_path) / "api", "swagger.json")

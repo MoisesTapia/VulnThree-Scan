@@ -32,6 +32,7 @@ OSV_API_URL = "https://api.osv.dev/v1/query"
 
 from .cache import SimpleCache
 from .http_client import request as provider_request
+from .installed_packages import get_installed_libraries, get_installed_version
 from .osv_parser import extract_severity, parse_osv_response
 
 
@@ -46,22 +47,6 @@ snyk_cache = SimpleCache('snyk', max_size=1000, persist=True)
 
 from .utils import sanitize_input, sanitize_package_name, sanitize_version, sanitize_file_path
 
-
-def get_installed_libraries() -> List[str]:
-    try:
-        output = subprocess.check_output(["pip", "freeze"], timeout=300).decode()
-    except subprocess.TimeoutExpired:
-        print("❌ Command 'pip freeze' timed out after 300 seconds.")
-        return []
-    libraries = [line.strip() for line in output.splitlines() if "==" in line]
-    # Sanitizar los nombres de las librerías
-    sanitized_libs = []
-    for lib in libraries:
-        lib_name = lib.split("==")[0]
-        sanitized_name = sanitize_input(lib_name)
-        if sanitized_name:  # Solo agregar si la sanitización no resulta en cadena vacía
-            sanitized_libs.append(sanitized_name)
-    return sanitized_libs
 
 def scan_specific_libs(lib_list: List[str]) -> Dict[str, Dict[str, Any]]:
     """Escanea una lista de librerías en formato nombre==version con validación robusta."""
@@ -103,25 +88,6 @@ def scan_requirements_content(content: str) -> Dict[str, Dict[str, Any]]:
         print(f"📦 Scanning: {lib}=={version}")
         results[lib] = osv_vuln_check(lib, version)
     return results
-
-def get_installed_version(package_name: str) -> str:
-    # Sanitize package name
-    package_name = sanitize_input(package_name)
-    
-    try:
-        # Validate that package name is safe
-        if not package_name:
-            return "unknown"
-        output = subprocess.check_output(["pip", "show", package_name], timeout=300).decode()
-        for line in output.splitlines():
-            if line.startswith("Version:"):
-                return line.split(":", 1)[1].strip()
-    except subprocess.TimeoutExpired:
-        print(f"❌ Command 'pip show {package_name}' timed out after 300 seconds.")
-        return "unknown"
-    except subprocess.CalledProcessError:
-        return "unknown"
-    return "unknown"
 
 def osv_vuln_check(lib: str, version: str) -> Dict[str, Any]:
     """Consult real vulnerabilities in OSV.dev for a library with cache."""
@@ -228,6 +194,8 @@ def nvd_vuln_check(lib: str, version: str, api_key: Optional[str] = None) -> Dic
             if not isinstance(cve, dict) or not isinstance(cve.get("id"), str) or not cve["id"]:
                 malformed = True
                 continue
+            if cve.get("vulnStatus") == "Rejected":
+                continue
             descriptions = cve.get("descriptions")
             description = next(
                 (entry.get("value") for entry in descriptions or []
@@ -331,9 +299,13 @@ def snyk_vuln_check(lib: str, version: str, api_token: Optional[str] = None) -> 
                         "raw_severity": {"label": label, "cvssScore": score, "CVSSv3": vuln.get("CVSSv3")},
                     })
                 result = {"version": version, "vulnerabilities": vulnerabilities}
-                if incomplete:
+                verdict_unclear = data["ok"] == bool(data["issues"]["vulnerabilities"])
+                if incomplete or verdict_unclear:
                     result["coverage_status"] = "partial"
-                    result["coverage_error"] = "Some Snyk findings could not be attributed to this package version."
+                    result["coverage_error"] = (
+                        ("Some Snyk findings could not be attributed to this package version. " if incomplete else "")
+                        + ("Snyk's verdict does not confirm vulnerability coverage." if verdict_unclear else "")
+                    ).strip()
                 return result
             return {"version": version, "error": f"Error consulting Snyk API: HTTP {response.status_code}"}
         except requests.RequestException as e:
@@ -602,40 +574,40 @@ def resolve_package_version(lib: str, version: str) -> str:
         raise ValueError("Exactly one package version is required.")
     return parsed[0][1]
 
-def get_dependency_tree(lib_with_version: str) -> List[str]:
+def get_dependency_tree(lib_with_version: str, *, allow_unsafe_build: bool = False) -> List[str]:
     """Return declared requirements from the verified root artifact."""
     from .dependencies import describe_artifact, resolve_dependencies
 
-    result = resolve_dependencies(lib_with_version, include_transitive=False)
+    result = resolve_dependencies(lib_with_version, include_transitive=False, allow_unsafe_build=allow_unsafe_build)
     print(f"Requested: {result.requested_name}=={result.requested_version}")
     print(f"Resolved: {describe_artifact(result.root)}")
     for requirement in result.requirements:
         print(f"  ➤ {requirement}")
     return list(result.requirements)
 
-def get_resolved_dependency_tree(lib_with_version: str) -> Dict[str, Dict[str, Any]]:
+def get_resolved_dependency_tree(lib_with_version: str, *, allow_unsafe_build: bool = False) -> Dict[str, Dict[str, Any]]:
     """Return resolved dependencies using the shared resolver."""
     from .dependencies import describe_artifact, resolve_dependencies
 
-    result = resolve_dependencies(lib_with_version)
+    result = resolve_dependencies(lib_with_version, allow_unsafe_build=allow_unsafe_build)
     print(f"Requested: {result.requested_name}=={result.requested_version}")
     print(f"Resolved: {describe_artifact(result.root)}")
     return {item.name: {"version": item.version, "source": item.source, "sha256": item.sha256}
             for item in result.dependencies}
 
-def scan_vulns_from_resolved_tree(lib_with_version: str) -> Dict[str, Dict[str, Any]]:
+def scan_vulns_from_resolved_tree(lib_with_version: str, *, allow_unsafe_build: bool = False) -> Dict[str, Dict[str, Any]]:
     """Scan resolved dependencies; the root remains excluded for compatibility."""
-    resolved = get_resolved_dependency_tree(lib_with_version)
+    resolved = get_resolved_dependency_tree(lib_with_version, allow_unsafe_build=allow_unsafe_build)
     if not resolved:
         print("\n⚠️  No dependencies found to scan.")
         return {}
     return scan_specific_libs([f"{name}=={item['version']}" for name, item in resolved.items()])
 
-def extract_dependency_list(lib_with_version: str) -> List[str]:
+def extract_dependency_list(lib_with_version: str, *, allow_unsafe_build: bool = False) -> List[str]:
     """Return names of declared dependencies from the verified root artifact."""
     from .dependencies import declared_dependency_names, describe_artifact, resolve_dependencies
 
-    result = resolve_dependencies(lib_with_version, include_transitive=False)
+    result = resolve_dependencies(lib_with_version, include_transitive=False, allow_unsafe_build=allow_unsafe_build)
     dependencies = declared_dependency_names(result)
     print(f"Requested: {result.requested_name}=={result.requested_version}")
     print(f"Resolved: {describe_artifact(result.root)}")

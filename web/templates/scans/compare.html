@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Historical comparison — VulnThree{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-7xl space-y-6">
+    <header>
+        <a href="{{ url_for('scans.scan_detail', scan_id=scan.id) }}" class="text-sm text-blue-300 hover:text-blue-200">← Back to scan #{{ scan.id }}</a>
+        <h1 class="mt-3 text-3xl font-bold text-white">Historical comparison</h1>
+        <p class="mt-2 text-sm text-gray-400">The closest earlier scan in this project with the same package names and sources is selected. Package versions may differ.</p>
+    </header>
+    {% if error %}
+    <div role="alert" class="rounded-xl border border-yellow-700 bg-yellow-900/30 p-5 text-yellow-200">{{ error }}</div>
+    {% else %}
+    <section class="space-y-4 rounded-xl border border-gray-700 bg-gray-800 p-5">
+        <h2 class="text-lg font-semibold">Scan #{{ previous.id }} → #{{ scan.id }}</h2>
+        <p class="text-sm text-gray-300"><a class="text-blue-300" href="{{ url_for('scans.scan_detail', scan_id=previous.id) }}">Previous scan</a> · {{ previous.created_at.strftime('%Y-%m-%d %H:%M') }} UTC → {{ scan.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
+        <p class="text-sm text-gray-400">Matching package names and sources does not verify branch, environment, dependency scope, or advisory aliases. Findings are compared separately by package, source and advisory ID.</p>
+        {% if not comparison.complete %}
+        <p role="status" class="rounded-lg border border-yellow-700 bg-yellow-900/30 p-3 text-sm text-yellow-200">Coverage or finding identity is incomplete. Findings observed in only one scan are indeterminate.</p>
+        {% else %}
+        <p class="text-sm text-gray-400">“Not observed” does not prove a vulnerability was fixed; sources and data may change.</p>
+        {% endif %}
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {% for label, key in [('Newly observed', 'new'), ('Observed in both', 'both'), ('Not observed now', 'not_observed'), ('Indeterminate', 'indeterminate')] %}
+            <div class="rounded-lg bg-gray-900/50 p-4"><p class="text-sm text-gray-400">{{ label }}</p><p class="mt-1 text-2xl font-semibold">{{ comparison.counts[key] }}</p></div>
+            {% endfor %}
+        </div>
+    </section>
+    <section class="overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
+        <h2 class="border-b border-gray-700 p-5 text-lg font-semibold">Findings</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="text-gray-400"><tr><th class="p-3">Package</th><th class="p-3">Versions</th><th class="p-3">Source / advisory</th><th class="p-3">Status</th></tr></thead>
+                <tbody class="divide-y divide-gray-700">
+                {% for row in rows %}
+                <tr><td class="p-3">{{ row.package }}</td><td class="p-3">{{ row.previous_version }} → {{ row.current_version }}</td>
+                    <td class="p-3">{{ row.source }} · {{ row.vuln_id }}</td>
+                    <td class="p-3">{{ {'new': 'Newly observed', 'both': 'Observed in both', 'not_observed': 'Not observed now', 'indeterminate': 'Indeterminate'}[row.state] }}</td></tr>
+                {% else %}<tr><td colspan="4" class="p-5 text-gray-400">No identifiable findings were recorded.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if pages > 1 %}
+        <nav aria-label="Comparison pagination" class="flex items-center justify-between border-t border-gray-700 p-5 text-sm">
+            <span class="text-gray-400">Page {{ page }} of {{ pages }}</span><span class="flex gap-3">
+            {% if page > 1 %}<a class="text-blue-300" href="{{ url_for('scans.scan_compare', scan_id=scan.id, page=page-1) }}">Previous</a>{% endif %}
+            {% if page < pages %}<a class="text-blue-300" href="{{ url_for('scans.scan_compare', scan_id=scan.id, page=page+1) }}">Next</a>{% endif %}
+            </span>
+        </nav>
+        {% endif %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

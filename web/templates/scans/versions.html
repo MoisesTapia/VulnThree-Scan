@@ -1,54 +1,131 @@
 {% extends "base.html" %}
 {% block title %}Compare versions — VulnThree{% endblock %}
 {% block content %}
-<div class="max-w-5xl mx-auto space-y-6">
-    <h1 class="text-2xl font-bold text-white">Compare package versions</h1>
-    <p class="text-gray-300">Findings come from OSV and may be cached for up to 24 hours. Searching for candidates also sends the package name to PyPI. Counts are OSV IDs, not deduplicated CVEs.</p>
-    <p class="text-yellow-300">A lower count does not guarantee safety, compatibility, or coverage of transitive dependencies.</p>
-    <form method="post" class="bg-gray-800 rounded-lg p-5 space-y-4">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="grid md:grid-cols-3 gap-4">
-            <label class="text-gray-300">Package
-                <input name="package" required value="{{ values.package }}" class="block w-full mt-1 p-2 rounded bg-gray-900 text-white">
-            </label>
-            <label class="text-gray-300">Current version
-                <input name="current_version" required value="{{ values.current_version }}" class="block w-full mt-1 p-2 rounded bg-gray-900 text-white">
-            </label>
-            <label class="text-gray-300">Target version (for manual comparison)
-                <input name="target_version" value="{{ values.target_version }}" class="block w-full mt-1 p-2 rounded bg-gray-900 text-white">
-            </label>
-        </div>
-        <button name="action" value="compare" class="bg-blue-600 hover:bg-blue-700 rounded px-4 py-2 text-white">Compare target</button>
-        <button name="action" value="recommend" class="bg-gray-600 hover:bg-gray-700 rounded px-4 py-2 text-white">Analyze up to 5 recent PyPI versions</button>
-    </form>
-    {% if error %}<div class="bg-red-900/50 text-red-200 rounded p-4">{{ error }}</div>{% endif %}
-    {% if comparison %}
-    <div class="bg-gray-800 rounded-lg p-5 space-y-4">
-        <p class="text-gray-300">{{ comparison.package }} — source: {{ comparison.source }} — checked {{ comparison.checked_at }}</p>
-        {% if not comparison.complete %}
-        <p class="text-yellow-300">Coverage is incomplete. Missing findings cannot be considered resolved and no candidate is recommended.</p>
-        {% elif action == 'recommend' %}
-        <p class="text-blue-300">Lowest count among the sampled versions: {{ comparison.recommended }}. Compatibility was not checked.</p>
-        {% endif %}
-        {% for result in [comparison.current] + comparison.candidates %}
-        <section class="border-t border-gray-600 pt-3">
-            <h2 class="text-lg text-white">{{ result.version }}{% if loop.first %} (current){% endif %}: {{ result.count }} finding(s), {{ result.status }}</h2>
-            {% if result.error %}<p class="text-yellow-300">{{ result.error }}</p>{% endif %}
-            {% if not loop.first %}
-            <p class="text-gray-300">Shared: {{ result.shared|length }}
-                {% if result.new is not none %} · New: {{ result.new|length }} · Not reported in target: {{ result.absent|length }}{% else %} · Differences are indeterminate{% endif %}
-            </p>
-            {% if result.new %}<p class="text-red-300">New IDs: {{ result.new|join(', ') }}</p>{% endif %}
-            {% if result.absent %}<p class="text-blue-300">Not reported in target: {{ result.absent|join(', ') }}</p>{% endif %}
-            {% endif %}
-            <ul class="text-sm text-gray-300">
-                {% for id, finding in result.findings.items() %}
-                <li>{{ id }}{% if finding.summary %} — {{ finding.summary }}{% endif %}</li>
-                {% endfor %}
-            </ul>
-        </section>
-        {% endfor %}
+<div class="mx-auto max-w-6xl space-y-8">
+    <header class="space-y-3">
+        <a href="{{ url_for('scans.scan_history') }}" class="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-blue-200"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to scans</a>
+        <p class="text-xs font-semibold uppercase tracking-widest text-blue-300">Your workspace / Analysis</p>
+        <h1 class="text-3xl font-bold tracking-tight text-white">Compare package versions</h1>
+        <p class="max-w-3xl text-sm text-gray-400">Compare OSV findings for one Python package, or examine up to five recent PyPI versions.</p>
+    </header>
+
+    <div class="rounded-xl border border-yellow-800 bg-yellow-900/20 p-4 text-sm text-yellow-200">
+        <p class="font-semibold"><i class="fas fa-triangle-exclamation mr-2" aria-hidden="true"></i>Counts are not a safety guarantee</p>
+        <p class="mt-1 text-yellow-100/80">A lower count does not guarantee safety, compatibility, or coverage of transitive dependencies.</p>
     </div>
+
+    <section aria-labelledby="comparison-form-heading" class="overflow-hidden rounded-2xl border border-gray-700 bg-gray-800">
+        <div class="border-b border-gray-700 bg-gradient-to-r from-blue-950/60 to-gray-800 p-5 sm:p-6">
+            <h2 id="comparison-form-heading" class="text-xl font-semibold text-white">Set up comparison</h2>
+            <p class="mt-1 text-sm text-gray-400">Use exact versions. A target version is only required for manual comparison.</p>
+        </div>
+        <form id="compare-form" method="post" class="space-y-5 p-5 sm:p-6">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if error %}<div id="comparison-error" role="alert" tabindex="-1" class="rounded-lg border border-red-700 bg-red-900/30 p-4 text-sm text-red-200">{{ error }}</div>{% endif %}
+            <div class="grid gap-4 md:grid-cols-3">
+                <div>
+                    <label for="compare-package" class="block text-sm font-medium text-gray-300">Package</label>
+                    <input id="compare-package" name="package" required value="{{ values.package }}" placeholder="e.g. django" {% if error %}aria-describedby="comparison-error"{% endif %}
+                           class="mt-1.5 block w-full rounded-lg border border-gray-600 bg-gray-900/70 px-3 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="current-version" class="block text-sm font-medium text-gray-300">Current version</label>
+                    <input id="current-version" name="current_version" required value="{{ values.current_version }}" placeholder="e.g. 3.2.0" {% if error %}aria-describedby="comparison-error"{% endif %}
+                           class="mt-1.5 block w-full rounded-lg border border-gray-600 bg-gray-900/70 px-3 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="target-version" class="block text-sm font-medium text-gray-300">Target version <span class="font-normal text-gray-400">(manual)</span></label>
+                    <input id="target-version" name="target_version" value="{{ values.target_version }}" placeholder="e.g. 4.2.0" {% if error %}aria-describedby="comparison-error"{% endif %}
+                           class="mt-1.5 block w-full rounded-lg border border-gray-600 bg-gray-900/70 px-3 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="submit" name="action" value="compare" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-wait disabled:opacity-60">Compare target</button>
+                <button type="submit" name="action" value="recommend" class="rounded-lg border border-gray-600 px-4 py-2.5 text-sm font-semibold text-gray-200 hover:bg-gray-700 disabled:cursor-wait disabled:opacity-60">Analyze up to 5 recent versions</button>
+                <span id="comparison-progress" hidden role="status" class="text-sm text-blue-200">Checking versions and coverage…</span>
+            </div>
+            <p class="text-xs leading-relaxed text-gray-400">Findings come from OSV and may be cached for up to 24 hours. Candidate discovery also sends the package name to PyPI. Counts are OSV IDs, not deduplicated CVEs.</p>
+        </form>
+    </section>
+
+    {% if comparison %}
+    <section aria-labelledby="comparison-results" class="space-y-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-widest text-blue-300">Comparison results</p>
+                <h2 id="comparison-results" class="mt-2 break-words text-xl font-semibold text-white">{{ comparison.package }}</h2>
+                <p class="mt-1 text-sm text-gray-400">Source: {{ comparison.source }} · Checked {{ comparison.checked_at }}</p>
+            </div>
+            <span class="rounded-full px-3 py-1 text-xs font-semibold {% if comparison.complete %}bg-green-900/50 text-green-300{% else %}bg-yellow-900/50 text-yellow-200{% endif %}">{{ 'Coverage complete' if comparison.complete else 'Coverage incomplete' }}</span>
+        </div>
+        {% if not comparison.complete %}
+        <div role="status" class="rounded-lg border border-yellow-800 bg-yellow-900/20 p-4 text-sm text-yellow-200">Coverage is incomplete. Missing findings cannot be considered resolved and no candidate is recommended.</div>
+        {% elif action == 'recommend' %}
+        <div class="rounded-lg border border-blue-800 bg-blue-900/20 p-4 text-sm text-blue-200">Lowest count among the sampled versions: <strong>{{ comparison.recommended }}</strong>. Compatibility was not checked; only up to five recent versions were examined.</div>
+        {% endif %}
+        <div class="grid gap-4 lg:grid-cols-2">
+            {% for result in [comparison.current] + comparison.candidates %}
+            <section class="min-w-0 rounded-2xl border border-gray-700 bg-gray-800 p-5">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">{{ 'Current version' if loop.first else 'Candidate version' }}</p>
+                        <h3 class="mt-1 break-all text-xl font-semibold text-white">{{ result.version }}</h3>
+                    </div>
+                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {% if result.status == 'success' %}bg-green-900/50 text-green-300{% else %}bg-yellow-900/50 text-yellow-200{% endif %}">{{ result.status }}</span>
+                </div>
+                <p class="mt-4 text-sm text-gray-300"><span class="text-2xl font-semibold text-white">{% if result.status == 'failed' and not result.count %}—{% else %}{{ result.count }}{% endif %}</span> OSV finding(s)</p>
+                {% if result.error %}<p class="mt-2 break-words text-sm text-yellow-200">{{ result.error }}</p>{% endif %}
+                {% if not loop.first %}
+                <div class="mt-4 rounded-lg bg-gray-900/50 p-3 text-sm text-gray-300">
+                    <p>Shared: <strong>{{ result.shared|length }}</strong>
+                        {% if result.new is not none %} · New: <strong>{{ result.new|length }}</strong> · Not reported in target: <strong>{{ result.absent|length }}</strong>{% else %} · Differences are indeterminate{% endif %}
+                    </p>
+                    {% if result.new %}<details class="mt-2"><summary class="cursor-pointer text-red-300">New IDs</summary><p class="mt-1 break-words text-gray-300">{{ result.new|join(', ') }}</p></details>{% endif %}
+                    {% if result.absent %}<details class="mt-2"><summary class="cursor-pointer text-blue-300">Not reported in target</summary><p class="mt-1 break-words text-gray-300">{{ result.absent|join(', ') }}</p></details>{% endif %}
+                </div>
+                {% endif %}
+                {% if result.findings %}
+                <details class="mt-4 border-t border-gray-700 pt-3">
+                    <summary class="cursor-pointer text-sm font-medium text-blue-300">View {{ result.findings|length }} finding(s)</summary>
+                    <ul class="mt-3 space-y-2 text-sm text-gray-300">
+                        {% for id, finding in result.findings.items() %}
+                        <li class="break-words"><span class="font-mono text-blue-200">{{ id }}</span>{% if finding.summary %} — {{ finding.summary }}{% endif %}</li>
+                        {% endfor %}
+                    </ul>
+                </details>
+                {% elif result.status == 'success' %}
+                <p class="mt-4 text-sm text-gray-400">No OSV findings reported for this version.</p>
+                {% endif %}
+            </section>
+            {% endfor %}
+        </div>
+    </section>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const compareForm = document.getElementById("compare-form");
+    const compareButtons = compareForm.querySelectorAll("button[type=submit]");
+    const compareProgress = document.getElementById("comparison-progress");
+    window.addEventListener("pageshow", function () {
+        compareForm.dataset.submitting = "";
+        compareProgress.hidden = true;
+        compareButtons.forEach(function (button) { button.disabled = false; });
+        const error = document.getElementById("comparison-error");
+        if (error) error.focus();
+    });
+    compareForm.addEventListener("submit", function (event) {
+        if (compareForm.dataset.submitting === "true") {
+            event.preventDefault();
+            return;
+        }
+        compareForm.dataset.submitting = "true";
+        compareProgress.hidden = false;
+        setTimeout(function () {
+            compareButtons.forEach(function (button) { button.disabled = true; });
+        }, 0);
+    });
+</script>
 {% endblock %}

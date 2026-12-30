@@ -1,6 +1,6 @@
 <!-- HTMX partial: scan result after submission -->
 {% if error %}
-<div class="bg-red-900/50 border border-red-700 text-red-200 rounded-lg px-4 py-3 mt-2 whitespace-pre-line">
+<div role="alert" class="bg-red-900/50 border border-red-700 text-red-200 rounded-lg px-4 py-3 mt-2 whitespace-pre-line">
     <i class="fas fa-exclamation-circle mr-2"></i> {{ error }}
 </div>
 {% elif scan.job and scan.effective_status in ('pending', 'running') %}
@@ -8,7 +8,7 @@
      hx-get="{{ url_for('scans.scan_status', scan_id=scan.id) }}" hx-trigger="every 3s" hx-swap="outerHTML">
     Scan #{{ scan.id }}: {{ scan.effective_status }}{% if scan.job.cancel_requested %} — cancellation requested{% endif %}.
     <a href="{{ url_for('scans.scan_detail', scan_id=scan.id) }}" class="underline ml-2">View Details</a>
-    {% if current_user.role in ('analyst', 'admin') and not scan.job.cancel_requested %}
+    {% if can_cancel and not scan.job.cancel_requested %}
     <button type="button" class="underline ml-3" hx-post="{{ url_for('scans.cancel_scan', scan_id=scan.id) }}" hx-swap="outerHTML" hx-target="closest div">Cancel</button>
     {% endif %}
 </div>

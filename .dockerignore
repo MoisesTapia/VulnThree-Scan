@@ -65,6 +65,10 @@ coverage.xml
 # Reports
 /reports/
 
+# Internal working documents
+/DEUDA_TECNICA.md
+/SECURITY-REVIEW.md
+
 # VS Code
 .vscode/
 
@@ -74,6 +78,7 @@ coverage.xml
 
 # Virtual env
 .venv/
+node_modules/
 
 # Tests and docs (not needed in image)
 test/

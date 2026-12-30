@@ -13,7 +13,7 @@ def test_dependency_tree_declared():
     """Test dependency tree for declared dependencies"""
     # Run the CLI with dependency tree option
     result = subprocess.run([
-        sys.executable, "vulnthree.py", "-dt", "flask==2.0.0"
+        sys.executable, "vulnthree.py", "-dt", "flask==2.0.0", "--allow-unsafe-build"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully
@@ -27,7 +27,7 @@ def test_dependency_tree_resolved():
     """Test dependency tree for resolved dependencies"""
     # Run the CLI with resolved tree option
     result = subprocess.run([
-        sys.executable, "vulnthree.py", "-rt", "flask==2.0.0"
+        sys.executable, "vulnthree.py", "-rt", "flask==2.0.0", "--allow-unsafe-build"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully
@@ -41,7 +41,7 @@ def test_dependency_tree_with_scan():
     """Test dependency tree with scan option"""
     # Run the CLI with resolved tree and scan options
     result = subprocess.run([
-        sys.executable, "vulnthree.py", "-rt", "flask==2.0.0", "--scan"
+        sys.executable, "vulnthree.py", "-rt", "flask==2.0.0", "--scan", "--allow-unsafe-build"
     ], capture_output=True, text=True, cwd=os.path.join(os.path.dirname(__file__), '..', '..'))
     
     # Check that the command executed successfully
