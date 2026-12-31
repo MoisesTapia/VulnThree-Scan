@@ -1,6 +1,32 @@
 # Changelog
 
-## 1.0.0 — Unreleased
+## 1.1.0 — 2026-12-31
+
+### Features
+
+- Scan PHP Composer lockfiles in the CLI, web portal, and API using OSV
+  Packagist, alongside existing Python support. Preserve production and
+  development scopes and support mixed Python and Composer SBOMs.
+- Show dependency trees with supplied versions and relationships from Composer
+  lockfiles and supported CycloneDX and SPDX inventories.
+- Add project descriptions and criticality, severity and CVSS filters, and
+  vulnerability context in scan details.
+- Show when a finding was previously observed in comparable project scans.
+  Track individual findings and schedule source-specific checks per project.
+- Expand the Composer API documentation and improve the upload interface.
+
+### Fixes
+
+- Extract identifiable Snyk public-page findings across vulnerability rows,
+  deduplicate them, and preserve severity labels without treating unverified
+  public HTML coverage as complete.
+- Correct report severity handling for unknown values and preserve zero CVSS
+  scores in generated reports.
+- Require an explicitly configured PostgreSQL password in Docker Compose.
+- Restore a visible AI analysis control with an unavailable state when
+  external analysis is disabled.
+
+## 1.0.0 — 2026-12-30
 
 ### Scope
 
@@ -28,11 +54,10 @@
 - AI providers require explicit selection in Settings and external analysis
   must be enabled separately.
 
-### Release blockers and limitations
+### Limitations at release
 
-- This is a local release candidate, not a published release. CI workflows,
-  release provenance, real TLS/proxy configuration and full Docker security
-  review must be verified before publication.
+- At release, real TLS/proxy configuration and a full Docker security review
+  had not been verified.
 - Historical scan comparison matches package names and sources, not branch,
   environment or advisory aliases; absence does not prove a fix.
 - SBOM schemas, signatures and completeness are not fully verified, and
