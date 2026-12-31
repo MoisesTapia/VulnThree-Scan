@@ -16,4 +16,9 @@
     </button>
 </div>
 <div id="ai-full-report"></div>
+{% else %}
+<div class="rounded-lg border border-gray-700 bg-gray-800 p-4 text-sm text-gray-300" role="status">
+    <span class="font-semibold text-white">AI analysis unavailable.</span>
+    An administrator must enable external AI and configure a provider. No data is sent until analysis is requested.
+</div>
 {% endif %}

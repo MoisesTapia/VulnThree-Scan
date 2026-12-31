@@ -236,14 +236,14 @@ def test_json_output_failure_is_not_reported_as_success(tmp_path):
 
 
 def test_push_timeout_reports_unknown_delivery(monkeypatch, capsys):
-    import urllib.request
+    import requests
     from cli import main
 
     def timeout(*args, **kwargs):
         assert kwargs["timeout"] == 20
-        raise TimeoutError()
+        raise requests.Timeout()
 
-    monkeypatch.setattr(urllib.request, "urlopen", timeout)
+    monkeypatch.setattr(requests, "post", timeout)
     args = SimpleNamespace(push="https://example.invalid", api_token="test-token")
     with pytest.raises(SystemExit) as exc:
         main._push_to_portal(args, {"demo": {"version": "1.0", "vulnerabilities": []}})
@@ -335,6 +335,62 @@ def test_snyk_legacy_cached_empty_result_is_not_complete(monkeypatch):
     monkeypatch.setattr(scanner.snyk_cache, "get", lambda _: {"vulnerabilities": []})
     result = scanner.snyk_public_vuln_check("django", "3.0")
     assert result_coverage({"django": result})[0]["status"] == "partial"
+
+
+def test_snyk_public_extracts_each_vulnerability_row_and_deduplicates(monkeypatch):
+    from core import scanner
+
+    html = """
+    <a href="/vuln/pip">pip</a>
+    <table class="vue--table"><tr><td><a href="/unrelated">Other</a></td><td>x</td><td>y</td></tr></table>
+    <div class="vulns-table__wrapper"><table><tbody>
+      <tr><td class="table__data-cell--first-column table__data-cell--first-row">
+        <abbr class="severity__text" title="high issue">H</abbr>
+        <a href="/vuln/SNYK-PYTHON-EXAMPLE-101">First issue</a>
+        <div class="vulns-table__description">First description</div>
+      </td><td>affected</td></tr>
+      <tr><td class="table__data-cell--first-column">
+        <abbr class="severity__text" title="medium issue">M</abbr>
+        <a href="/vuln/SNYK-PYTHON-EXAMPLE-102">Second issue</a>
+        <div class="vulns-table__description">Second description</div>
+      </td><td>affected</td></tr>
+      <tr><td><a href="/vuln/SNYK-PYTHON-EXAMPLE-101">Duplicate</a></td></tr>
+      <tr><td><a href="https://attacker.invalid/vuln/SNYK-PYTHON-EXAMPLE-103">Invalid host</a></td></tr>
+    </tbody></table></div>
+    """
+    monkeypatch.setattr(scanner, "provider_request", lambda *args, **kwargs: SimpleNamespace(
+        status_code=200, text=html,
+    ))
+    result = scanner.snyk_public_vuln_check("example", "1.0", use_cache=False)
+    findings = result["vulnerabilities"]
+    assert [finding["id"] for finding in findings] == [
+        "SNYK-PYTHON-EXAMPLE-101", "SNYK-PYTHON-EXAMPLE-102",
+    ]
+    assert findings[0]["severity"]["score"] == "high"
+    assert findings[1]["severity"]["score"] == "medium"
+    assert findings[1]["description"] == "Second description"
+    assert findings[1]["references"] == [{"url": "https://security.snyk.io/vuln/SNYK-PYTHON-EXAMPLE-102"}]
+    assert result_coverage({"example": result})[0]["status"] == "partial"
+
+
+def test_snyk_public_does_not_use_pre_fix_cached_findings(monkeypatch):
+    from core import scanner
+
+    old_key = "example:1.0:public"
+    old = {"vulnerabilities": [{"id": "N/A"}]}
+    keys = []
+
+    def get(key):
+        keys.append(key)
+        return old if key == old_key else None
+
+    monkeypatch.setattr(scanner.snyk_cache, "get", get)
+    monkeypatch.setattr(scanner, "provider_request", lambda *args, **kwargs: SimpleNamespace(
+        status_code=200, text="<html></html>",
+    ))
+    result = scanner.snyk_public_vuln_check("example", "1.0")
+    assert keys and old_key not in keys
+    assert result["vulnerabilities"] == []
 
 
 @pytest.mark.parametrize(("payload", "status"), [

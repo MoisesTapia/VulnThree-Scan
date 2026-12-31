@@ -113,6 +113,48 @@ def execute_requirements_scan(scan: Scan, requirements_content: str) -> Scan:
     return scan
 
 
+def execute_composer_scan(scan: Scan, snapshot: str) -> Scan:
+    """Scan a sanitized Composer lock snapshot."""
+    from core.composer import parse_composer_lock
+    from core.scanner import scan_composer_packages
+
+    return _execute_inventory_scan(
+        scan, lambda: scan_composer_packages(parse_composer_lock(snapshot.encode("utf-8")))
+    )
+
+
+def execute_sbom_scan(scan: Scan, snapshot: str) -> Scan:
+    from web.scans.sbom import scan_sbom_inventory
+
+    return _execute_inventory_scan(scan, lambda: scan_sbom_inventory(snapshot))
+
+
+def _execute_inventory_scan(scan, compute):
+    scan.status = "running"
+    scan.started_at = datetime.utcnow()
+    db.session.commit()
+    try:
+        results = compute()
+        _store_scan_results(scan, results)
+        scan.coverage, scan.status = _coverage_for_scan(scan, results)
+        scan.completed_at = datetime.utcnow()
+        scan.total_packages = len(results)
+        _update_severity_counts(scan)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        scan.status = "failed"
+        scan.coverage = [{
+            "package_name": None, "package_version": None,
+            "source": "execution", "status": "failed", "error": "Scan execution failed.",
+            "recorded_at": datetime.utcnow().isoformat() + "Z",
+        }]
+        scan.completed_at = datetime.utcnow()
+        db.session.commit()
+        raise
+    return scan
+
+
 def _store_scan_results(scan: Scan, results: Dict[str, Dict[str, Any]]) -> None:
     """Parse multi-source scan results and store individual findings."""
     for lib_name, lib_data in flatten_results(results).items():

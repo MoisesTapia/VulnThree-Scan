@@ -15,6 +15,7 @@
                 </details>
             </div>
             <div class="flex flex-wrap gap-2">
+                <a href="{{ url_for('projects.tracking', project_id=project.id) }}" class="rounded-lg border border-gray-600 px-4 py-2.5 text-sm font-medium text-gray-200 hover:bg-gray-700">Tracked findings</a>
                 <a href="#project-sboms" class="rounded-lg border border-gray-600 px-4 py-2.5 text-sm font-medium text-gray-200 hover:bg-gray-700">SBOM inventories</a>
                 {% if membership.role in ('owner', 'analyst') and current_user.role in ('workspace_owner', 'admin', 'analyst') %}
                 <a href="{{ url_for('scans.scan_history', project_id=project.id) }}#new-scan" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500">New scan</a>
@@ -34,6 +35,27 @@
     </header>
     <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
     <div class="order-1 min-w-0 lg:order-2">
+    <section id="project-context" class="mb-6 scroll-mt-32 rounded-xl border border-gray-700 bg-gray-800 p-5">
+        <h2 class="text-lg font-semibold text-white">Project context</h2>
+        <p class="mt-2 text-sm text-gray-300"><span class="font-semibold">Criticality:</span> {{ project.criticality|capitalize if project.criticality else 'Not set' }}</p>
+        <p class="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">{{ project.description or 'No description provided.' }}</p>
+        {% if membership.role == 'owner' and current_user.role in ('workspace_owner', 'admin') %}
+        <details class="mt-4">
+            <summary class="cursor-pointer text-sm font-medium text-blue-300">Edit project context</summary>
+            <form method="POST" action="{{ url_for('projects.update_context', project_id=project.id) }}" class="mt-3 space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="project-description" class="block text-sm font-medium text-gray-300">Description</label>
+                <textarea id="project-description" name="description" rows="4" maxlength="2000" class="w-full rounded-md bg-gray-900 px-3 py-2 text-white">{{ project.description or '' }}</textarea>
+                <label for="project-criticality" class="block text-sm font-medium text-gray-300">Criticality</label>
+                <select id="project-criticality" name="criticality" class="w-full rounded-md bg-gray-900 px-3 py-2 text-white">
+                    <option value="">Not set</option>
+                    {% for level in ('critical', 'high', 'medium', 'low') %}<option value="{{ level }}" {% if project.criticality == level %}selected{% endif %}>{{ level|capitalize }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Save context</button>
+            </form>
+        </details>
+        {% endif %}
+    </section>
     <section id="project-scans" class="scroll-mt-32 overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 px-5 py-4">
             <div><h2 class="text-lg font-semibold text-white">Project scans</h2>
@@ -76,7 +98,7 @@
     <section id="project-sboms" class="mt-6 scroll-mt-32 overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
         <div class="border-b border-gray-700 px-5 py-4">
             <h2 class="text-lg font-semibold">SBOM inventories</h2>
-            <p class="mt-1 text-sm text-gray-400">Analyze identified PyPI packages; unsupported components are reported as partial coverage.</p>
+            <p class="mt-1 text-sm text-gray-400">Analyze identified PyPI and Composer packages; unsupported components are reported as partial coverage.</p>
         </div>
         {% if membership.role in ('owner', 'analyst') and current_user.role in ('workspace_owner', 'admin', 'analyst') %}
         <form method="POST" action="{{ url_for('projects.upload_sbom', project_id=project.id) }}" enctype="multipart/form-data" class="space-y-3 border-b border-gray-700 p-5">
@@ -124,7 +146,7 @@
         <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-400">Project management</h2>
         <a href="#api-keys" class="text-xs font-medium text-blue-300 hover:text-blue-200">My API keys</a>
     </div>
-    {% if membership.role == 'owner' %}
+    {% if membership.role == 'owner' and current_user.role in ('workspace_owner', 'admin') %}
     {% if project.owner_id == current_user.id %}
     <details class="rounded-xl border border-red-800 bg-gray-800 p-5 space-y-3">
         <summary class="cursor-pointer text-lg font-semibold">Ownership and deletion</summary>
@@ -143,7 +165,7 @@
     {% endif %}
     <details class="rounded-xl border border-gray-700 bg-gray-800 p-5 space-y-3">
         <summary class="cursor-pointer text-lg font-semibold">Add an existing user</summary>
-        <p class="text-sm text-gray-400">Enter their username. They keep their current password.</p>
+        <p class="text-sm text-gray-400">Enter their username. They keep their current password and global role; analyst access requires a suitable global role.</p>
         <form id="add-existing-member" method="POST" action="{{ url_for('projects.add_member', project_id=project.id) }}" class="space-y-3">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="existing-username" class="block text-sm font-medium text-gray-300">Username</label>
@@ -178,7 +200,7 @@
         {% for item in project.memberships %}
         <div class="flex items-center justify-between gap-4 rounded-lg bg-gray-900/40 px-3 py-2">
             <span class="min-w-0 break-all text-sm">{{ item.user.username }} <span class="text-gray-400">· {{ item.role }}</span></span>
-            {% if membership.role == 'owner' and item.role != 'owner' %}
+            {% if membership.role == 'owner' and current_user.role in ('workspace_owner', 'admin') and item.role != 'owner' %}
             <form method="POST" action="{{ url_for('projects.remove_member', project_id=project.id, user_id=item.user_id) }}" onsubmit="return confirm('Remove this member and revoke their project API keys?')">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="text-sm text-red-300 hover:text-red-200" aria-label="Remove {{ item.user.username }}">Remove</button>

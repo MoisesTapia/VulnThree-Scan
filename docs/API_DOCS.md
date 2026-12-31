@@ -63,6 +63,44 @@ requieren CSRF, incluso cuando usan JSON.
 
 ## Endpoints
 
+Los escaneos creados por el seguimiento programado también aparecen en las
+consultas existentes, con `scan_type` y `source` iguales a `monitoring`.
+Su administración es mediante el portal web, no mediante endpoints API nuevos.
+Consulta `coverage`: una ausencia parcial o fallida no confirma reparación.
+
+### POST /scans/composer
+
+Con un token de escritura del proyecto y membresía `owner` o `analyst`, sube
+`composer.lock` como campo multipart `file` (máximo 2 MiB y 500 paquetes).
+Se requieren las secciones `packages` y `packages-dev`; `composer.json` no
+está admitido. Se conservan nombre, versión y ámbito de cada paquete y los
+nombres de requisitos entre paquetes para mostrar el árbol; no se conservan
+restricciones, URLs ni metadatos del repositorio. Un
+requisito no resuelto o virtual no se interpreta como una dependencia instalada.
+
+```bash
+curl -H "Authorization: Bearer $VULNTHREE_API_TOKEN" \
+  -F "file=@composer.lock" https://portal.example/api/v1/scans/composer
+```
+
+La respuesta síncrona `201` contiene `scan_type: "composer"`, `results` y
+`coverage`. Cada entrada de cobertura identifica `ecosystem: "composer"`,
+`scope: "production"` o `"development"`, `source: "osv"` y un `status`.
+Consulta siempre el estado: `201` no garantiza cobertura completa. Las
+versiones de rama se marcan `skipped`. Solo se consulta OSV Packagist, lo que
+no verifica la cobertura de repositorios privados o alternativos. Los
+hallazgos de `results` se relacionan con el ámbito mediante nombre y versión
+de su entrada en `coverage`.
+
+Para ejecución en cola, agrega `-F "async=true"` al comando. La respuesta
+`202` incluye el escaneo y el encabezado `Location`; consúltalo con
+`GET /scans/{id}` y un token de lectura. La cola requiere PostgreSQL y un
+worker activo; sin worker el trabajo permanece pendiente.
+
+Errores: `400` entrada o valor `async` inválido; `401` token inválido o
+ausente; `403` permisos insuficientes; `500` fallo de ejecución; `503` cola
+llena o no disponible.
+
 ### GET /health
 
 Health check del servicio. No requiere autenticación.
@@ -198,6 +236,12 @@ Subir resultados de escaneo pre-computados (desde CLI o herramientas externas).
 La cobertura es declarada por el cliente, no verificada por el servidor. Sin
 `coverage`, el resultado se conserva como `partial`. Con cobertura, debe
 incluir todas las entradas y fuentes correspondientes a los hallazgos.
+Para Composer, indica `"ecosystem": "composer"` y envía en `packages_input`
+un JSON de lock con `packages` y `packages-dev`. La cobertura es obligatoria
+para todos los paquetes, con `ecosystem: "composer"`, `source: "osv"` y el
+`scope` correspondiente; las versiones de rama deben tener estado `skipped`.
+El servidor conserva un snapshot limitado a nombre y versión. El CLI prepara
+este contrato automáticamente con `--composer-lock composer.lock --push`.
 
 **Request body:**
 ```json

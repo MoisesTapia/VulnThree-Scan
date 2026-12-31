@@ -2,6 +2,7 @@
 
 Endpoints:
   POST /api/v1/scans         — create scan from packages/requirements
+  POST /api/v1/scans/composer — upload and scan a Composer lockfile
   POST /api/v1/scans/push    — accept pre-computed results from CLI
   GET  /api/v1/scans         — list scans (paginated)
   GET  /api/v1/scans/:id     — get scan status and results
@@ -32,6 +33,7 @@ from packaging.utils import canonicalize_name
 from web.scans.tasks import (
     execute_single_scan,
     execute_requirements_scan,
+    execute_composer_scan,
     _normalize_severity,
     _extract_cvss_score,
     _update_severity_counts,
@@ -242,6 +244,49 @@ def create_scan():
 # ---------------------------------------------------------------------------
 
 
+@api_bp.route("/scans/composer", methods=["POST"])
+@api_token_required("write")
+@limiter.limit(_api_rate_limit, key_func=_rate_limit_key)
+def api_scan_composer():
+    """Scan a Composer lockfile uploaded without retaining its metadata."""
+    from core.composer import MAX_COMPOSER_BYTES, composer_dependencies, composer_lock_snapshot, parse_composer_lock
+
+    async_value = request.form.get("async", "false").lower()
+    if async_value not in ("true", "false"):
+        return jsonify({"error": "'async' must be true or false."}), 400
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify({"error": "A composer.lock file is required."}), 400
+    try:
+        raw = uploaded.stream.read(MAX_COMPOSER_BYTES + 1)
+        packages = parse_composer_lock(raw)
+        dependencies = composer_dependencies(raw)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    snapshot = composer_lock_snapshot(packages, dependencies)
+    scan = Scan(user_id=g.api_user.id, project_id=g.api_project_id, scan_type="composer",
+                packages_input=snapshot, source="api", status="pending")
+    if async_value == "true":
+        try:
+            enqueue_scan(scan)
+        except QueueUnavailable as exc:
+            db.session.rollback()
+            return jsonify({"error": str(exc)}), 503
+        audit_log("api_scan_started", f"scan_id={scan.id}")
+        response = jsonify(_serialize_scan_full(scan))
+        response.headers["Location"] = url_for("api.get_scan", scan_id=scan.id)
+        return response, 202
+    db.session.add(scan)
+    db.session.commit()
+    audit_log("api_scan_started", f"scan_id={scan.id}")
+    try:
+        execute_composer_scan(scan, snapshot)
+    except Exception:
+        current_app.logger.exception("Scan %s failed", scan.id)
+        return jsonify({"error": "Scan execution failed.", "scan_id": scan.id}), 500
+    return jsonify(_serialize_scan_full(scan)), 201
+
+
 @api_bp.route("/scans/push", methods=["POST"])
 @api_token_required("write")
 @limiter.limit(_api_rate_limit, key_func=_rate_limit_key)
@@ -282,12 +327,29 @@ def push_scan():
     packages_input = data.get("packages_input", "")
     if not isinstance(packages_input, str):
         return jsonify({"error": "'packages_input' must be text."}), 400
+    ecosystem = data.get("ecosystem", "pypi")
+    if ecosystem not in ("pypi", "composer"):
+        return jsonify({"error": "Unsupported ecosystem."}), 400
     coverage = data.get("coverage")
+    composer_scopes = {}
+    if ecosystem == "composer":
+        from core.composer import composer_dependencies, composer_lock_snapshot, is_composer_release, parse_composer_lock
+
+        try:
+            raw = packages_input.encode("utf-8")
+            packages = parse_composer_lock(raw)
+            dependencies = composer_dependencies(raw)
+        except (ValueError, UnicodeEncodeError) as exc:
+            return jsonify({"error": str(exc)}), 400
+        packages_input = composer_lock_snapshot(packages, dependencies)
+        composer_scopes = {(p["name"], p["version"]): p["scope"] for p in packages}
+        if coverage is None:
+            return jsonify({"error": "Composer imports require coverage."}), 400
     if coverage is not None:
         if not isinstance(coverage, list) or not coverage or len(coverage) > 1500:
             return jsonify({"error": "'coverage' must be a non-empty list of at most 1500 entries."}), 400
         try:
-            expected = {
+            expected = set(composer_scopes) if ecosystem == "composer" else {
                 (canonicalize_name(name), version)
                 for name, version in parse_pinned_requirements(packages_input)
             }
@@ -306,7 +368,12 @@ def push_scan():
                     or status not in ("success", "failed", "partial", "skipped")
                     or (item.get("error") is not None and not isinstance(item["error"], str))):
                 return jsonify({"error": "Invalid coverage entry."}), 400
-            key = (canonicalize_name(name), version)
+            key = (name if ecosystem == "composer" else canonicalize_name(name), version)
+            if ecosystem == "composer" and (
+                item.get("ecosystem") != "composer" or item.get("scope") != composer_scopes.get(key)
+                or source != "osv" or (not is_composer_release(version) and status != "skipped")
+            ):
+                return jsonify({"error": "Invalid Composer coverage."}), 400
             source_key = (key, source)
             if key not in expected or source_key in source_keys:
                 return jsonify({"error": "Coverage must match the input packages without duplicate sources."}), 400
@@ -319,7 +386,8 @@ def push_scan():
                 result.get("package_name"), result.get("package_version"), result.get("source"),
             )
             if (not all(isinstance(value, str) and value for value in (name, version, source))
-                    or ((canonicalize_name(name), version), source) not in source_keys):
+                    or (((name if ecosystem == "composer" else canonicalize_name(name)), version), source)
+                    not in source_keys):
                 return jsonify({"error": "Every finding must match a coverage entry."}), 400
     ci_metadata = data.get("ci_metadata")
 

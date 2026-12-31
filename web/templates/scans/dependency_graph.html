@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Dependency tree — Scan #{{ scan.id }}{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-6xl space-y-5">
+    <a class="text-sm text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id) }}">← Scan #{{ scan.id }}</a>
+    <h1 class="text-2xl font-bold text-white">Dependency tree</h1>
+    {% if error %}
+    <p class="rounded-lg border border-yellow-700 bg-yellow-900/30 p-4 text-sm text-yellow-200" role="status">{{ error }}</p>
+    {% else %}
+    <p class="text-sm text-gray-400">{{ origin }}. Versions are taken from the supplied inventory, not resolved from the network. Relationships may be incomplete; Composer requirements do not prove which provider was selected. Results and coverage refer only to this scan.</p>
+    {% macro render_node(node) %}
+    <li class="mt-2 border-l border-gray-600 pl-4">
+        <div class="rounded-lg bg-gray-800 p-3">
+            <p class="break-all font-mono text-sm text-white">{{ node.name }}{% if node.version %}=={{ node.version }}{% else %} · version unknown{% endif %}</p>
+            <p class="mt-1 text-xs text-gray-400">{{ node.ecosystem }}{% if node.scope %} · {{ node.scope }}{% endif %}
+                · {{ node.count }} recorded finding{{ 's' if node.count != 1 else '' }}
+                · {% if node.coverage %}{{ node.coverage|join(', ') }}{% else %}coverage unavailable{% endif %}</p>
+            {% if node.findings %}
+            <ul class="mt-2 space-y-1 text-xs text-gray-300">
+                {% for finding in node.findings %}<li>{{ finding.id or 'Unknown advisory' }} · {{ finding.severity or 'unknown' }} · {{ finding.source }}</li>{% endfor %}
+            </ul>
+            {% if node.count > node.findings|length %}<p class="mt-1 text-xs text-gray-400">Showing {{ node.findings|length }} of {{ node.count }} findings; see the scan for all results.</p>{% endif %}
+            {% endif %}
+            {% if node.unresolved %}<p class="mt-1 text-xs text-yellow-200">{{ node.unresolved }} declared relationship{{ 's' if node.unresolved != 1 else '' }} could not be linked to an inventory component.</p>{% endif %}
+            {% if node.note %}<p class="mt-1 text-xs text-yellow-200">{{ node.note }}</p>{% endif %}
+        </div>
+        {% if node.children %}<ul>{% for child in node.children %}{{ render_node(child) }}{% endfor %}</ul>{% endif %}
+    </li>
+    {% endmacro %}
+    <ul>{{ render_node(tree) }}</ul>
+    {% endif %}
+</div>
+{% endblock %}

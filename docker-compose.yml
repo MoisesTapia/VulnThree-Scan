@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: vulnthree
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vulnthree}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD}
       POSTGRES_DB: vulnthree
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -35,7 +35,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
+      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
@@ -68,7 +68,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
+      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
@@ -90,7 +90,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:-vulnthree}@db:5432/vulnthree
+      DATABASE_URL: postgresql://vulnthree:${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD}@db:5432/vulnthree
       REDIS_URL: redis://redis:6379/0
       FLASK_ENV: ${FLASK_ENV:-production}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}

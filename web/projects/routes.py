@@ -21,6 +21,14 @@ from web.projects.access import PROJECT_ROLES, project_membership
 from web.security import audit_log
 
 
+def _require_project_owner(project_id):
+    project_membership(current_user.id, project_id, "owner")
+    user = User.query.filter_by(id=current_user.id).populate_existing().with_for_update().one()
+    if (not user.is_active or user.role not in ("workspace_owner", "admin")
+            or user.security_version != session.get("_security_version")):
+        abort(403)
+
+
 @projects_bp.route("/")
 @login_required
 def index():
@@ -70,9 +78,10 @@ def create():
 def delete_project(project_id):
     from web.models.aws_account import AWSResourceGrant
     from web.models.scan_job import ScanJob
+    from web.models.tracked_finding import TrackedFinding, TrackingCheck
 
     project_id = str(project_id)
-    project_membership(current_user.id, project_id, "owner")
+    _require_project_owner(project_id)
     project = Project.query.filter_by(id=project_id).with_for_update().first_or_404()
     if project.owner_id != current_user.id:
         abort(403)
@@ -87,6 +96,9 @@ def delete_project(project_id):
         flash("This project has legacy report files; contact an administrator before deletion.", "error")
         return redirect(url_for("projects.detail", project_id=project_id))
     try:
+        watch_ids = db.session.query(TrackedFinding.id).filter_by(project_id=project_id)
+        TrackingCheck.query.filter(TrackingCheck.tracked_finding_id.in_(watch_ids)).delete(synchronize_session=False)
+        TrackedFinding.query.filter_by(project_id=project_id).delete(synchronize_session=False)
         for scan in scans.all():
             db.session.delete(scan)
         db.session.flush()
@@ -110,7 +122,7 @@ def delete_project(project_id):
 @login_required
 def transfer_project(project_id):
     project_id = str(project_id)
-    project_membership(current_user.id, project_id, "owner")
+    _require_project_owner(project_id)
     username = request.form.get("username", "").strip()
     target = User.query.filter_by(username=username).with_for_update().first()
     project = Project.query.filter_by(id=project_id).with_for_update().first_or_404()
@@ -145,6 +157,131 @@ def detail(project_id):
                    .paginate(page=request.args.get("sbom_page", 1, type=int), per_page=10))
     return render_template("projects/detail.html", project=membership.project, membership=membership,
                            tokens=tokens, now=datetime.utcnow(), scans=scans, inventories=inventories)
+
+
+@projects_bp.route("/<uuid:project_id>/context", methods=["POST"])
+@login_required
+def update_context(project_id):
+    project_id = str(project_id)
+    _require_project_owner(project_id)
+    description = request.form.get("description", "").strip()
+    criticality = request.form.get("criticality", "").strip()
+    if len(description) > 2000 or criticality not in ("", "critical", "high", "medium", "low"):
+        flash("Description must be at most 2000 characters and criticality must be valid.", "error")
+        return redirect(url_for("projects.detail", project_id=project_id, _anchor="project-context"))
+    project = Project.query.filter_by(id=project_id).with_for_update().first_or_404()
+    project.description = description or None
+    project.criticality = criticality or None
+    db.session.commit()
+    audit_log("project_context_updated", f"project_id={project_id}")
+    flash("Project context updated.", "success")
+    return redirect(url_for("projects.detail", project_id=project_id, _anchor="project-context"))
+
+
+@projects_bp.route("/<uuid:project_id>/tracking")
+@login_required
+def tracking(project_id):
+    from web.models.tracked_finding import TrackedFinding
+    from web.scans.monitoring import watch_observation
+
+    project_id = str(project_id)
+    membership = project_membership(current_user.id, project_id)
+    watches = (TrackedFinding.query.filter_by(project_id=project_id)
+               .order_by(TrackedFinding.created_at.desc(), TrackedFinding.id.desc())
+               .paginate(page=request.args.get("page", 1, type=int), per_page=20))
+    rows = [(watch, watch_observation(watch),
+             watch.last_scheduled_at + timedelta(hours=membership.project.monitoring_interval_hours)
+             if watch.last_scheduled_at and membership.project.monitoring_interval_hours else None)
+            for watch in watches.items]
+    return render_template("projects/tracking.html", project=membership.project, membership=membership,
+                           watches=watches, rows=rows)
+
+
+@projects_bp.route("/<uuid:project_id>/tracking/settings", methods=["POST"])
+@login_required
+def tracking_settings(project_id):
+    project_id = str(project_id)
+    _require_project_owner(project_id)
+    project = Project.query.filter_by(id=project_id).with_for_update().first_or_404()
+    if request.form.get("enabled") == "yes":
+        try:
+            interval = int(request.form.get("interval_hours", ""))
+        except ValueError:
+            interval = 0
+        if not 1 <= interval <= 720:
+            flash("Monitoring interval must be between 1 and 720 hours.", "error")
+            return redirect(url_for("projects.tracking", project_id=project_id))
+        project.monitoring_interval_hours = interval
+    else:
+        project.monitoring_interval_hours = None
+    db.session.commit()
+    audit_log("tracking_settings_updated", f"project_id={project_id} enabled={project.monitoring_interval_hours is not None}")
+    flash("Monitoring settings updated.", "success")
+    return redirect(url_for("projects.tracking", project_id=project_id))
+
+
+@projects_bp.route("/<uuid:project_id>/tracking/results/<int:result_id>", methods=["POST"])
+@login_required
+@limiter.limit("60/hour")
+def track_result(project_id, result_id):
+    from web.models.scan import ScanResult
+    from web.models.tracked_finding import TrackedFinding
+    from web.scans.monitoring import validated_identity
+
+    project_id = str(project_id)
+    if current_user.role not in ("workspace_owner", "admin", "analyst"):
+        abort(403)
+    project_membership(current_user.id, project_id, "analyst")
+    Project.query.filter_by(id=project_id).with_for_update().first_or_404()
+    result = (ScanResult.query.join(Scan).filter(ScanResult.id == result_id, Scan.project_id == project_id)
+              .first_or_404())
+    scan = result.scan
+    coverage = next((entry for entry in scan.coverage or [] if isinstance(entry, dict)
+                     and entry.get("package_name") == result.package_name
+                     and entry.get("package_version") == result.package_version
+                     and entry.get("source") == result.source), None)
+    ecosystem = coverage.get("ecosystem", "pypi") if coverage else None
+    scope = coverage.get("scope") if coverage else None
+    try:
+        if (not result.vuln_id or result.vuln_id.strip().lower() in ("", "unknown")
+                or len(result.vuln_id) > 100):
+            raise ValueError("This finding has no usable advisory identifier.")
+        name, version = validated_identity(ecosystem, result.package_name, result.package_version,
+                                           result.source, scope)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("scans.scan_detail", scan_id=scan.id, _anchor="findings"))
+    identity = dict(project_id=project_id, ecosystem=ecosystem, package_name=name,
+                    package_version=version, source=result.source, vuln_id=result.vuln_id)
+    if TrackedFinding.query.filter_by(**identity).first():
+        flash("This finding is already tracked in the project.", "info")
+    else:
+        db.session.add(TrackedFinding(**identity, scope=scope, created_by=current_user.id,
+                                      initial_scan_id=scan.id, initial_severity=result.severity,
+                                      initial_cvss=result.cvss_score))
+        db.session.commit()
+        audit_log("finding_tracking_started", f"project_id={project_id} scan_id={scan.id} result_id={result.id}")
+        flash("Finding added to project tracking. Configure the schedule to enable checks.", "success")
+    return redirect(url_for("projects.tracking", project_id=project_id))
+
+
+@projects_bp.route("/<uuid:project_id>/tracking/<int:watch_id>/remove", methods=["POST"])
+@login_required
+def remove_tracking(project_id, watch_id):
+    from web.models.tracked_finding import TrackedFinding, TrackingCheck
+
+    project_id = str(project_id)
+    if current_user.role not in ("workspace_owner", "admin", "analyst"):
+        abort(403)
+    project_membership(current_user.id, project_id, "analyst")
+    Project.query.filter_by(id=project_id).with_for_update().first_or_404()
+    watch = TrackedFinding.query.filter_by(id=watch_id, project_id=project_id).with_for_update().first_or_404()
+    TrackingCheck.query.filter_by(tracked_finding_id=watch.id).delete(synchronize_session=False)
+    db.session.delete(watch)
+    db.session.commit()
+    audit_log("finding_tracking_stopped", f"project_id={project_id} watch_id={watch_id}")
+    flash("Tracking stopped; existing scans remain in the project.", "success")
+    return redirect(url_for("projects.tracking", project_id=project_id))
 
 
 @projects_bp.route("/<uuid:project_id>/sboms", methods=["POST"])
@@ -199,7 +336,7 @@ def sbom_detail(project_id, inventory_id):
 @limiter.limit("30/hour")
 def scan_sbom(project_id, inventory_id):
     from web.scans.jobs import QueueUnavailable, enqueue_scan
-    from web.scans.tasks import execute_requirements_scan
+    from web.scans.tasks import execute_sbom_scan
 
     project_id = str(project_id)
     if current_user.role not in ("workspace_owner", "admin", "analyst"):
@@ -207,7 +344,7 @@ def scan_sbom(project_id, inventory_id):
     project_membership(current_user.id, project_id, "analyst")
     inventory = SBOMInventory.query.filter_by(id=inventory_id, project_id=project_id).first_or_404()
     if not inventory.requirements:
-        flash("This SBOM has no analyzable Python packages.", "error")
+        flash("This SBOM has no analyzable Python or Composer packages.", "error")
         return redirect(url_for("projects.sbom_detail", project_id=project_id, inventory_id=inventory.id))
     scan = Scan(user_id=current_user.id, project_id=project_id, sbom_id=inventory.id,
                 scan_type="sbom", packages_input=inventory.requirements, source="web", status="pending")
@@ -222,7 +359,7 @@ def scan_sbom(project_id, inventory_id):
         db.session.add(scan)
         db.session.commit()
         try:
-            execute_requirements_scan(scan, inventory.requirements)
+            execute_sbom_scan(scan, inventory.requirements)
         except Exception:
             current_app.logger.exception("SBOM scan %s failed", scan.id)
             flash("Scan execution failed.", "error")
@@ -238,7 +375,7 @@ def add_member(project_id):
     import re
 
     project_id = str(project_id)
-    project_membership(current_user.id, project_id, "owner")
+    _require_project_owner(project_id)
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
     role = request.form.get("role", "")
@@ -270,8 +407,9 @@ def add_member(project_id):
     if ProjectMembership.query.filter_by(project_id=project_id, user_id=user.id).first():
         flash("This user already belongs to the project.", "error")
         return redirect(url_for("projects.detail", project_id=project_id))
-    if role == "analyst" and user.role == "viewer":
-        user.role = "analyst"
+    if role == "analyst" and user.role not in ("analyst", "workspace_owner", "admin"):
+        flash("The user's global role does not permit analyst access; contact a global administrator.", "error")
+        return redirect(url_for("projects.detail", project_id=project_id))
     db.session.add(ProjectMembership(project_id=project_id, user_id=user.id, role=role))
     try:
         db.session.commit()
@@ -287,7 +425,7 @@ def add_member(project_id):
 @login_required
 def remove_member(project_id, user_id):
     project_id = str(project_id)
-    project_membership(current_user.id, project_id, "owner")
+    _require_project_owner(project_id)
     membership = ProjectMembership.query.filter_by(project_id=project_id, user_id=user_id).first_or_404()
     if membership.role == "owner":
         abort(403)

@@ -10,6 +10,8 @@ def mostrar_tabla_resultados(results):
     """Display results in a table with ID, Severity and CVE only."""
     for lib, data in results.items():
         print(f"\n📘 Librería: {lib}=={data['version']}")
+        if data.get("ecosystem") == "composer":
+            print(f"   Composer · {data.get('scope', 'unknown')}")
         vulns = data.get("vulnerabilities", [])
         for source in data.get("coverage", []):
             if source["status"] != "success":

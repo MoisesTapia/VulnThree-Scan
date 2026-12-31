@@ -20,6 +20,7 @@
         Dependencies of {{ package_name }}{% if version %} v{{ version }}{% endif %}
         <span class="ml-2 text-gray-500">({{ dependencies|length }})</span>
     </h4>
+    <p class="mb-3 text-xs text-gray-400">These are declared requirements, not installed versions. Markers and extras may not apply to your environment. Use a pinned inventory or lockfile to scan actual versions.</p>
     <div class="space-y-1">
         {% for dep in dependencies %}
         <div class="flex items-center justify-between py-1.5 px-3 bg-gray-800/50 rounded hover:bg-gray-700/50 transition">

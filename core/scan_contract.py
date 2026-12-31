@@ -16,6 +16,9 @@ def normalize_results(results):
             "version": data.get("version", "unknown"),
             "sources": sources,
         }
+        for field in ("ecosystem", "scope"):
+            if field in data:
+                normalized[package][field] = data[field]
     return normalized
 
 
@@ -50,11 +53,15 @@ def result_coverage(results):
             else:
                 status = "success"
                 error = None
-            coverage.append({
+            entry = {
                 "package_name": package, "package_version": data["version"],
                 "source": source, "status": status, "error": error,
                 "recorded_at": recorded_at,
-            })
+            }
+            for field in ("ecosystem", "scope"):
+                if field in data:
+                    entry[field] = data[field]
+            coverage.append(entry)
     return coverage
 
 
@@ -87,4 +94,7 @@ def flatten_results(results):
             "status": coverage_status(package_coverage),
             "coverage": package_coverage,
         }
+        for field in ("ecosystem", "scope"):
+            if field in data:
+                flattened[package][field] = data[field]
     return flattened

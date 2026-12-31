@@ -2,7 +2,7 @@
 
 # 🔍 vulnthree
 
-`vulnthree` is a CLI tool written in Python to scan security vulnerabilities in Python libraries and their dependencies using multiple vulnerability databases (OSV.dev, NVD, and Snyk). It supports multiple report formats including JSON, SPDX, CycloneDX and SWID. It also includes a web interface with user authentication.
+`vulnthree` scans Python and PHP Composer dependencies for known vulnerabilities. Python scans support OSV.dev, NVD and Snyk depending on the scan mode; Composer scans query OSV Packagist. It supports JSON, SPDX, CycloneDX and SWID reports and a web interface with user authentication.
 
 For the proposed, not yet deployed WAF integration, see the
 [BunkerWeb evaluation](docs/bunkerweb.md).
@@ -11,24 +11,23 @@ Project-scoped CycloneDX and SPDX import is documented in the
 
 ## Product roadmap
 
-The planned major versions add ecosystems cumulatively. Future entries are a
-roadmap, not implemented support or a release commitment:
+Ecosystem support is cumulative; future entries are a roadmap, not a release commitment:
 
 | Version | Ecosystem | Intended package managers |
 |---|---|---|
 | 1.0.0 | Python | pip / PyPI |
-| 2.0.0 | PHP | Composer |
+| 1.1.0 (planned) | PHP | Composer |
 | 3.0.0 | JavaScript / TypeScript | npm, Yarn, pnpm, Bun |
 | 4.0.0 | Java / JVM | Maven, Gradle |
 | 5.0.0 | .NET | NuGet |
 
 Version 1.0 supports pinned Python requirements and Python components in the
-documented CycloneDX and SPDX formats. It does not natively parse every Python
-lockfile or analyze components from other ecosystems. Poetry, uv, Go Modules,
+documented CycloneDX and SPDX formats. Work in progress for 1.1 adds Composer
+lockfiles and Composer components. It does not natively parse every Python
+lockfile or analyze other ecosystems. Poetry, uv, Go Modules,
 Cargo, RubyGems/Bundler, Swift Package Manager, CocoaPods, Pub, Conan and
 vcpkg are candidates for later evaluation, with no scheduled release.
-The local 1.0.0 candidate and its outstanding release checks are described in
-[CHANGELOG.md](CHANGELOG.md); it has not been published.
+Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## 🚀 Installation
 
@@ -66,6 +65,9 @@ python cli/main.py -sl flask==2.0.0
 # Scan from requirements.txt
 python cli/main.py -sr requirements.txt
 
+# Scan a Composer lockfile, including production and development packages
+python cli/main.py --composer-lock composer.lock
+
 # Compare versions locally, or use --portal to call the web API
 python cli/main.py --compare-versions django==3.2 --target-versions 4.2 5.0
 python cli/main.py --compare-versions django==3.2 --recommend-versions
@@ -84,6 +86,16 @@ coverage. Historical web scans without source coverage are shown as unverified.
 NVD results are candidates whose applicability to the requested version is not
 verified, and Snyk's public HTML integration cannot verify completeness. Scans
 using either are therefore partial until those integrations are improved.
+
+Composer scanning requires `composer.lock`, never runs Composer or its plugins,
+and does not accept `composer.json` alone. Inputs are limited to 2 MiB and 500
+packages. Production and development scopes are preserved; SBOMs without
+scope information use `unknown`. Branch or unsupported versions are skipped
+and make coverage incomplete. OSV receives package names and versions: a
+Packagist lookup does not prove that a private or alternate repository's
+package is covered or that no vulnerabilities exist. Repository URLs and other
+lockfile metadata are not retained in the web scan snapshot. Python-only
+dependency resolution and version comparisons do not support Composer.
 
 The CLI distribution targets Python 3.8+. On each Docker image from Python
 3.8 through 3.15, 75 focused CLI/core tests passed and an installed wheel
@@ -164,7 +176,9 @@ It assumes a read-only IAM role for each account and requires explicit activatio
 Portal users create projects and manage project-scoped API keys from **Projects**.
 Set `VULNTHREE_API_TOKEN` to a project's write key and use
 `python cli/main.py -sr requirements.txt --push https://your-portal` to import
-results into that project. Members see only their projects; platform administrators
+results into that project. Both `--push` and `--portal` require HTTPS except
+for localhost, and reject redirects; use the portal's final URL directly.
+Members see only their projects; platform administrators
 do not automatically see their scans. Legacy scans remain visible only to their
 original owner in the web interface.
 

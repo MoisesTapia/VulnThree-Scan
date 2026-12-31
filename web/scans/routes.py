@@ -13,7 +13,7 @@ from web.extensions import db
 from web.models.scan import Scan, ScanResult
 from web.auth.decorators import ROLE_HIERARCHY, role_required
 from web.projects.access import project_membership, scan_write_access
-from web.scans.tasks import execute_single_scan, execute_requirements_scan
+from web.scans.tasks import execute_single_scan, execute_requirements_scan, execute_composer_scan
 from web.scans.jobs import QueueUnavailable, enqueue_scan, request_cancel
 from web.security import (
     validate_package_name,
@@ -220,6 +220,45 @@ def scan_requirements():
 # ---------------------------------------------------------------------------
 
 
+@scans_bp.route("/composer", methods=["POST"])
+@login_required
+@role_required("analyst")
+def scan_composer():
+    from core.composer import MAX_COMPOSER_BYTES, composer_dependencies, composer_lock_snapshot, parse_composer_lock
+
+    try:
+        project_id = _scan_project(request.form.get("project_id"))
+    except ValueError as exc:
+        return _bad_scan_input(str(exc))
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return _bad_scan_input("A composer.lock file is required.")
+    try:
+        raw = uploaded.stream.read(MAX_COMPOSER_BYTES + 1)
+        packages = parse_composer_lock(raw)
+        dependencies = composer_dependencies(raw)
+    except ValueError as exc:
+        return _bad_scan_input(str(exc))
+    snapshot = composer_lock_snapshot(packages, dependencies)
+    audit_log("scan_composer", f"packages={len(packages)}")
+    scan = Scan(user_id=current_user.id, project_id=project_id, scan_type="composer",
+                packages_input=snapshot, source="web", status="pending")
+    if request.headers.get("HX-Request") and current_app.config["SCAN_ASYNC_WEB_ENABLED"]:
+        return _enqueue_web_scan(scan)
+    db.session.add(scan)
+    db.session.commit()
+    try:
+        execute_composer_scan(scan, snapshot)
+    except Exception:
+        current_app.logger.exception("Scan %s failed", scan.id)
+        if request.headers.get("HX-Request"):
+            return render_template("partials/scan_result.html", error="Scan execution failed."), 500
+        return jsonify({"error": "Scan execution failed.", "scan_id": scan.id}), 500
+    if request.headers.get("HX-Request"):
+        return _scan_result(scan)
+    return jsonify(_serialize_scan(scan)), 201
+
+
 @scans_bp.route("/lambda-layer", methods=["POST"])
 @login_required
 @role_required("analyst")
@@ -349,9 +388,10 @@ def get_dependencies(package_name: str):
 
     if request.headers.get("HX-Request"):
         return render_template("partials/dependency_tree.html", package_name=package_name, version=version,
-                               dependencies=deps, resolution=result)
+                               dependencies=result.requirements, resolution=result)
 
     return jsonify({"package": package_name, "version": version, "dependencies": deps,
+                    "requirements": list(result.requirements),
                     "resolution": {"requested_name": result.requested_name,
                                    "requested_version": result.requested_version,
                                    "artifact": None,
@@ -441,10 +481,40 @@ def scan_history():
 @role_required("viewer")
 def scan_detail(scan_id: int):
     """Return full scan detail with vulnerabilities grouped by package."""
+    from decimal import Decimal, InvalidOperation
     from packaging.utils import canonicalize_name
+
+    def package_key(name, version):
+        return (name if "/" in name else canonicalize_name(name), version)
 
     scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
     query = ScanResult.query.filter_by(scan_id=scan.id)
+    severity = request.args.get("severity", "").strip().lower()
+    cvss_min = request.args.get("cvss_min", "").strip()
+    cvss_max = request.args.get("cvss_max", "").strip()
+    if severity not in ("", "critical", "high", "medium", "low", "unknown"):
+        abort(400)
+    bounds = []
+    for value in (cvss_min, cvss_max):
+        if not value:
+            bounds.append(None)
+            continue
+        try:
+            number = Decimal(value)
+            if not number.is_finite() or not 0 <= number <= 10:
+                raise ValueError
+        except (InvalidOperation, ValueError):
+            abort(400)
+        bounds.append(number)
+    if bounds[0] is not None and bounds[1] is not None and bounds[0] > bounds[1]:
+        abort(400)
+    if severity:
+        query = query.filter(func.coalesce(func.lower(ScanResult.severity), "unknown") == severity)
+    if bounds[0] is not None:
+        query = query.filter(ScanResult.cvss_score >= bounds[0])
+    if bounds[1] is not None:
+        query = query.filter(ScanResult.cvss_score <= bounds[1])
+    filtered = bool(severity or cvss_min or cvss_max)
     wants_json = request.accept_mimetypes.best == "application/json"
     pagination = None
     counts = {}
@@ -456,35 +526,38 @@ def scan_detail(scan_id: int):
             page=request.args.get("page", 1, type=int), per_page=20,
         )
         results = pagination.items
-        grouped = (db.session.query(ScanResult.package_name, ScanResult.package_version, func.count(ScanResult.id))
-                   .filter_by(scan_id=scan.id)
+        grouped = (query.with_entities(ScanResult.package_name, ScanResult.package_version, func.count(ScanResult.id))
                    .group_by(ScanResult.package_name, ScanResult.package_version).all())
         for name, version, count in grouped:
-            key = (canonicalize_name(name), version)
+            key = package_key(name, version)
             counts[key] = counts.get(key, 0) + count
 
     # Group results by package
     packages: dict = {}
+    metadata = {}
     for entry in scan.coverage or []:
         if not isinstance(entry, dict):
             continue
         name, version = entry.get("package_name"), entry.get("package_version")
         if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
             continue
-        key = (canonicalize_name(name), version)
-        if wants_json or key not in counts:
+        key = package_key(name, version)
+        metadata[key] = {"ecosystem": entry.get("ecosystem", "pypi"), "scope": entry.get("scope")}
+        if not filtered and (wants_json or key not in counts):
             packages.setdefault(key, {
                 "package_name": name,
                 "package_version": version,
+                **metadata[key],
                 "vulnerabilities": [],
                 "total": 0,
             })
     for r in results:
-        key = (canonicalize_name(r.package_name), r.package_version)
+        key = package_key(r.package_name, r.package_version)
         if key not in packages:
             packages[key] = {
                 "package_name": r.package_name,
                 "package_version": r.package_version,
+                **metadata.get(key, {"ecosystem": "pypi", "scope": None}),
                 "vulnerabilities": [],
                 "total": counts.get(key, 0),
             }
@@ -497,6 +570,8 @@ def scan_detail(scan_id: int):
             json_packages.append({
                 "package_name": pkg["package_name"],
                 "package_version": pkg["package_version"],
+                "ecosystem": pkg["ecosystem"],
+                "scope": pkg["scope"],
                 "vulnerabilities": [_serialize_result(v) for v in pkg["vulnerabilities"]],
             })
         return jsonify({
@@ -508,6 +583,8 @@ def scan_detail(scan_id: int):
     empty_total = len(empty_packages)
     empty_packages, empty_page, empty_pages = _list_page(empty_packages, "empty_page")
     coverage, coverage_page, coverage_pages = _list_page(scan.coverage or [], "coverage_page")
+    from web.scans.historical import finding_reminders
+    reminders = finding_reminders(scan, results)
     return render_template(
         "scans/detail.html",
         scan=scan,
@@ -519,9 +596,47 @@ def scan_detail(scan_id: int):
         coverage=coverage,
         coverage_page=coverage_page,
         coverage_pages=coverage_pages,
+        reminders=reminders,
         can_resolve=_can_manage_scan(scan),
         pagination=pagination,
+        filter_severity=severity,
+        filter_cvss_min=cvss_min,
+        filter_cvss_max=cvss_max,
+        filtered=filtered,
     )
+
+
+@scans_bp.route("/<int:scan_id>/dependency-tree")
+@login_required
+@role_required("viewer")
+def inventory_dependency_tree(scan_id):
+    from packaging.utils import canonicalize_name
+    from web.scans.dependency_graph import build_tree, inventory_graph
+
+    scan = Scan.visible_to(current_user).filter_by(id=scan_id).first_or_404()
+    try:
+        nodes, origin = inventory_graph(scan)
+        if "component" in request.args:
+            index = request.args.get("component", type=int)
+            if index is None:
+                abort(400)
+        else:
+            name, version, ecosystem = (request.args.get("package"), request.args.get("version"),
+                                        request.args.get("ecosystem"))
+            if not name or not version or ecosystem not in ("pypi", "composer"):
+                abort(400)
+            normalized = name if ecosystem == "composer" else canonicalize_name(name)
+            matches = [index for index, node in enumerate(nodes)
+                       if node["ecosystem"] == ecosystem and node["version"] == version
+                       and (node["name"] if ecosystem == "composer" else canonicalize_name(node["name"])) == normalized]
+            if len(matches) != 1:
+                raise ValueError("The package is absent or ambiguous in this inventory.")
+            index = matches[0]
+        tree = build_tree(scan, nodes, index)
+        error = None
+    except ValueError as exc:
+        tree, origin, error = None, None, str(exc)
+    return render_template("scans/dependency_graph.html", scan=scan, tree=tree, origin=origin, error=error)
 
 
 # ---------------------------------------------------------------------------
