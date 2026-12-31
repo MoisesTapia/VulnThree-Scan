@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
+from core import __version__
+
 
 _SARIF_SCHEMA = "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json"
 _SARIF_VERSION = "2.1.0"
@@ -103,7 +105,7 @@ def generate_sarif_report(scan_data: dict) -> str:
                 "tool": {
                     "driver": {
                         "name": "VulnThree",
-                        "version": "1.0.0",
+                        "version": __version__,
                         "informationUri": "https://github.com/vulnthree",
                         "rules": list(rules_map.values()),
                     }

@@ -6,6 +6,8 @@ Produces a formatted JSON document from scan data.
 import json
 from datetime import datetime
 
+from core import __version__
+
 
 def generate_json_report(scan_data: dict) -> str:
     """Generate a JSON report string from scan data.
@@ -20,7 +22,7 @@ def generate_json_report(scan_data: dict) -> str:
         "report_metadata": {
             "generated_at": datetime.utcnow().isoformat() + "Z",
             "tool": "VulnThree",
-            "version": "1.0.0",
+            "version": __version__,
         },
         "scan": {
             "id": scan_data["scan_id"],

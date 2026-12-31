@@ -16,14 +16,14 @@ Ecosystem support is cumulative; future entries are a roadmap, not a release com
 | Version | Ecosystem | Intended package managers |
 |---|---|---|
 | 1.0.0 | Python | pip / PyPI |
-| 1.1.0 (planned) | PHP | Composer |
+| 1.1.0 | PHP | Composer |
 | 3.0.0 | JavaScript / TypeScript | npm, Yarn, pnpm, Bun |
 | 4.0.0 | Java / JVM | Maven, Gradle |
 | 5.0.0 | .NET | NuGet |
 
-Version 1.0 supports pinned Python requirements and Python components in the
-documented CycloneDX and SPDX formats. Work in progress for 1.1 adds Composer
-lockfiles and Composer components. It does not natively parse every Python
+Version 1.1 supports pinned Python requirements, Composer lockfiles, and
+Python and Composer components in the documented CycloneDX and SPDX formats.
+It does not natively parse every Python
 lockfile or analyze other ecosystems. Poetry, uv, Go Modules,
 Cargo, RubyGems/Bundler, Swift Package Manager, CocoaPods, Pub, Conan and
 vcpkg are candidates for later evaluation, with no scheduled release.

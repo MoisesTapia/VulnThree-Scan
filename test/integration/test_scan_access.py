@@ -288,6 +288,7 @@ def test_dependency_endpoint_reports_artifact_and_resolution_errors(portal, monk
 @pytest.mark.parametrize("fmt", ["json", "html", "pdf", "sarif", "junit"])
 @pytest.mark.parametrize("via_api", [False, True])
 def test_report_downloads_are_ephemeral_and_preserve_zero_cvss(portal, monkeypatch, caplog, fmt, via_api):
+    from core import __version__
     from web.reports import service
 
     app, users, scans = portal
@@ -314,6 +315,10 @@ def test_report_downloads_are_ephemeral_and_preserve_zero_cvss(portal, monkeypat
     assert content and int(response.headers["Content-Length"]) == len(content)
     if fmt in ("json", "html", "sarif", "junit"):
         assert b"0.0" in content
+        if fmt == "json":
+            assert json.loads(content)["report_metadata"]["version"] == __version__
+        elif fmt == "sarif":
+            assert json.loads(content)["runs"][0]["tool"]["driver"]["version"] == __version__
     elif fmt == "pdf":
         from web.reports.pdf_generator import _build_html
         with app.app_context():
