@@ -30,13 +30,14 @@ th { background: #f3f4f6; font-weight: 600; }
 .severity-high { background: #ea580c; }
 .severity-medium { background: #d97706; }
 .severity-low { background: #16a34a; }
+.severity-unknown { background: #6b7280; }
 .footer { margin-top: 30px; padding-top: 10px; border-top: 1px solid #ddd; color: #999; font-size: 9px; text-align: center; }
 """
 
 
 def _severity_class(severity: str | None) -> str:
     if not severity:
-        return "severity-low"
+        return "severity-unknown"
     s = severity.lower()
     if s == "critical":
         return "severity-critical"
@@ -44,7 +45,9 @@ def _severity_class(severity: str | None) -> str:
         return "severity-high"
     if s in ("medium", "moderate"):
         return "severity-medium"
-    return "severity-low"
+    if s == "low":
+        return "severity-low"
+    return "severity-unknown"
 
 
 def _build_html(scan_data: dict) -> str:

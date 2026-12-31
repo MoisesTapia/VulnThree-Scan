@@ -12,9 +12,19 @@ def main():
     if request["scan_type"] == "single":
         from core.vulnerability_scanner import scan_multiple_libraries
         results = scan_multiple_libraries([request["packages_input"]])
-    elif request["scan_type"] in ("requirements", "lambda_layer", "sbom"):
+    elif request["scan_type"] in ("requirements", "lambda_layer"):
         from core.scanner import scan_requirements_content
         results = scan_requirements_content(request["packages_input"])
+    elif request["scan_type"] == "sbom":
+        from web.scans.sbom import scan_sbom_inventory
+        results = scan_sbom_inventory(request["packages_input"])
+    elif request["scan_type"] == "composer":
+        from core.composer import parse_composer_lock
+        from core.scanner import scan_composer_packages
+        results = scan_composer_packages(parse_composer_lock(request["packages_input"].encode("utf-8")))
+    elif request["scan_type"] == "monitoring":
+        from web.scans.monitoring import compute_monitoring_scan
+        results = compute_monitoring_scan(request["packages_input"])
     else:
         raise ValueError("Unsupported asynchronous scan type.")
 

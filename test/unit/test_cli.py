@@ -4,6 +4,9 @@ import os
 import sys
 import subprocess
 import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+from types import SimpleNamespace
 
 import pytest
 
@@ -124,6 +127,112 @@ def test_compare_versions_rejects_insecure_remote_before_sending_token(monkeypat
     with pytest.raises(ValueError, match="HTTPS"):
         main._compare_via_portal("http://example.invalid", "token", {})
     assert not calls
+
+
+@pytest.mark.parametrize("url", [
+    "http://192.0.2.1",
+    "https://user:password@portal.example",
+    "https://portal.example?target=other",
+    "https://portal.example#fragment",
+])
+def test_push_rejects_unsafe_portal_urls_before_sending_token(url, monkeypatch, capsys):
+    import requests
+    import urllib.request
+    from cli import main
+
+    def unexpected_request(*args, **kwargs):
+        pytest.fail("An invalid portal URL must not be contacted")
+
+    monkeypatch.setattr(urllib.request, "urlopen", unexpected_request)
+    monkeypatch.setattr(requests, "post", unexpected_request)
+    with pytest.raises(SystemExit) as exc:
+        main._push_to_portal(SimpleNamespace(push=url, api_token="test-token"), {})
+    assert exc.value.code != 0
+    assert "Error" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_push_does_not_send_token_to_redirect_target(monkeypatch, capsys, status):
+    from cli import main
+
+    received = []
+
+    class TargetHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            received.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"id": 1}')
+
+        def log_message(self, format, *args):
+            pass
+
+    target = HTTPServer(("127.0.0.1", 0), TargetHandler)
+
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(status)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/target")
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    source = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+    servers = (source, target)
+    threads = [Thread(target=server.serve_forever, daemon=True) for server in servers]
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    for thread in threads:
+        thread.start()
+    try:
+        args = SimpleNamespace(push=f"http://127.0.0.1:{source.server_port}", api_token="test-token")
+        with pytest.raises(SystemExit) as exc:
+            main._push_to_portal(args, {})
+        assert exc.value.code != 0
+        assert "redirect" in capsys.readouterr().err.lower()
+        assert received == []
+    finally:
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+        for thread in threads:
+            thread.join(timeout=5)
+
+
+@pytest.mark.parametrize("url", [
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://[::1]:8080",
+    "https://192.168.1.10/portal",
+])
+def test_push_accepts_local_http_and_private_https(url, monkeypatch, capsys):
+    import requests
+    from cli import main
+
+    class Response:
+        status_code = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def json(self):
+            return {"id": 1}
+
+    calls = []
+
+    def post(endpoint, **kwargs):
+        calls.append((endpoint, kwargs))
+        return Response()
+
+    monkeypatch.setattr(requests, "post", post)
+    main._push_to_portal(SimpleNamespace(push=url, api_token="test-token"), {})
+    assert calls[0][0] == url + "/api/v1/scans/push"
+    assert calls[0][1]["allow_redirects"] is False
+    assert "pushed successfully" in capsys.readouterr().out
 
 
 class TestCLIHelperFunctions:

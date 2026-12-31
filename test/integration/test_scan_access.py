@@ -178,6 +178,51 @@ def _mock_assumed_inspector(monkeypatch, client):
     ))
 
 
+def test_ai_unavailable_is_explained_without_enabling_external_analysis(portal):
+    app, users, scans = portal
+    app.config["AI_EXTERNAL_ANALYSIS_ENABLED"] = False
+    with app.app_context():
+        db.session.get(User, users["alice"]).role = "analyst"
+        ProjectMembership.query.filter_by(user_id=users["alice"]).one().role = "analyst"
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    page = client.get(f"/scans/{scans['alice_new']}")
+    assert b"Analyze with AI (unavailable)" in page.data
+    status = client.get(f"/ai/status?scan_id={scans['alice_new']}", headers={"HX-Request": "true"})
+    assert b"AI analysis unavailable" in status.data
+    assert b"No data is sent until analysis is requested" in status.data
+
+
+def test_finding_filters_apply_before_pagination_and_keep_unknown_scores_separate(portal):
+    app, users, scans = portal
+    with app.app_context():
+        db.session.add_all([
+            ScanResult(scan_id=scans["alice_new"], package_name="demo", package_version="1",
+                       source="osv", vuln_id=f"HIGH-{index}", severity="high", cvss_score=8.0,
+                       details={"details": "<script>unsafe</script>"})
+            for index in range(22)
+        ])
+        db.session.add(ScanResult(scan_id=scans["alice_new"], package_name="demo", package_version="1",
+                                  source="osv", vuln_id="NO-SCORE", severity="high"))
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    url = f"/scans/{scans['alice_new']}?severity=high&cvss_min=7&cvss_max=9"
+    first = client.get(url)
+    assert first.status_code == 200 and b"22 findings" in first.data
+    assert b"NO-SCORE" not in first.data
+    assert b"&lt;script&gt;unsafe&lt;/script&gt;" in first.data
+    assert b"severity=high" in first.data and b"cvss_min=7" in first.data
+    second = client.get(url + "&page=2")
+    assert second.status_code == 200 and b"HIGH-21" in second.data
+    no_match = client.get(f"/scans/{scans['alice_new']}?severity=critical")
+    assert b"No findings match these filters" in no_match.data
+    assert b"No vulnerabilities found in this scan" not in no_match.data
+    for query in ("cvss_min=nan", "cvss_max=11", "cvss_min=9&cvss_max=2", "severity=invalid"):
+        assert client.get(f"/scans/{scans['alice_new']}?{query}").status_code == 400
+
+
 def test_dependency_endpoint_reports_artifact_and_resolution_errors(portal, monkeypatch):
     from core import dependencies
 
@@ -210,6 +255,7 @@ def test_dependency_endpoint_reports_artifact_and_resolution_errors(portal, monk
     response = client.post(url)
     assert response.status_code == 200
     assert response.json["dependencies"] == ["child"]
+    assert response.json["requirements"] == ["child>=2"]
     assert response.json["resolution"]["artifact"] is None
     assert response.json["resolution"]["metadata"]["version"] == "1.0.0"
     assert response.json["resolution"]["metadata"]["source"] == "https://pypi.org"
@@ -217,6 +263,8 @@ def test_dependency_endpoint_reports_artifact_and_resolution_errors(portal, monk
     assert calls == ["demo==1.0"]
     html = client.post(url, headers={"HX-Request": "true"})
     assert b"PyPI release metadata: Demo==1.0.0" in html.data
+    assert b"child&gt;=2" in html.data
+    assert b"not installed versions" in html.data
     assert b"Choose an exact version to scan" in html.data
     assert b'hx-post="/scans/single"' not in html.data
     unknown = dependencies.DeclaredDependencyMetadata("demo", "1.0", "demo", "1.0", "https://pypi.org", (), False)
@@ -311,6 +359,19 @@ def test_report_generation_error_closes_temporary_stream(portal, monkeypatch, ca
                for r in caplog.records)
     with app.app_context():
         assert Report.query.count() == 0
+
+
+def test_html_and_pdf_reports_do_not_classify_unknown_severity_as_low(portal):
+    from web.reports import html_generator, pdf_generator, service
+
+    app, _, scans = portal
+    with app.app_context():
+        finding = ScanResult.query.filter_by(scan_id=scans["alice_new"]).one()
+        finding.severity = "unknown"
+        db.session.commit()
+        data = service.scan_report_data(db.session.get(Scan, scans["alice_new"]))
+        for html in (html_generator.generate_html_report(data), pdf_generator._build_html(data)):
+            assert 'class="severity-badge severity-unknown">unknown' in html
 
 
 def test_scan_json_endpoints_preserve_zero_cvss(portal):
@@ -1169,6 +1230,76 @@ def test_historical_comparison_selects_nearest_matching_scope_and_tracks_package
     assert b"Historical comparison" in client.get(url).data
     _login(client, users["bob"])
     assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("ecosystem,package", [("pypi", "demo-package"), ("composer", "vendor/demo")])
+def test_finding_reminder_respects_project_source_and_version(portal, ecosystem, package):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        for scan, version in ((old, "1.0"), (current, "2.0")):
+            scan.scan_type = "composer" if ecosystem == "composer" else "single"
+            scan.coverage = [{"package_name": package, "package_version": version, "source": "osv",
+                              "status": "success", "ecosystem": ecosystem}]
+        ScanResult.query.filter(ScanResult.scan_id.in_([old.id, current.id])).delete(synchronize_session=False)
+        db.session.add_all([
+            ScanResult(scan_id=old.id, package_name=package, package_version="1.0", source="osv", vuln_id="SAME"),
+            ScanResult(scan_id=current.id, package_name=package, package_version="2.0", source="osv", vuln_id="SAME"),
+            ScanResult(scan_id=current.id, package_name=package, package_version="2.0", source="osv", vuln_id="NEW"),
+        ])
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    page = client.get(f"/scans/{scans['alice_new']}")
+    assert f"scan #{scans['alice_old']}".encode() in page.data
+    assert page.data.count(b"Observed since") == 1
+    assert b"do not prove continuous exposure" in page.data
+    _login(client, users["bob"])
+    assert client.get(f"/scans/{scans['alice_new']}").status_code == 404
+
+
+@pytest.mark.parametrize("status", ["success", "failed", "partial"])
+def test_finding_reminder_stops_at_missing_or_uncertain_observation(portal, status):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        coverage = [{"package_name": "demo", "package_version": "1.0", "source": "osv",
+                     "status": "success"}]
+        old.coverage, current.coverage = coverage, coverage
+        ScanResult.query.filter(ScanResult.scan_id.in_([old.id, current.id])).delete(synchronize_session=False)
+        db.session.add_all([
+            ScanResult(scan_id=old.id, package_name="demo", package_version="1.0", source="osv", vuln_id="SAME"),
+            ScanResult(scan_id=current.id, package_name="demo", package_version="1.0", source="osv", vuln_id="SAME"),
+            Scan(user_id=users["alice"], project_id=current.project_id, scan_type="single",
+                 packages_input="demo==1.0", status="completed" if status == "success" else "partial",
+                 created_at=old.created_at + timedelta(seconds=1),
+                 coverage=[{"package_name": "demo", "package_version": "1.0", "source": "osv",
+                            "status": status}]),
+        ])
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    assert b"Observed since" not in client.get(f"/scans/{scans['alice_new']}").data
+
+
+def test_finding_reminder_does_not_match_another_source_or_project(portal):
+    app, users, scans = portal
+    with app.app_context():
+        old = db.session.get(Scan, scans["alice_old"])
+        current = db.session.get(Scan, scans["alice_new"])
+        other = db.session.get(Scan, scans["bob"])
+        for scan, source in ((old, "nvd"), (current, "osv"), (other, "osv")):
+            scan.coverage = [{"package_name": "demo", "package_version": "1", "source": source,
+                              "status": "success"}]
+            ScanResult.query.filter_by(scan_id=scan.id).delete()
+            db.session.add(ScanResult(scan_id=scan.id, package_name="demo", package_version="1",
+                                      source=source, vuln_id="SAME"))
+        db.session.commit()
+    client = app.test_client()
+    _login(client, users["alice"])
+    assert b"Observed since" not in client.get(f"/scans/{scans['alice_new']}").data
 
 
 def test_historical_comparison_marks_incomplete_coverage_indeterminate(portal):

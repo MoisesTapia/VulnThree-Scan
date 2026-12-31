@@ -94,6 +94,18 @@ def _python_identity(package, version):
     return name, exact_version, PackageURL(type="pypi", name=name, version=exact_version)
 
 
+def _package_identity(package, info):
+    if info.get("ecosystem") != "composer":
+        return _python_identity(package, info.get("version", ""))
+    from core.composer import valid_composer_identity
+
+    version = info.get("version", "")
+    if not valid_composer_identity(package, version):
+        raise ValueError("Invalid Composer package identity in report.")
+    vendor, name = package.split("/", 1)
+    return package, version, PackageURL(type="composer", namespace=vendor, name=name, version=version)
+
+
 def to_cyclonedx(data, output_dir="reports"):
     _ensure_output_dir(output_dir)
 
@@ -114,7 +126,7 @@ def to_cyclonedx(data, output_dir="reports"):
 
     for package, info in data.items():
         # Sanitizar entradas
-        package, version, purl = _python_identity(package, info.get("version", ""))
+        package, version, purl = _package_identity(package, info)
         
         component = Component(
             name=package,
@@ -200,13 +212,13 @@ def to_spdx(data, output_dir="reports"):
         "packages": []
     }
 
-    for package, info in data.items():
+    for index, (package, info) in enumerate(data.items(), 1):
         # Sanitizar entradas
-        package, version, purl = _python_identity(package, info.get("version", "N/A"))
+        package, version, purl = _package_identity(package, info)
         
         pkg = {
             "name": package,
-            "SPDXID": f"SPDXRef-{package}",
+            "SPDXID": f"SPDXRef-{re.sub(r'[^A-Za-z0-9.-]', '-', package)}-{index}",
             "versionInfo": version,
             "downloadLocation": "NOASSERTION",
             "filesAnalyzed": False,
@@ -251,7 +263,10 @@ def to_swid(data, output_dir="reports"):
 
     for package, info in data.items():
         # Sanitizar entradas
-        package = sanitize_xml_input(package)
+        if info.get("ecosystem") == "composer":
+            package, _, _ = _package_identity(package, info)
+        else:
+            package = sanitize_xml_input(package)
         version = sanitize_xml_input(info.get("version", "N/A"))
         tag_id = f"{package}-{version}-{uuid.uuid4()}"
 

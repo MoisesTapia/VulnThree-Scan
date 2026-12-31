@@ -52,6 +52,98 @@ def test_nested_components_duplicates_and_ambiguous_versions():
     assert [item["status"] for item in result.components] == ["skipped", "ready", "duplicate", "skipped"]
 
 
+@pytest.mark.parametrize(("format", "content"), [
+    ("cyclonedx-json", json.dumps({
+        "bomFormat": "CycloneDX", "specVersion": "1.5",
+        "components": [{"name": "first", "version": "1", "purl": "pkg:pypi/first@1", "bom-ref": "a"},
+                       {"name": "second", "version": "2", "purl": "pkg:pypi/second@2", "bom-ref": "b"}],
+        "dependencies": [{"ref": "a", "dependsOn": ["b", "missing"]}],
+    })),
+    ("cyclonedx-xml", """<bom xmlns="http://cyclonedx.org/schema/bom/1.5"><components>
+        <component bom-ref="a"><name>first</name><version>1</version><purl>pkg:pypi/first@1</purl></component>
+        <component bom-ref="b"><name>second</name><version>2</version><purl>pkg:pypi/second@2</purl></component>
+        </components><dependencies><dependency ref="a"><dependency ref="b"/><dependency ref="missing"/>
+        </dependency></dependencies></bom>"""),
+    ("spdx-json", json.dumps({
+        "spdxVersion": "SPDX-2.3", "packages": [
+            {"SPDXID": "a", "name": "first", "versionInfo": "1",
+             "externalRefs": [{"referenceType": "purl", "referenceLocator": "pkg:pypi/first@1"}]},
+            {"SPDXID": "b", "name": "second", "versionInfo": "2",
+             "externalRefs": [{"referenceType": "purl", "referenceLocator": "pkg:pypi/second@2"}]}],
+        "relationships": [{"spdxElementId": "b", "relationshipType": "DEPENDENCY_OF", "relatedSpdxElement": "a"},
+                          {"spdxElementId": "a", "relationshipType": "DEPENDS_ON", "relatedSpdxElement": "missing"}],
+    })),
+    ("spdx-tag", """SPDXVersion: SPDX-2.3
+PackageName: first
+SPDXID: a
+PackageVersion: 1
+ExternalRef: PACKAGE-MANAGER purl pkg:pypi/first@1
+PackageName: second
+SPDXID: b
+PackageVersion: 2
+ExternalRef: PACKAGE-MANAGER purl pkg:pypi/second@2
+Relationship: a DEPENDS_ON b
+Relationship: a DEPENDS_ON missing
+"""),
+])
+def test_dependency_relationships_are_preserved_without_raw_references(format, content):
+    parsed = parse_sbom(content.encode(), format)
+    assert parsed.components[0]["dependency_indices"] == [1]
+    assert parsed.components[0]["unresolved_dependencies"] == 1
+    assert parsed.components[1]["dependency_indices"] == []
+    assert "missing" not in json.dumps(parsed.components)
+
+
+def test_ambiguous_sbom_reference_does_not_invent_an_edge():
+    content = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
+        {"name": "first", "version": "1", "purl": "pkg:pypi/first@1", "bom-ref": "a"},
+        {"name": "second", "version": "2", "purl": "pkg:pypi/second@2", "bom-ref": "b"},
+        {"name": "third", "version": "3", "purl": "pkg:pypi/third@3", "bom-ref": "b"},
+    ], "dependencies": [{"ref": "a", "dependsOn": ["b"]}]}
+    parsed = parse_sbom(json.dumps(content).encode(), "cyclonedx-json")
+    assert parsed.components[0]["dependency_indices"] == []
+    assert parsed.components[0]["unresolved_dependencies"] == 1
+
+
+def test_mixed_inventory_scan_preserves_ecosystems_and_unknown_scope(monkeypatch):
+    from web.scans.sbom import scan_sbom_inventory
+
+    content = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
+        {"name": "demo", "version": "1", "purl": "pkg:pypi/demo@1"},
+        {"name": "vendor/demo", "version": "2", "purl": "pkg:composer/vendor/demo@2"},
+        {"name": "vendor/tool", "version": "dev-main", "purl": "pkg:composer/vendor/tool@dev-main"},
+    ]}
+    calls = []
+
+    def fake_osv(name, version, ecosystem="PyPI"):
+        calls.append((name, version, ecosystem))
+        return {"version": version, "vulnerabilities": []}
+
+    monkeypatch.setattr("core.scanner.osv_vuln_check", fake_osv)
+    parsed = parse_sbom(json.dumps(content).encode(), "cyclonedx-json")
+    results = scan_sbom_inventory(parsed.requirements)
+    assert calls == [("demo", "1", "PyPI"), ("vendor/demo", "2", "Packagist")]
+    assert results["vendor/demo"]["scope"] == "unknown"
+    assert results["vendor/tool"]["coverage_status"] == "skipped"
+    assert parsed.skipped == 0
+
+
+def test_composer_sbom_rejects_conflicting_versions_and_snapshot_duplicates():
+    from web.scans.sbom import scan_sbom_inventory
+
+    content = {"spdxVersion": "SPDX-2.3", "packages": [
+        {"name": "vendor/demo", "versionInfo": version,
+         "externalRefs": [{"referenceType": "purl", "referenceLocator": f"pkg:composer/vendor/demo@{version}"}]}
+        for version in ("1", "2")
+    ]}
+    parsed = parse_sbom(json.dumps(content).encode(), "spdx-json")
+    assert parsed.skipped == 2 and not parsed.requirements
+    snapshot = json.dumps({"schema": "vulnthree-sbom-v1", "python": [],
+                           "composer": [{"name": "vendor/demo", "version": "1"}] * 2})
+    with pytest.raises(ValueError, match="snapshot"):
+        scan_sbom_inventory(snapshot)
+
+
 def test_unverifiable_identities_and_incomplete_compositions_are_partial():
     content = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
         {"name": "demo", "version": "1", "purl": "pkg:pypi/demo@2"},

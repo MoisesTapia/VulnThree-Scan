@@ -57,8 +57,11 @@ sensibles documentadas desde el entorno a los servicios correspondientes;
 no uses `docker compose config` en logs públicos, pues muestra su contenido.
 Usa una contraseña PostgreSQL segura con caracteres compatibles con URL (por
 ejemplo, una generada con `secrets.token_urlsafe`), ya que se incorpora a la
-URL de conexión. Cambiarla en el entorno no actualiza la contraseña de un
-volumen PostgreSQL ya inicializado.
+URL de conexión. Compose exige que `POSTGRES_PASSWORD` no esté vacía y no
+proporciona una contraseña predeterminada; no valida su fortaleza. Una
+instalación existente debe seguir usando su contraseña actual hasta rotarla
+en PostgreSQL. Cambiarla solo en el entorno no actualiza la contraseña de un
+volumen PostgreSQL ya inicializado y puede impedir la conexión.
 
 ### Variables de entorno
 

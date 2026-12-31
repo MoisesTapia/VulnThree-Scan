@@ -64,3 +64,38 @@ def test_user_deletion_migration_preserves_existing_users():
             assert connection.execute(text("SELECT username, deleted_at FROM users")).one() == ("existing", None)
             migration.downgrade()
         assert connection.execute(text("SELECT username FROM users")).scalar_one() == "existing"
+
+
+def test_project_context_migration_preserves_existing_project():
+    migration = importlib.import_module("migrations.versions.3d4e5f6a7b8c_project_context")
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT)"))
+        connection.execute(text("INSERT INTO projects VALUES ('project-1', 'Existing')"))
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+            assert connection.execute(text(
+                "SELECT name, description, criticality FROM projects"
+            )).one() == ("Existing", None, None)
+            migration.downgrade()
+        assert connection.execute(text("SELECT name FROM projects")).scalar_one() == "Existing"
+
+
+def test_tracking_migration_preserves_existing_project_and_scans():
+    migration = importlib.import_module("migrations.versions.4e5f6a7b8c9d_tracked_findings")
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        connection.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
+        connection.execute(text("CREATE TABLE projects (id VARCHAR(36) PRIMARY KEY, name TEXT)"))
+        connection.execute(text("CREATE TABLE scans (id INTEGER PRIMARY KEY, project_id VARCHAR(36) REFERENCES projects(id))"))
+        connection.execute(text("INSERT INTO projects VALUES ('project-1', 'Existing')"))
+        connection.execute(text("INSERT INTO scans VALUES (1, 'project-1')"))
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+            assert connection.execute(text(
+                "SELECT name, monitoring_interval_hours FROM projects"
+            )).one() == ("Existing", None)
+            migration.downgrade()
+        assert connection.execute(text("SELECT name FROM projects")).scalar_one() == "Existing"
+        assert connection.execute(text("SELECT COUNT(*) FROM scans")).scalar_one() == 1

@@ -92,6 +92,53 @@ son visibles para su propietario. Las claves API están vinculadas a un proyecto
 y requieren membresía vigente y permisos suficientes. Las solicitudes a
 escaneos inexistentes o fuera de ese ámbito devuelven 404.
 
+Para administrar miembros, transferir o eliminar un proyecto, se requieren
+tanto la membresía `owner` como el rol global `workspace_owner` o `admin`.
+Si se degrada el rol global de un propietario, conserva su propiedad, pero no
+puede administrarla hasta que un administrador restaure su rol. Al agregar un
+usuario existente, su rol global no cambia: un usuario global `viewer` no puede
+agregarse como analista hasta que un administrador actualice su rol global.
+
+### Seguimiento de vulnerabilidades
+
+En el detalle de un escaneo, **Observed since** enlaza a una observación
+anterior del mismo aviso, paquete, ecosistema y fuente en el proyecto. Compara
+hasta los 100 escaneos anteriores y detiene la secuencia al no encontrar el
+aviso en un escaneo comparable o cuando no se puede evaluar su cobertura.
+Las versiones pueden cambiar; no se reconcilian alias entre proveedores. El
+recordatorio no demuestra exposición continua entre escaneos ni reparación.
+
+En un escaneo de proyecto, **Track finding** agrega un aviso individual a
+**Tracked findings**. Se sigue el identificador exacto, la fuente y la versión
+de paquete; los alias CVE/GHSA entre fuentes no se reconcilian. Un miembro
+analista o propietario con rol global suficiente puede agregar o detener el
+seguimiento; detenerlo conserva los escaneos ya creados.
+
+El propietario puede activar verificaciones periódicas por proyecto: entre 1 y
+720 horas (24 sugeridas). Está desactivado inicialmente. Al activar, los avisos
+nuevos son elegibles de inmediato; se requiere PostgreSQL y el servicio
+`scan-worker` del perfil `scans`. La cola y verificaciones activas pueden
+retrasar la siguiente ejecución; desactivar no cancela trabajos encolados.
+Cada consulta envía nombre y versión de paquete a su fuente seleccionada y
+evita las cachés de OSV y Snyk. Los proveedores pueden requerir credenciales
+configuradas en el worker.
+
+PyPI admite OSV, NVD y Snyk; Composer solo admite versiones numéricas en OSV.
+NVD produce candidatos de aplicabilidad no confirmada y Snyk público tiene
+cobertura parcial. Una consulta fallida o parcial no cierra un aviso; incluso
+«not observed» en una consulta completa no confirma reparación. El panel
+compara la severidad y CVSS observados con la observación anterior, sin inferir
+alcance en el código del proyecto.
+
+La [base pública de Snyk](https://security.snyk.io/package/pip/urllib3) permite
+consultar avisos desde el navegador, pero el HTML no es una API estable y el
+extractor actual puede omitir avisos o identificar alguno como `N/A`. Según la
+[documentación de autenticación de Snyk](https://docs.snyk.io/developer-tools/snyk-api/authentication-for-api),
+su API requiere plan Enterprise y token autorizado; los tokens de Free y Team
+sirven para CLI, IDE y CI/CD, no para la API. Snyk documenta pruebas de SBOM
+para PyPI y Composer en su [API REST beta](https://docs.snyk.io/developer-tools/snyk-api/using-specific-snyk-apis/sbom-apis/rest-api-endpoint-test-an-sbom-document-for-vulnerabilities);
+esa integración aún no está implementada aquí.
+
 ### Administración global de usuarios
 
 En **Users**, el administrador global puede buscar, crear y editar cuentas,
@@ -208,6 +255,10 @@ El listado permite buscar por nombre entre proyectos con membresía y muestra
 hasta 12 por página. La búsqueda trata `%` y `_` como caracteres literales.
 Cada proyecto muestra sus escaneos e importaciones CLI, paginados de diez en
 diez. Los escaneos anteriores sin proyecto permanecen fuera de estas listas.
+El propietario puede registrar una descripción y una criticidad manual
+(`critical`, `high`, `medium`, `low`); los proyectos existentes permanecen sin
+clasificar hasta que se indique. La criticidad representa el contexto del
+proyecto y no se calcula automáticamente a partir de sus vulnerabilidades.
 En pantallas amplias, la administración de miembros y claves aparece a la
 izquierda de los escaneos. Cada usuario puede revisar sus propias claves,
 permisos, vencimiento y último uso, o revocarlas; su valor solo se muestra al
@@ -220,6 +271,25 @@ El historial identifica el proyecto de cada escaneo. El detalle muestra hasta
 20 hallazgos por página agrupados por paquete. La cobertura y los paquetes
 sin hallazgos también tienen paginación independiente de 20 entradas. Los
 reportes descargables y la respuesta JSON siguen incluyendo todos los hallazgos.
+El detalle permite filtrar hallazgos por severidad y por límites de CVSS;
+los registros sin puntuación no coinciden con un intervalo numérico. El
+contexto procede de los detalles proporcionados por la fuente y no demuestra
+que el código vulnerable sea utilizado o explotable en el proyecto.
+La consulta de dependencias muestra restricciones declaradas por PyPI, no
+versiones instaladas. Para analizar versiones reales es necesario aportar un
+inventario o archivo de dependencias fijadas del proyecto.
+
+**Inventory dependency tree** muestra relaciones y versiones suministradas por
+`composer.lock` o por SBOM CycloneDX (JSON/XML) y SPDX (JSON/tag-value), junto
+con los avisos y la cobertura del mismo escaneo. Solo se conservan nombres de
+requisitos Composer, no restricciones, URLs ni metadatos de repositorios. Los
+requisitos de plataforma se omiten; nombres sin componente correspondiente se
+marcan como no resueltos. Una relación Composer declarada no demuestra qué
+proveedor virtual seleccionó el solver, y un SBOM puede estar incompleto.
+Los archivos `requirements.txt` son inventarios planos: no se inventan sus
+relaciones. Los inventarios y escaneos guardados anteriormente no conservan
+estas relaciones; es necesario cargarlos o escanearlos nuevamente. El árbol
+limita ciclos, profundidad y nodos para evitar expansiones ilimitadas.
 El historial se puede filtrar por proyecto accesible y estado almacenado; el
 filtro `completed` incluye escaneos históricos mostrados como `unverified`
 cuando no tienen cobertura. Los formularios muestran progreso y evitan envíos
@@ -401,7 +471,9 @@ asociado tanto al proyecto como al inventario y aparece en los escaneos del
 proyecto. La cola se usa si está habilitada.
 
 Solo se analizan con OSV los paquetes identificados inequívocamente mediante
-un PURL `pkg:pypi/...` y una versión exacta. Los componentes sin PURL, de
+un PURL `pkg:pypi/...` o `pkg:composer/vendor/package@version` y una versión exacta.
+Los componentes Composer de un SBOM se registran con ámbito `unknown`, pues
+estos formatos no identifican necesariamente producción o desarrollo. Los componentes sin PURL, de
 otros ecosistemas, con identidad contradictoria, calificadores o múltiples
 versiones de un mismo paquete se muestran como no analizables. Si hay entradas
 omitidas, un escaneo exitoso se marca **partial**; si ningún proveedor produce
@@ -411,8 +483,18 @@ analizables no permite iniciar un escaneo.
 La importación extrae campos acotados, no valida todo el esquema ni verifica
 firmas o la integridad/exhaustividad del SBOM. La cobertura solo describe los
 componentes recibidos y las fuentes consultadas. Los nuevos reportes CycloneDX
-y SPDX generados por el CLI incluyen PURL para paquetes Python identificados;
+y SPDX generados por el CLI incluyen PURL para paquetes Python y Composer identificados;
 reportes anteriores sin PURL pueden quedar sin componentes analizables.
+
+En **Scans → Composer** puede subirse `composer.lock` (máximo 2 MiB y 500
+paquetes) a cualquier proyecto autorizado, incluso si ya tiene escaneos Python.
+Se separan `production` y `development`; `composer.json` sin lock no se admite.
+No se ejecuta Composer y se conservan nombres, versiones, ámbitos y nombres de
+requisitos entre paquetes, no restricciones, URLs ni metadatos de repositorios. Las ramas y versiones no verificables se
+marcan omitidas. La consulta OSV Packagist envía nombres y versiones y no
+demuestra cobertura de paquetes privados o repositorios alternativos.
+La comparación histórica detallada y la comparación de versiones siguen
+limitadas a Python; los recordatorios y el árbol de inventario también admiten Composer.
 
 ### Endpoints AI
 
@@ -431,8 +513,9 @@ FLASK_ENV=production
 SECRET_KEY=change-me-in-production
 
 # Base de datos
-DATABASE_URL=postgresql://vulnthree:vulnthree@db:5432/vulnthree
-POSTGRES_PASSWORD=vulnthree
+# Inyectar la contraseña única de PostgreSQL de forma segura.
+POSTGRES_PASSWORD=<inyectar-de-forma-segura>
+# Compose construye DATABASE_URL con esa contraseña; usa caracteres compatibles con URL.
 
 # Cache
 REDIS_URL=redis://redis:6379/0

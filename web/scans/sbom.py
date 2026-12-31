@@ -1,4 +1,4 @@
-"""Extract a bounded Python inventory from supported SBOM serializations."""
+"""Extract bounded PyPI and Composer inventories from supported SBOM serializations."""
 
 import json
 from collections import defaultdict
@@ -12,10 +12,12 @@ from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 from core.requirements import parse_pinned_requirements
+from core.composer import valid_composer_identity
 
 
 MAX_SBOM_BYTES = 2 * 1024 * 1024
 MAX_COMPONENTS = 500
+MAX_RELATIONSHIPS = 10000
 CYCLONEDX_VERSIONS = {"1.4", "1.5", "1.6"}
 SPDX_VERSIONS = {"SPDX-2.2", "SPDX-2.3"}
 
@@ -179,7 +181,7 @@ def _spdx_tag(raw):
 
 def _component(name, version, purls):
     provided_name, provided_version = name, version
-    name = name if isinstance(name, str) and len(name) <= 128 and name.isprintable() else None
+    name = name if isinstance(name, str) and len(name) <= 200 and name.isprintable() else None
     version = version if isinstance(version, str) and len(version) <= 64 and version.isprintable() else None
     component = {"name": name or "Unknown", "version": version, "ecosystem": "unknown",
                  "status": "skipped", "reason": "Missing or ambiguous package identity."}
@@ -193,10 +195,24 @@ def _component(name, version, purls):
     except ValueError:
         return component
     component["ecosystem"] = package.type
-    if package.type != "pypi":
-        component["reason"] = "Only PyPI packages can be analyzed."
+    if package.type not in ("pypi", "composer"):
+        component["reason"] = "Only PyPI and Composer packages can be analyzed."
         return component
-    if package.namespace or package.subpath or package.qualifiers:
+    if package.subpath or package.qualifiers:
+        return component
+    if package.type == "composer":
+        if not package.namespace or not package.name:
+            return component
+        actual_name = f"{package.namespace}/{package.name}"
+        actual_version = package.version or version
+        if (not valid_composer_identity(actual_name, actual_version)
+                or (name and name not in (actual_name, package.name))
+                or (version and package.version and version != package.version)):
+            return component
+        component.update(name=actual_name, version=actual_version, ecosystem="composer",
+                         scope="unknown", status="ready", reason=None)
+        return component
+    if package.namespace:
         return component
     actual_name = package.name
     actual_version = package.version or version
@@ -217,6 +233,130 @@ def _component(name, version, purls):
     return component
 
 
+def _dependency_records(raw, format):
+    refs, edges = [], []
+    present = False
+
+    def add_edge(source, target):
+        if not isinstance(source, str) or not isinstance(target, str):
+            raise ValueError("Invalid SBOM dependency relationship.")
+        if len(source) > 2048 or len(target) > 2048:
+            raise ValueError("SBOM dependency reference is too long.")
+        edges.append((source, target))
+        if len(edges) > MAX_RELATIONSHIPS:
+            raise ValueError("SBOM contains too many dependency relationships.")
+
+    if format == "cyclonedx-json":
+        data = _json_document(raw)
+
+        def collect(items):
+            for item in items:
+                refs.append(item.get("bom-ref"))
+                if "components" in item:
+                    collect(item["components"])
+
+        root = data.get("metadata", {}).get("component")
+        if root is not None:
+            collect([root])
+        collect(data.get("components", []))
+        refs.extend([None] * len(data.get("services", [])))
+        refs.extend(None for item in data.get("compositions", [])
+                    if not isinstance(item, dict) or item.get("aggregate") != "complete")
+        present = "dependencies" in data
+        dependencies = data.get("dependencies", [])
+        if not isinstance(dependencies, list):
+            raise ValueError("Invalid CycloneDX dependencies.")
+        for item in dependencies:
+            if not isinstance(item, dict) or not isinstance(item.get("dependsOn", []), list):
+                raise ValueError("Invalid CycloneDX dependencies.")
+            for target in item.get("dependsOn", []):
+                add_edge(item.get("ref"), target)
+    elif format == "cyclonedx-xml":
+        root = ElementTree.fromstring(raw, forbid_dtd=True, forbid_entities=True, forbid_external=True)
+        namespace = root.tag.split("}", 1)[0] + "}"
+        refs = [node.get("bom-ref") for node in root.iter(f"{namespace}component")]
+        refs.extend(None for _ in root.iter(f"{namespace}service"))
+        refs.extend(None for node in root.iter(f"{namespace}composition")
+                    if node.findtext(f"{namespace}aggregate") != "complete")
+        dependencies = root.find(f"{namespace}dependencies")
+        present = dependencies is not None
+        if present:
+            for item in dependencies.findall(f"{namespace}dependency"):
+                for target in item.findall(f"{namespace}dependency"):
+                    add_edge(item.get("ref"), target.get("ref"))
+    elif format == "spdx-json":
+        data = _json_document(raw)
+        refs = [package.get("SPDXID") for package in data.get("packages", [])]
+        present = "relationships" in data
+        relationships = data.get("relationships", [])
+        if not isinstance(relationships, list):
+            raise ValueError("Invalid SPDX relationships.")
+        for item in relationships:
+            if not isinstance(item, dict):
+                raise ValueError("Invalid SPDX relationships.")
+            kind = item.get("relationshipType")
+            if kind == "DEPENDS_ON":
+                add_edge(item.get("spdxElementId"), item.get("relatedSpdxElement"))
+            elif kind == "DEPENDENCY_OF":
+                add_edge(item.get("relatedSpdxElement"), item.get("spdxElementId"))
+    else:
+        current = None
+        in_text = False
+        for line in raw.decode("utf-8-sig").splitlines():
+            if in_text:
+                if "</text>" in line:
+                    in_text = False
+                continue
+            if "<text>" in line and "</text>" not in line:
+                in_text = True
+            key, separator, value = line.partition(":")
+            if not separator:
+                continue
+            value = value.strip()
+            if key == "PackageName":
+                refs.append(None)
+                current = len(refs) - 1
+            elif key in ("FileName", "SnippetSPDXID", "Relationship", "AnnotationDate"):
+                current = None
+            elif current is not None and key == "SPDXID":
+                refs[current] = value
+            if key == "Relationship":
+                present = True
+                parts = value.split()
+                if len(parts) != 3:
+                    raise ValueError("Invalid SPDX relationship.")
+                source, kind, target = parts
+                if kind == "DEPENDS_ON":
+                    add_edge(source, target)
+                elif kind == "DEPENDENCY_OF":
+                    add_edge(target, source)
+    return refs, edges, present
+
+
+def _attach_dependencies(raw, format, components):
+    refs, edges, present = _dependency_records(raw, format)
+    if not present:
+        return
+    if len(refs) != len(components):
+        raise ValueError("SBOM dependency references do not match its components.")
+    indexes = {}
+    for index, ref in enumerate(refs):
+        if isinstance(ref, str) and ref and len(ref) <= 2048 and ref.isprintable():
+            indexes.setdefault(ref, []).append(index)
+    for component in components:
+        component["dependency_indices"] = []
+        component["unresolved_dependencies"] = 0
+    for source, target in edges:
+        origins, destinations = indexes.get(source, []), indexes.get(target, [])
+        if len(origins) != 1:
+            continue
+        origin = components[origins[0]]
+        if len(destinations) != 1:
+            origin["unresolved_dependencies"] += 1
+        elif destinations[0] not in origin["dependency_indices"]:
+            origin["dependency_indices"].append(destinations[0])
+
+
 def parse_sbom(raw, format):
     if not isinstance(raw, bytes) or not raw or len(raw) > MAX_SBOM_BYTES:
         raise ValueError("SBOM must be between 1 byte and 2 MiB.")
@@ -231,20 +371,71 @@ def parse_sbom(raw, format):
     if not entries or len(entries) > MAX_COMPONENTS:
         raise ValueError("SBOM must contain between 1 and 500 components.")
     components = [_component(*entry) for entry in entries]
+    _attach_dependencies(raw, format, components)
     versions = defaultdict(set)
     for component in components:
         if component["status"] == "ready":
-            versions[canonicalize_name(component["name"])].add(Version(component["version"]))
+            ecosystem = component["ecosystem"]
+            name = component["name"] if ecosystem == "composer" else canonicalize_name(component["name"])
+            version_key = component["version"] if ecosystem == "composer" else Version(component["version"])
+            versions[(ecosystem, name)].add(version_key)
     pins = {}
     for component in components:
         if component["status"] != "ready":
             continue
-        key = canonicalize_name(component["name"])
+        ecosystem = component["ecosystem"]
+        name = component["name"] if ecosystem == "composer" else canonicalize_name(component["name"])
+        key = (ecosystem, name)
         if len(versions[key]) > 1:
             component.update(status="skipped", reason="Multiple versions of this package cannot be scanned together.")
         elif key in pins:
             component.update(status="duplicate", reason="Same package and version already included.")
         else:
-            pins[key] = f'{component["name"]}=={component["version"]}'
+            pins[key] = component
     skipped = sum(component["status"] == "skipped" for component in components)
-    return ParsedSBOM(format, version, components, "\n".join(pins.values()), skipped)
+    if any(key[0] == "composer" for key in pins):
+        requirements = json.dumps({
+            "schema": "vulnthree-sbom-v1",
+            "python": [f'{item["name"]}=={item["version"]}' for key, item in pins.items() if key[0] == "pypi"],
+            "composer": [{"name": item["name"], "version": item["version"]}
+                         for key, item in pins.items() if key[0] == "composer"],
+        }, separators=(",", ":"), ensure_ascii=True)
+    else:
+        requirements = "\n".join(f'{item["name"]}=={item["version"]}' for item in pins.values())
+    return ParsedSBOM(format, version, components, requirements, skipped)
+
+
+def scan_sbom_inventory(snapshot):
+    """Scan legacy PyPI requirements or a strictly validated mixed inventory."""
+    from core.scanner import scan_composer_packages, scan_requirements_content
+
+    if not isinstance(snapshot, str) or len(snapshot) > MAX_SBOM_BYTES:
+        raise ValueError("Invalid SBOM inventory snapshot.")
+    if not snapshot.startswith("{"):
+        return scan_requirements_content(snapshot)
+    try:
+        data = json.loads(snapshot, object_pairs_hook=_unique_json)
+    except (json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("Invalid SBOM inventory snapshot.") from exc
+    if (not isinstance(data, dict) or set(data) != {"schema", "python", "composer"}
+            or data["schema"] != "vulnthree-sbom-v1"
+            or not isinstance(data["python"], list) or not isinstance(data["composer"], list)
+            or not data["composer"] or len(data["python"]) + len(data["composer"]) > MAX_COMPONENTS
+            or not all(isinstance(item, str) and "\n" not in item and "\r" not in item for item in data["python"])):
+        raise ValueError("Invalid SBOM inventory snapshot.")
+    python_pins = "\n".join(data["python"])
+    if python_pins:
+        parsed = parse_pinned_requirements(python_pins)
+        if len(parsed) != len(data["python"]):
+            raise ValueError("Invalid SBOM inventory snapshot.")
+    seen = set()
+    composer = []
+    for item in data["composer"]:
+        if (not isinstance(item, dict) or set(item) != {"name", "version"}
+                or not valid_composer_identity(item["name"], item["version"]) or item["name"] in seen):
+            raise ValueError("Invalid SBOM inventory snapshot.")
+        seen.add(item["name"])
+        composer.append({**item, "scope": "unknown"})
+    results = scan_requirements_content(python_pins) if python_pins else {}
+    results.update(scan_composer_packages(composer))
+    return results

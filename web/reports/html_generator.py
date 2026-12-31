@@ -29,6 +29,7 @@ tr:hover { background: #1f2b47; }
 .severity-high { background: #ff6b35; color: #fff; }
 .severity-medium { background: #ffa502; color: #1a1a2e; }
 .severity-low { background: #2ed573; color: #1a1a2e; }
+.severity-unknown { background: #6b7280; color: #fff; }
 .meta { color: #888; font-size: 0.9em; margin-bottom: 20px; }
 .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #2a2a4a; color: #666; font-size: 0.8em; text-align: center; }
 """
@@ -37,7 +38,7 @@ tr:hover { background: #1f2b47; }
 def _severity_class(severity: str | None) -> str:
     """Return CSS class name for a severity level."""
     if not severity:
-        return "severity-low"
+        return "severity-unknown"
     s = severity.lower()
     if s in ("critical",):
         return "severity-critical"
@@ -45,7 +46,9 @@ def _severity_class(severity: str | None) -> str:
         return "severity-high"
     if s in ("medium", "moderate"):
         return "severity-medium"
-    return "severity-low"
+    if s == "low":
+        return "severity-low"
+    return "severity-unknown"
 
 
 def generate_html_report(scan_data: dict) -> str:

@@ -1,5 +1,7 @@
 """Project membership, token scoping, and legacy scan access."""
 
+import pytest
+
 from test.integration.test_scan_access import _csrf_token, _login, portal  # noqa: F401
 
 from web.auth.decorators import _compute_token_fingerprint
@@ -20,6 +22,7 @@ def test_delete_project_removes_related_data_and_requires_owner(portal):
 
     app, users, scans = portal
     with app.app_context():
+        db.session.get(User, users["alice"]).role = "workspace_owner"
         project = Project.query.filter_by(owner_id=users["alice"]).one()
         project_id = project.id
         ProjectMembership.query.filter_by(project_id=project_id, user_id=users["alice"]).one().role = "owner"
@@ -55,6 +58,7 @@ def test_delete_project_removes_related_data_and_requires_owner(portal):
 def test_delete_project_refuses_active_scans_and_transfer_allows_user_removal(portal):
     app, users, scans = portal
     with app.app_context():
+        db.session.get(User, users["alice"]).role = "workspace_owner"
         project = Project.query.filter_by(owner_id=users["alice"]).one()
         project_id = project.id
         ProjectMembership.query.filter_by(project_id=project_id, user_id=users["alice"]).one().role = "owner"
@@ -90,6 +94,210 @@ def _token(user_id, project_id, raw, permissions="write"):
     return APIToken(user_id=user_id, project_id=project_id, name="test", permissions=permissions,
                     token_hash=bcrypt.generate_password_hash(raw).decode(),
                     token_fingerprint=_compute_token_fingerprint(raw))
+
+
+def test_project_context_requires_owner_and_validates_input(portal):
+    app, users, _ = portal
+    with app.app_context():
+        project_id = Project.query.filter_by(owner_id=users["admin"]).one().id
+    client = app.test_client()
+    _login(client, users["admin"])
+    url = f"/projects/{project_id}/context"
+    response = client.post(url, data={"description": "<script>context</script>", "criticality": "high"})
+    assert response.status_code == 302
+    page = client.get(f"/projects/{project_id}")
+    assert b"&lt;script&gt;context&lt;/script&gt;" in page.data
+    assert b"<script>context</script>" not in page.data
+    assert b"High" in page.data
+    client.post(url, data={"description": "changed", "criticality": "invalid"})
+    with app.app_context():
+        project = db.session.get(Project, project_id)
+        assert project.description == "<script>context</script>"
+        assert project.criticality == "high"
+    _login(client, users["bob"])
+    assert client.post(url, data={"description": "unauthorized", "criticality": "low"}).status_code in (403, 404)
+
+
+def test_composer_upload_and_push_are_project_scoped(portal, monkeypatch):
+    import json
+    from io import BytesIO
+    from core import scanner
+
+    app, users, _ = portal
+    with app.app_context():
+        project_id = Project.query.filter_by(owner_id=users["analyst"]).one().id
+        other_id = Project.query.filter_by(owner_id=users["bob"]).one().id
+        db.session.add(_token(users["analyst"], project_id, "composer-write"))
+        db.session.commit()
+    monkeypatch.setattr(scanner, "osv_vuln_check", lambda name, version, ecosystem="PyPI": {
+        "version": version, "vulnerabilities": [],
+    })
+    lock = json.dumps({
+        "packages": [{"name": "vendor/app", "version": "1.0", "source": {"url": "private-secret"}}],
+        "packages-dev": [{"name": "vendor/tool", "version": "dev-main"}],
+    }).encode()
+    client = app.test_client()
+    _login(client, users["analyst"])
+    denied = client.post("/scans/composer", data={
+        "project_id": other_id, "file": (BytesIO(lock), "composer.lock"),
+    })
+    assert denied.status_code == 404
+    response = client.post("/scans/composer", data={
+        "project_id": project_id, "file": (BytesIO(lock), "composer.lock"),
+    })
+    assert response.status_code == 201
+    with app.app_context():
+        scan = db.session.get(Scan, response.json["id"])
+        assert scan.project_id == project_id
+        assert "private-secret" not in scan.packages_input
+        assert scan.status == "partial"
+        assert [(item["scope"], item["status"]) for item in scan.coverage] == [
+            ("production", "success"), ("development", "skipped"),
+        ]
+    headers = {"Authorization": "Bearer composer-write"}
+    api = client.post("/api/v1/scans/composer", data={"file": (BytesIO(lock), "composer.lock")}, headers=headers)
+    assert api.status_code == 201
+    invalid = client.post("/api/v1/scans/composer", data={
+        "file": (BytesIO(b'{"require":{}}'), "composer.json"),
+    }, headers=headers)
+    assert invalid.status_code == 400
+    coverage = api.json["coverage"]
+    snapshot = json.dumps({"packages": [{"name": "vendor/app", "version": "1.0"}],
+                           "packages-dev": [{"name": "vendor/tool", "version": "dev-main"}]})
+    payload = {"ecosystem": "composer", "packages_input": snapshot, "coverage": coverage, "results": []}
+    pushed = client.post("/api/v1/scans/push", json=payload, headers=headers)
+    assert pushed.status_code == 201
+    assert pushed.json["status"] == "partial"
+    payload["coverage"][1]["status"] = "success"
+    assert client.post("/api/v1/scans/push", json=payload, headers=headers).status_code == 400
+
+
+def test_composer_web_upload_requires_csrf(portal):
+    from io import BytesIO
+    app, users, _ = portal
+    app.config["WTF_CSRF_ENABLED"] = True
+    client = app.test_client()
+    _login(client, users["analyst"])
+    with app.app_context():
+        project_id = Project.query.filter_by(owner_id=users["analyst"]).one().id
+    response = client.post("/scans/composer", data={
+        "project_id": project_id,
+        "file": (BytesIO(b'{"packages":[],"packages-dev":[]}'), "composer.lock"),
+    })
+    assert response.status_code == 400
+    assert b"CSRF" in response.data
+
+
+def test_composer_detail_preserves_version_prefix(portal):
+    from web.models.scan import ScanResult
+
+    app, users, _ = portal
+    with app.app_context():
+        project_id = Project.query.filter_by(owner_id=users["analyst"]).one().id
+        scan = Scan(
+            user_id=users["analyst"], project_id=project_id, scan_type="composer",
+            packages_input="", status="completed", coverage=[{
+                "package_name": "vendor/app", "package_version": "v2.7.0", "source": "osv",
+                "ecosystem": "composer", "scope": "production", "status": "success",
+                "error": None, "recorded_at": "2026-01-01T00:00:00Z",
+            }],
+        )
+        db.session.add(scan)
+        db.session.flush()
+        db.session.add(ScanResult(scan_id=scan.id, package_name="vendor/app",
+                                  package_version="v2.7.0", source="osv", vuln_id="TEST-1"))
+        db.session.commit()
+        scan_id = scan.id
+    client = app.test_client()
+    _login(client, users["analyst"])
+    response = client.get(f"/scans/{scan_id}")
+    assert response.status_code == 200
+    assert b">v2.7.0</span>" in response.data
+    assert b">vv2.7.0</span>" not in response.data
+
+
+def test_composer_scan_keeps_and_displays_transitive_locked_dependencies(portal, monkeypatch):
+    from io import BytesIO
+    import json
+
+    app, users, _ = portal
+    with app.app_context():
+        project_id = Project.query.filter_by(owner_id=users["analyst"]).one().id
+    monkeypatch.setattr("core.scanner.osv_vuln_check", lambda name, version, ecosystem="PyPI": {
+        "version": version, "vulnerabilities": [{"id": "LEAF", "severity": "high"}] if name == "vendor/leaf" else [],
+    })
+    lock = {"packages": [
+        {"name": "vendor/app", "version": "1", "require": {"vendor/middle": "^2", "vendor/missing": "*"}},
+        {"name": "vendor/middle", "version": "2", "require": {"vendor/leaf": "^3"}},
+        {"name": "vendor/leaf", "version": "3"}], "packages-dev": []}
+    client = app.test_client()
+    _login(client, users["analyst"])
+    response = client.post("/scans/composer", data={
+        "project_id": project_id, "file": (BytesIO(json.dumps(lock).encode()), "composer.lock"),
+    })
+    assert response.status_code == 201
+    scan_id = response.json["id"]
+    tree = client.get(f"/scans/{scan_id}/dependency-tree?package=vendor/app&version=1&ecosystem=composer")
+    assert b"vendor/app==1" in tree.data and b"vendor/middle==2" in tree.data and b"vendor/leaf==3" in tree.data
+    assert b"1 recorded finding" in tree.data and b"1 declared relationship" in tree.data
+    assert b"LEAF" in tree.data
+    with app.app_context():
+        snapshot = db.session.get(Scan, scan_id).packages_input
+        assert "^2" not in snapshot and "^3" not in snapshot
+    _login(client, users["bob"])
+    assert client.get(f"/scans/{scan_id}/dependency-tree?package=vendor/app&version=1&ecosystem=composer").status_code == 404
+
+
+def test_composer_cli_push_payload_is_accepted_by_the_api(portal, monkeypatch):
+    from types import SimpleNamespace
+    from cli.main import _push_to_portal
+    from core import scanner
+    import requests
+
+    app, users, _ = portal
+    with app.app_context():
+        project_id = Project.query.filter_by(owner_id=users["analyst"]).one().id
+        db.session.add(_token(users["analyst"], project_id, "composer-cli"))
+        db.session.commit()
+    monkeypatch.setattr(scanner, "osv_vuln_check", lambda name, version, ecosystem="PyPI": {
+        "version": version, "vulnerabilities": [{"id": "TEST-1", "severity": "high"}],
+    })
+    results = scanner.scan_composer_packages([
+        {"name": "vendor/app", "version": "1.0", "scope": "production"},
+        {"name": "vendor/tool", "version": "dev-main", "scope": "development"},
+    ])
+    client = app.test_client()
+
+    class Response:
+        def __init__(self, response):
+            self.status_code = response.status_code
+            self.text = response.get_data(as_text=True)
+            self.data = response.get_json()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def json(self):
+            return self.data
+
+    def post(url, json, headers, timeout, allow_redirects):
+        assert url == "https://portal.example/api/v1/scans/push"
+        assert not allow_redirects
+        return Response(client.post("/api/v1/scans/push", json=json, headers=headers))
+
+    monkeypatch.setattr(requests, "post", post)
+    graph = {"vendor/app": ["vendor/tool"], "vendor/tool": []}
+    _push_to_portal(SimpleNamespace(push="https://portal.example", api_token="composer-cli",
+                                    _composer_graph=graph), results)
+    with app.app_context():
+        scan = Scan.query.filter_by(scan_type="push", project_id=project_id).one()
+        assert scan.status == "partial" and scan.total_vulnerabilities == 1
+        assert {item["scope"] for item in scan.coverage} == {"production", "development"}
+        import json
+        assert json.loads(scan.packages_input)["_vulnthree_dependencies"] == graph
 
 
 def test_login_split_preserves_form_and_registration(portal):
@@ -365,7 +573,7 @@ def test_project_new_scan_preselects_only_authorized_project(portal):
     assert link is not None
     history = BeautifulSoup(client.get(link["href"]).data, "html.parser")
     selects = history.select("#new-scan select[name='project_id']")
-    assert len(selects) == 3
+    assert len(selects) == 4
     assert all(select.select_one("option[selected]")["value"] == project_id for select in selects)
     assert client.get(f"/scans/?project_id={other_id}").status_code == 404
     assert client.get("/scans/?project_id=invalid").status_code == 400
@@ -435,6 +643,7 @@ def test_project_key_management_displays_own_keys_and_expiry(portal):
 
     app, users, scans = portal
     with app.app_context():
+        db.session.get(User, users["alice"]).role = "workspace_owner"
         project_id = db.session.get(Scan, scans["alice_new"]).project_id
         ProjectMembership.query.filter_by(project_id=project_id, user_id=users["alice"]).one().role = "owner"
         active = _token(users["alice"], project_id, "active-key", "write")
@@ -502,9 +711,71 @@ def test_existing_member_form_adds_user_without_changing_password(portal):
         assert db.session.get(User, users["bob"]).check_password("Test!Password2026")
 
 
+def test_adding_existing_viewer_cannot_promote_global_role(portal):
+    app, users, _ = portal
+    with app.app_context():
+        db.session.get(User, users["alice"]).role = "workspace_owner"
+        project = Project.query.filter_by(owner_id=users["alice"]).one()
+        ProjectMembership.query.filter_by(project_id=project.id, user_id=users["alice"]).one().role = "owner"
+        other = Project.query.filter_by(owner_id=users["bob"]).one()
+        ProjectMembership.query.filter_by(project_id=other.id, user_id=users["bob"]).one().role = "analyst"
+        APIToken.query.filter_by(user_id=users["bob"], project_id=other.id).one().permissions = "write"
+        project_id = project.id
+        db.session.commit()
+
+    client = app.test_client()
+    headers = {"Authorization": "Bearer token-bob"}
+    assert client.post("/api/v1/scans/push", headers=headers, json={}).status_code == 403
+    _login(client, users["alice"])
+    app.config["WTF_CSRF_ENABLED"] = True
+    token = _csrf_token(client.get(f"/projects/{project_id}"))
+    response = client.post(f"/projects/{project_id}/members", data={
+        "csrf_token": token, "username": "bob", "role": "analyst",
+    }, follow_redirects=True)
+    assert b"global role" in response.data
+    with app.app_context():
+        assert db.session.get(User, users["bob"]).role == "viewer"
+        assert ProjectMembership.query.filter_by(project_id=project_id, user_id=users["bob"]).first() is None
+    assert client.post("/api/v1/scans/push", headers=headers, json={}).status_code == 403
+
+
+@pytest.mark.parametrize("role", ["viewer", "analyst"])
+def test_degraded_owner_cannot_manage_project_members_or_ownership(portal, role):
+    app, users, _ = portal
+    with app.app_context():
+        user = db.session.get(User, users["alice"])
+        user.role = role
+        project = Project.query.filter_by(owner_id=user.id).one()
+        ProjectMembership.query.filter_by(project_id=project.id, user_id=user.id).one().role = "owner"
+        db.session.add(ProjectMembership(project_id=project.id, user_id=users["admin"], role="analyst"))
+        project_id = project.id
+        db.session.commit()
+    app.config["WTF_CSRF_ENABLED"] = True
+    client = app.test_client()
+    _login(client, users["alice"])
+    page = client.get(f"/projects/{project_id}")
+    token = _csrf_token(page)
+    assert b'id="add-existing-member"' not in page.data
+    assert b'id="create-project-member"' not in page.data
+    assert b"Transfer ownership" not in page.data
+    for path, data in (
+        ("members", {"username": "replacement", "password": "Strong!Password2026", "role": "analyst"}),
+        (f"members/{users['admin']}/remove", {}),
+        ("transfer", {"username": "admin"}),
+        ("delete", {}),
+    ):
+        assert client.post(f"/projects/{project_id}/{path}",
+                           data={"csrf_token": token, **data}).status_code == 403
+    with app.app_context():
+        assert User.query.filter_by(username="replacement").first() is None
+        assert db.session.get(Project, project_id).owner_id == users["alice"]
+        assert ProjectMembership.query.filter_by(project_id=project_id, user_id=users["admin"]).one()
+
+
 def test_removing_and_readding_member_does_not_restore_old_tokens(portal):
     app, users, _ = portal
     with app.app_context():
+        db.session.get(User, users["alice"]).role = "workspace_owner"
         project = Project(name="Shared", owner_id=users["alice"])
         db.session.add(project)
         db.session.flush()

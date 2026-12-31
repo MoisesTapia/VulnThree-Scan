@@ -110,6 +110,12 @@ def tick():
         if not acquired:
             return
         jobs.recover_interrupted()
+        from web.scans.monitoring import schedule_due_watch
+        try:
+            schedule_due_watch()
+        except jobs.QueueUnavailable:
+            db.session.rollback()
+            logging.warning("Monitoring could not enqueue a check: scan queue is full")
         claim = jobs.claim_next()
         if claim:
             run_claim(claim)

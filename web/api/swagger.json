@@ -55,6 +55,8 @@
         "properties": {
           "package_name": { "type": "string", "nullable": true, "description": "Null for a scan-wide execution error." },
           "package_version": { "type": "string", "nullable": true, "description": "Null for a scan-wide execution error." },
+          "ecosystem": { "type": "string", "enum": ["composer"], "description": "Present for Composer entries." },
+          "scope": { "type": "string", "enum": ["production", "development", "unknown"] },
           "source": { "type": "string" },
           "status": { "type": "string", "enum": ["success", "partial", "failed", "skipped"] },
           "error": { "type": "string", "nullable": true },
@@ -67,6 +69,8 @@
         "properties": {
           "package_name": { "type": "string" },
           "package_version": { "type": "string" },
+          "ecosystem": { "type": "string", "enum": ["composer"] },
+          "scope": { "type": "string", "enum": ["production", "development"] },
           "source": { "type": "string" },
           "status": { "type": "string", "enum": ["success", "partial", "failed", "skipped"] },
           "error": { "type": "string", "nullable": true },
@@ -77,7 +81,7 @@
         "type": "object",
         "properties": {
           "id": { "type": "integer", "example": 15 },
-          "scan_type": { "type": "string", "enum": ["single", "requirements", "lambda_layer", "push"] },
+          "scan_type": { "type": "string", "enum": ["single", "requirements", "lambda_layer", "composer", "sbom", "push", "monitoring"] },
           "total_packages": { "type": "integer", "example": 5 },
           "total_vulnerabilities": { "type": "integer", "example": 3 },
           "critical_count": { "type": "integer", "example": 1 },
@@ -85,7 +89,7 @@
           "medium_count": { "type": "integer", "example": 1 },
           "low_count": { "type": "integer", "example": 0 },
           "status": { "type": "string", "enum": ["pending", "running", "completed", "partial", "failed", "cancelled", "unverified"] },
-          "source": { "type": "string", "enum": ["web", "api", "cli"] },
+          "source": { "type": "string", "enum": ["web", "api", "cli", "monitoring"] },
           "created_at": { "type": "string", "format": "date-time" }
         }
       },
@@ -381,7 +385,7 @@
       "post": {
         "tags": ["Scans"],
         "summary": "Push pre-computed scan results",
-        "description": "Store externally computed results. Coverage is asserted by the client, not verified by the server; omission marks the scan partial.",
+        "description": "Store externally computed results. Coverage is asserted by the client, not verified by the server. Composer requires coverage for every package, with ecosystem composer, matching production/development scope and source osv. Unsupported branch versions must be skipped. For Python, omitting coverage marks the scan partial.",
         "requestBody": {
           "required": true,
           "content": {
@@ -392,9 +396,10 @@
                 "properties": {
                   "packages_input": {
                     "type": "string",
-                    "description": "Original packages input string",
+                    "description": "Pinned Python requirements, or a sanitized composer.lock JSON snapshot for Composer.",
                     "example": "flask==2.2.5\nrequests==2.31.0"
                   },
+                  "ecosystem": { "type": "string", "enum": ["pypi", "composer"], "default": "pypi" },
                   "results": {
                     "type": "array",
                     "items": {
@@ -454,6 +459,37 @@
               }
             }
           }
+        }
+      }
+    },
+    "/scans/composer": {
+      "post": {
+        "tags": ["Scans"],
+        "summary": "Upload and scan a Composer lockfile",
+        "description": "Requires a project-scoped write token and current owner or analyst membership. Scans production and development packages using OSV Packagist; this does not verify coverage for private or alternate repositories. Retains package names, versions, scopes and declared package dependency names, but not constraints or repository metadata. Branch versions are skipped. Inspect status and coverage even after a 201 response.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary", "description": "composer.lock, at most 2 MiB and 500 packages" },
+                  "async": { "type": "boolean", "default": false, "description": "Multipart field true or false. Queueing requires PostgreSQL and a scan worker." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Scan executed; inspect status and coverage for completeness", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScanFull" } } } },
+          "202": { "description": "Queued scan", "headers": { "Location": { "description": "URL for polling scan status", "schema": { "type": "string" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScanFull" } } } },
+          "400": { "description": "Invalid lockfile, unsupported composer.json, invalid async value, or package/size limit exceeded" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Write permission required" },
+          "500": { "description": "Scan execution failed" },
+          "503": { "description": "Queue full or unavailable" }
         }
       }
     },

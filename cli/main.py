@@ -67,7 +67,7 @@ def _write_dependency_report(path, resolutions, kind):
     print(f"Dependency report written to: {path}")
 
 
-def _results_to_push_payload(results):
+def _results_to_push_payload(results, composer_graph=None):
     """Convert multi-source scan results to the flat list format expected by the push API."""
     payload_results = _build_scan_data_for_reports(results)["results"]
     packages_input_parts = []
@@ -78,6 +78,11 @@ def _results_to_push_payload(results):
             f"{lib_name}=={version}" if version != "unknown" else lib_name
         )
 
+    if results and all(data.get("ecosystem") == "composer" for data in results.values()):
+        from core.composer import composer_lock_snapshot
+        packages = [{"name": name, "version": data["version"], "scope": data["scope"]}
+                    for name, data in results.items()]
+        return payload_results, composer_lock_snapshot(packages, composer_graph)
     return payload_results, "\n".join(packages_input_parts)
 
 
@@ -137,18 +142,30 @@ def _build_scan_data_for_reports(results):
     }
 
 
+def _validate_portal_url(url):
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid portal URL.") from exc
+    if (parsed.scheme not in ("http", "https") or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None
+            or "?" in url or "#" in url or any(char.isspace() for char in url)
+            or (port is not None and port == 0)):
+        raise ValueError("Portal URL must be an HTTP(S) URL without credentials, query, or fragment.")
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError("HTTPS is required for remote portal connections.")
+    return url.rstrip("/")
+
+
 def _push_to_portal(args, results):
     """Push scan results to the VulnThree portal if --push is specified."""
     if not args.push:
         return
 
-    import json
-    try:
-        import urllib.request
-        import urllib.error
-    except ImportError:
-        print("Error: urllib not available.", file=sys.stderr)
-        sys.exit(1)
+    import requests
 
     api_token = args.api_token or os.environ.get("VULNTHREE_API_TOKEN")
     if not api_token:
@@ -158,21 +175,15 @@ def _push_to_portal(args, results):
         )
         sys.exit(1)
 
-    portal_url = args.push.rstrip("/")
-
-    # SSRF prevention: only allow http/https schemes
-    from urllib.parse import urlparse
-    parsed = urlparse(portal_url)
-    if parsed.scheme not in ("http", "https"):
-        print("Error: Portal URL must use http:// or https:// scheme.", file=sys.stderr)
-        sys.exit(1)
-    if not parsed.hostname:
-        print("Error: Invalid portal URL.", file=sys.stderr)
+    try:
+        portal_url = _validate_portal_url(args.push)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 
     push_url = f"{portal_url}/api/v1/scans/push"
 
-    payload_results, packages_input = _results_to_push_payload(results)
+    payload_results, packages_input = _results_to_push_payload(results, getattr(args, "_composer_graph", None))
     ci_metadata = _detect_ci_environment()
 
     body = {
@@ -180,35 +191,38 @@ def _push_to_portal(args, results):
         "results": payload_results,
         "coverage": result_coverage(results),
     }
+    if results and all(data.get("ecosystem") == "composer" for data in results.values()):
+        body["ecosystem"] = "composer"
     if ci_metadata:
         body["ci_metadata"] = ci_metadata
 
-    data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(
-        push_url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_token}",
-        },
-        method="POST",
-    )
-
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            resp_data = json.loads(response.read().decode("utf-8"))
+        with requests.post(
+            push_url, json=body, headers={"Authorization": f"Bearer {api_token}"},
+            timeout=20, allow_redirects=False,
+        ) as response:
+            if 300 <= response.status_code < 400:
+                print("Error pushing to portal: redirects are not allowed.", file=sys.stderr)
+                sys.exit(1)
+            if not 200 <= response.status_code < 300:
+                print(f"Error pushing to portal (HTTP {response.status_code}): {response.text}", file=sys.stderr)
+                sys.exit(1)
+            try:
+                resp_data = response.json()
+            except ValueError:
+                print("Error pushing to portal: invalid JSON response.", file=sys.stderr)
+                sys.exit(1)
+            if not isinstance(resp_data, dict):
+                print("Error pushing to portal: invalid response format.", file=sys.stderr)
+                sys.exit(1)
             scan_id = resp_data.get("id")
             scan_url = f"{portal_url}/scans/{scan_id}" if scan_id else portal_url
             print(f"Scan results pushed successfully. View at: {scan_url}")
-    except urllib.error.HTTPError as e:
-        error_body = e.read().decode("utf-8") if e.fp else ""
-        print(f"Error pushing to portal (HTTP {e.code}): {error_body}", file=sys.stderr)
-        sys.exit(1)
-    except urllib.error.URLError as e:
-        print(f"Error connecting to portal: {e.reason}", file=sys.stderr)
-        sys.exit(1)
-    except TimeoutError:
+    except requests.Timeout:
         print("Error connecting to portal: request timed out; delivery is unknown.", file=sys.stderr)
+        sys.exit(1)
+    except requests.RequestException as exc:
+        print(f"Error connecting to portal ({type(exc).__name__}).", file=sys.stderr)
         sys.exit(1)
 
 
@@ -262,21 +276,15 @@ def _finish_scan(args, results, always_show=False):
 
 def _compare_via_portal(url, token, payload):
     import json
-    from urllib.parse import urlsplit
 
     import requests
 
-    parsed = urlsplit(url)
-    if (parsed.scheme not in ("http", "https") or not parsed.hostname
-            or parsed.username or parsed.password or parsed.query or parsed.fragment):
-        raise ValueError("Portal URL must be an HTTP(S) URL without credentials, query, or fragment.")
-    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise ValueError("HTTPS is required for remote portal connections.")
+    url = _validate_portal_url(url)
     if not token:
         raise ValueError("A write-capable API token is required for portal comparison.")
     try:
         with requests.post(
-            url.rstrip("/") + "/api/v1/versions/compare",
+            url + "/api/v1/versions/compare",
             headers={"Authorization": f"Bearer {token}"},
             json=payload, timeout=(5, 115), stream=True, allow_redirects=False,
         ) as response:
@@ -353,6 +361,7 @@ def _main():
     # Scan options
     parser.add_argument("-sl", "--scan-lib", nargs='+', help="Scan one or more specific libraries using multiple vulnerability databases (OSV, NVD, Snyk).")
     parser.add_argument("-sr", "--scan-req", help="Scan pinned requirements using OSV.")
+    parser.add_argument("--composer-lock", metavar="FILE", help="Scan a Composer lockfile using OSV Packagist.")
     parser.add_argument("--compare-versions", metavar="PACKAGE==VERSION",
                         help="Compare package versions using OSV.")
     versions = parser.add_mutually_exclusive_group()
@@ -410,6 +419,12 @@ def _main():
     parser.add_argument("--check-licenses-pk", nargs='+', help="Analyze software licenses by fetching directly from PyPI (format: package==version or package).")
 
     args = parser.parse_args()
+
+    if args.composer_lock and any((args.scan_lib, args.scan_req, args.dependency_tree, args.resolved_tree,
+                                   args.scan, args.compare_versions, args.check_licenses is not None,
+                                   args.check_licenses_file, args.check_licenses_pk,
+                                   args.diagram_three, args.diagram_vuln_three)):
+        parser.error("--composer-lock cannot be combined with other scan, dependency, diagram or license modes")
 
     uses_pip_resolution = bool(args.dependency_tree or args.resolved_tree
                                or (args.scan_lib and args.diagram_three))
@@ -623,7 +638,15 @@ def _main():
         return
 
     # Scan requirements.txt file
-    if args.scan_req:
+    if args.composer_lock:
+        from core.composer import MAX_COMPOSER_BYTES, composer_dependencies, parse_composer_lock
+
+        with open(args.composer_lock, "rb") as file:
+            raw = file.read(MAX_COMPOSER_BYTES + 1)
+        packages = parse_composer_lock(raw)
+        args._composer_graph = composer_dependencies(raw)
+        results = scanner.scan_composer_packages(packages)
+    elif args.scan_req:
         print(f"Scanning File: {args.scan_req}")
         results = scanner.scan_from_requirements(args.scan_req)
         

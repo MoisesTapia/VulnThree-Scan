@@ -89,14 +89,14 @@
             <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-200">Source Coverage <span class="ml-1 font-normal text-gray-400">· {{ scan.coverage|length }} entries</span></summary>
             <div class="space-y-2 border-t border-gray-700 px-4 py-4">
             {% for item in coverage %}
-            <p class="text-sm text-gray-300">{{ item.package_name or 'General' }}{% if item.package_version %}=={{ item.package_version }}{% endif %} — {{ item.source }}: {{ item.status }}{% if item.error %} — {{ item.error }}{% endif %}</p>
+            <p class="text-sm text-gray-300">{{ item.package_name or 'General' }}{% if item.package_version %}=={{ item.package_version }}{% endif %}{% if item.ecosystem %} ({{ item.ecosystem }}{% if item.scope %}, {{ item.scope }}{% endif %}){% endif %} — {{ item.source }}: {{ item.status }}{% if item.error %} — {{ item.error }}{% endif %}</p>
             {% endfor %}
             {% if coverage_pages > 1 %}
             <nav aria-label="Source coverage pagination" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-700 pt-3 text-sm">
                 <span class="text-gray-400">Page {{ coverage_page }} of {{ coverage_pages }}</span>
                 <div class="flex gap-3">
-                    {% if coverage_page > 1 %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page, coverage_page=coverage_page - 1) }}#source-coverage">Previous</a>{% endif %}
-                    {% if coverage_page < coverage_pages %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page, coverage_page=coverage_page + 1) }}#source-coverage">Next</a>{% endif %}
+                    {% if coverage_page > 1 %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page, coverage_page=coverage_page - 1, severity=filter_severity, cvss_min=filter_cvss_min, cvss_max=filter_cvss_max) }}#source-coverage">Previous</a>{% endif %}
+                    {% if coverage_page < coverage_pages %}<a class="text-blue-300 hover:text-blue-200" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.page, empty_page=empty_page, coverage_page=coverage_page + 1, severity=filter_severity, cvss_min=filter_cvss_min, cvss_max=filter_cvss_max) }}#source-coverage">Next</a>{% endif %}
                 </div>
             </nav>
             {% endif %}
@@ -120,6 +120,25 @@
                 <p class="mt-1 text-sm text-gray-400">Browse findings grouped by package.</p></div>
             <span class="text-sm text-gray-400">{{ pagination.total }} findings</span>
         </div>
+        {% if reminders %}
+        <p class="text-xs text-gray-400">Reminders compare the same package, source and advisory in up to 100 earlier project scans. They do not prove continuous exposure between scans.</p>
+        {% endif %}
+        <form method="GET" action="{{ url_for('scans.scan_detail', scan_id=scan.id) }}#findings" class="flex flex-wrap items-end gap-3 rounded-lg border border-gray-700 bg-gray-800 p-4">
+            <label class="text-sm text-gray-300">Severity
+                <select name="severity" class="mt-1 block rounded-md bg-gray-900 px-3 py-2 text-white">
+                    <option value="">All</option>
+                    {% for level in ('critical', 'high', 'medium', 'low', 'unknown') %}<option value="{{ level }}" {% if filter_severity == level %}selected{% endif %}>{{ level|capitalize }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="text-sm text-gray-300">Minimum CVSS
+                <input name="cvss_min" type="number" min="0" max="10" step="0.1" value="{{ filter_cvss_min }}" class="mt-1 block w-28 rounded-md bg-gray-900 px-3 py-2 text-white">
+            </label>
+            <label class="text-sm text-gray-300">Maximum CVSS
+                <input name="cvss_max" type="number" min="0" max="10" step="0.1" value="{{ filter_cvss_max }}" class="mt-1 block w-28 rounded-md bg-gray-900 px-3 py-2 text-white">
+            </label>
+            <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Filter</button>
+            {% if filtered %}<a href="{{ url_for('scans.scan_detail', scan_id=scan.id) }}#findings" class="px-2 py-2 text-sm text-blue-300">Clear</a>{% endif %}
+        </form>
 
         {% macro package_card(pkg, card_id) %}
         <div class="overflow-hidden rounded-xl border border-gray-700 bg-gray-800" x-data="{ open: true }">
@@ -127,8 +146,9 @@
                 <div class="flex min-w-0 flex-wrap items-center gap-3">
                     <i class="fas fa-cube text-blue-400" aria-hidden="true"></i>
                     <span class="break-all font-medium text-white">{{ pkg.package_name }}</span>
+                    {% if pkg.ecosystem == 'composer' %}<span class="text-xs text-gray-400">Composer · {{ pkg.scope or 'unknown' }}</span>{% endif %}
                     {% if pkg.package_version %}
-                    <span class="text-gray-400 text-sm">v{{ pkg.package_version }}</span>
+                    <span class="text-gray-400 text-sm">{% if pkg.ecosystem != 'composer' %}v{% endif %}{{ pkg.package_version }}</span>
                     {% endif %}
                     <span class="bg-red-900/50 text-red-300 px-2 py-0.5 rounded text-xs font-medium">
                         {{ pkg.total }} vuln{{ 's' if pkg.total != 1 else '' }}
@@ -142,11 +162,14 @@
                 <div class="px-5 py-2 bg-gray-900/30 flex items-center justify-between flex-wrap gap-2">
                     <span class="text-xs text-gray-400">{{ pkg.vulnerabilities|length }} shown · {{ pkg.total }} total</span>
                     <div class="flex flex-wrap items-center gap-3">
-                        {% if current_user.role in ('workspace_owner', 'analyst', 'admin') and pkg.package_version %}
+                        {% if pkg.package_version and (scan.sbom_id or (pkg.ecosystem == 'composer' and scan.scan_type in ('composer', 'push'))) %}
+                        <a href="{{ url_for('scans.inventory_dependency_tree', scan_id=scan.id, package=pkg.package_name, version=pkg.package_version, ecosystem=pkg.ecosystem) }}" class="text-xs text-blue-300 hover:text-blue-200">Inventory dependency tree</a>
+                        {% endif %}
+                        {% if pkg.ecosystem != 'composer' and current_user.role in ('workspace_owner', 'analyst', 'admin') and pkg.package_version %}
                         <a href="{{ url_for('scans.compare_package_versions', package=pkg.package_name, current_version=pkg.package_version) }}"
                            class="text-xs text-blue-400 hover:text-blue-300 transition">Compare versions</a>
                         {% endif %}
-                        {% if can_resolve %}<button
+                        {% if can_resolve and pkg.ecosystem != 'composer' %}<button
                             hx-post="{{ url_for('scans.get_dependencies', package_name=pkg.package_name, version=pkg.package_version or '', scan_id=scan.id) }}"
                             hx-target="#deps-{{ card_id }}"
                             hx-swap="innerHTML"
@@ -165,6 +188,10 @@
                             <i class="fas fa-brain mr-1"></i> Analyze with AI
                         </button>
                         <span class="text-xs text-gray-400">Sends package and vulnerability metadata to an external AI provider; charges may apply.</span>
+                        {% elif can_resolve %}
+                        <button type="button" disabled class="cursor-not-allowed text-xs text-gray-400" aria-describedby="ai-analysis-section">
+                            <i class="fas fa-brain mr-1" aria-hidden="true"></i> Analyze with AI (unavailable)
+                        </button>
                         {% endif %}
                     </div>
                 </div>
@@ -184,7 +211,20 @@
                     <tbody class="divide-y divide-gray-700/50">
                         {% for vuln in pkg.vulnerabilities %}
                         <tr class="hover:bg-gray-700/30">
-                            <td data-label="ID" class="px-5 py-2 font-mono text-xs text-gray-300">{{ vuln.vuln_id or '—' }}</td>
+                            <td data-label="ID" class="px-5 py-2 font-mono text-xs text-gray-300">
+                                {{ vuln.vuln_id or '—' }}
+                                {% if vuln.id in reminders %}
+                                <span class="mt-1 block font-sans text-xs text-amber-200">
+                                    Observed since <a class="underline" href="{{ url_for('scans.scan_detail', scan_id=reminders[vuln.id]) }}">scan #{{ reminders[vuln.id] }}</a>
+                                </span>
+                                {% endif %}
+                                {% if scan.project_id and can_resolve and vuln.vuln_id and vuln.source in ('osv', 'nvd', 'snyk') %}
+                                <form method="POST" action="{{ url_for('projects.track_result', project_id=scan.project_id, result_id=vuln.id) }}" class="mt-2">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="font-sans text-blue-300 hover:text-blue-200">Track finding</button>
+                                </form>
+                                {% endif %}
+                            </td>
                             <td data-label="Severity" class="px-5 py-2">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
                                     {% if vuln.severity and vuln.severity.lower() == 'critical' %}bg-red-900/50 text-red-300
@@ -197,7 +237,15 @@
                             </td>
                             <td data-label="CVSS" class="px-5 py-2 text-gray-300">{{ vuln.cvss_score if vuln.cvss_score is not none else '—' }}</td>
                             <td data-label="Source" class="px-5 py-2 text-gray-400">{{ vuln.source or '—' }}{% if vuln.source == 'nvd' %} (candidate; unverified){% endif %}</td>
-                            <td data-label="Summary" class="max-w-md break-words px-5 py-2 text-gray-300">{{ vuln.summary or '—' }}</td>
+                            <td data-label="Summary" class="max-w-md break-words px-5 py-2 text-gray-300">{{ vuln.summary or '—' }}
+                                <details class="mt-2 text-xs">
+                                    <summary class="cursor-pointer text-blue-300">Vulnerability context</summary>
+                                    {% if vuln.details is mapping and vuln.details.get('details') is string and vuln.details.get('details') %}
+                                    <p class="mt-2 whitespace-pre-wrap">{{ vuln.details.get('details') }}</p>
+                                    {% else %}<p class="mt-2 text-gray-400">Detailed information was not provided by this source.</p>{% endif %}
+                                    <p class="mt-2 text-gray-400">Source descriptions do not establish whether this project uses the affected code or is exploitable.</p>
+                                </details>
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -228,7 +276,9 @@
         </details>
         {% elif not packages %}
         <div class="bg-gray-800 rounded-lg border border-gray-700 p-8 text-center">
-            {% if scan.effective_status == 'completed' %}
+            {% if filtered %}
+            <p class="text-gray-400">No findings match these filters.</p>
+            {% elif scan.effective_status == 'completed' %}
             <i class="fas fa-check-circle text-green-400 text-3xl mb-3"></i>
             <p class="text-gray-400">No vulnerabilities found in this scan.</p>
             {% else %}
@@ -240,8 +290,8 @@
         <nav aria-label="Findings pagination" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-700 bg-gray-800 px-5 py-4">
             <span class="text-sm text-gray-400">Page {{ pagination.page }} of {{ pagination.pages }} · {{ pagination.total }} findings</span>
             <div class="flex gap-2">
-                {% if pagination.has_prev %}<a rel="prev" class="rounded-md bg-gray-700 px-3 py-2 text-sm text-gray-200 hover:bg-gray-600" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.prev_num, empty_page=empty_page, coverage_page=coverage_page) }}#findings">Previous</a>{% endif %}
-                {% if pagination.has_next %}<a rel="next" class="rounded-md bg-gray-700 px-3 py-2 text-sm text-gray-200 hover:bg-gray-600" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.next_num, empty_page=empty_page, coverage_page=coverage_page) }}#findings">Next</a>{% endif %}
+                {% if pagination.has_prev %}<a rel="prev" class="rounded-md bg-gray-700 px-3 py-2 text-sm text-gray-200 hover:bg-gray-600" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.prev_num, empty_page=empty_page, coverage_page=coverage_page, severity=filter_severity, cvss_min=filter_cvss_min, cvss_max=filter_cvss_max) }}#findings">Previous</a>{% endif %}
+                {% if pagination.has_next %}<a rel="next" class="rounded-md bg-gray-700 px-3 py-2 text-sm text-gray-200 hover:bg-gray-600" href="{{ url_for('scans.scan_detail', scan_id=scan.id, page=pagination.next_num, empty_page=empty_page, coverage_page=coverage_page, severity=filter_severity, cvss_min=filter_cvss_min, cvss_max=filter_cvss_max) }}#findings">Next</a>{% endif %}
             </div>
         </nav>
         {% endif %}
